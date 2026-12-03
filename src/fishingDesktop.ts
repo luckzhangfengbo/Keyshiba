@@ -253,7 +253,7 @@ const FISHING_ROD = {
   goldBarHeight: 0.40,
   treasureChance: 0.35,
   color: '#439dc2',
-  tip: '#d4f044',
+  tip: '#F2C14E',
 } as const;
 
 const RARITY_COLORS: Record<FishRarity, string> = {
@@ -1924,8 +1924,8 @@ class FishingWorld3D {
 
   public spawnCelebration3D(pos: THREE.Vector3, gold: boolean): void {
     const cols = gold
-      ? ['#ffd43b', '#fff3a1', '#d4f044', '#ff9f43']
-      : ['#d4f044', '#7ce8ff', '#ffd43b', '#ff8fb8'];
+      ? ['#ffd43b', '#fff3a1', '#F2C14E', '#ff9f43']
+      : ['#F2C14E', '#7ce8ff', '#ffd43b', '#ff8fb8'];
     const n = this.starPool.length;
     for (let i = 0; i < n; i++) {
       const slot = this.starPool[this.starCursor % this.starPool.length];
@@ -2099,7 +2099,7 @@ class FishingWorld3D {
 
     this.lineMat.color.set(
       lineColorOverride ??
-        (reeling ? (onFish ? '#d4f044' : '#fb7185') : this.goldRod ? '#fde68a' : '#e2f1ff'),
+        (reeling ? (onFish ? '#F2C14E' : '#fb7185') : this.goldRod ? '#fde68a' : '#e2f1ff'),
     );
     const sag = reeling
       ? Math.sin(strugglePhase * 2.4) * (0.025 + tensionShake * 0.032) * (1 - tensionShake * 0.65)
@@ -2400,9 +2400,9 @@ function ensureFishingOverlayStyles(): void {
   gap: 5px;
   padding: 4px 8px;
   border-radius: 999px;
-  background: rgba(212, 240, 68, 0.14);
-  border: 1px solid rgba(212, 240, 68, 0.34);
-  color: #e6ff70;
+  background: rgba(245, 158, 66, 0.14);
+  border: 1px solid rgba(245, 158, 66, 0.34);
+  color: #FBCB8A;
   font-variant-numeric: tabular-nums;
 }
 .keyshiba-fish-casts-pill.empty {
@@ -2440,8 +2440,8 @@ function ensureFishingOverlayStyles(): void {
   transition: background 0.14s ease, color 0.14s ease;
 }
 .keyshiba-fish-mode-btn.active {
-  background: rgba(212, 240, 68, 0.22);
-  color: #d4f044;
+  background: rgba(245, 158, 66, 0.22);
+  color: #F2C14E;
 }
 .keyshiba-fish-mode-btn:hover:not(.active) {
   color: #e2e8f0;
@@ -2493,9 +2493,9 @@ function ensureFishingOverlayStyles(): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(212, 240, 68, 0.42);
-  background: rgba(212, 240, 68, 0.16);
-  color: #e6ff70;
+  border: 1px solid rgba(245, 158, 66, 0.42);
+  background: rgba(245, 158, 66, 0.16);
+  color: #FBCB8A;
   font-size: 10.5px;
   font-weight: 700;
   padding: 4px 6px;
@@ -2514,7 +2514,7 @@ function ensureFishingOverlayStyles(): void {
   padding: 4px;
   border-radius: 12px;
   background: rgba(15, 19, 30, 0.96);
-  border: 1px solid rgba(212, 240, 68, 0.34);
+  border: 1px solid rgba(245, 158, 66, 0.34);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.54);
   z-index: 30;
 }
@@ -2543,8 +2543,8 @@ function ensureFishingOverlayStyles(): void {
   color: #ffffff;
 }
 .keyshiba-fish-test-item.active {
-  background: rgba(212, 240, 68, 0.22);
-  color: #e6ff70;
+  background: rgba(245, 158, 66, 0.22);
+  color: #FBCB8A;
   font-weight: 700;
 }
 .keyshiba-crown-choice-inner {
@@ -2629,7 +2629,7 @@ function drawMysteryBubbleIcon(
 
   // Soft crystalline bubble halo
   const halo = c.createRadialGradient(0, 0, 2, 0, 0, r + 5);
-  halo.addColorStop(0, locked ? 'rgba(212, 240, 68, 0.34)' : 'rgba(186, 238, 255, 0.28)');
+  halo.addColorStop(0, locked ? 'rgba(245, 158, 66, 0.34)' : 'rgba(186, 238, 255, 0.28)');
   halo.addColorStop(1, 'rgba(186, 238, 255, 0)');
   c.fillStyle = halo;
   c.beginPath();
@@ -2639,7 +2639,7 @@ function drawMysteryBubbleIcon(
   // Translucent iridescent soap-bubble body
   const bodyG = c.createRadialGradient(-3.4, -3.8, 1.2, 0, 0, r);
   bodyG.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
-  bodyG.addColorStop(0.45, locked ? 'rgba(212, 240, 68, 0.30)' : 'rgba(125, 211, 252, 0.28)');
+  bodyG.addColorStop(0.45, locked ? 'rgba(245, 158, 66, 0.30)' : 'rgba(125, 211, 252, 0.28)');
   bodyG.addColorStop(0.85, locked ? 'rgba(134, 239, 172, 0.42)' : 'rgba(56, 189, 248, 0.44)');
   bodyG.addColorStop(1, 'rgba(224, 248, 255, 0.78)');
   c.fillStyle = bodyG;
@@ -3224,7 +3224,7 @@ export class DesktopFishingController {
     this.addFloatLabel(
       this.headTopWorld.clone().add(new THREE.Vector3(0, 0.12, 0)),
       t('fishing.toast_earned_cast', { keys: n * KEYS_PER_FISHING_CAST, count: n }),
-      '#d4f044',
+      '#F2C14E',
     );
     this.updateTopBarUI();
 
@@ -3297,7 +3297,7 @@ export class DesktopFishingController {
           icon: spec.icon,
           flavor: t(`menu.treat_flavor_${flv}`),
         }),
-        '#d4f044',
+        '#F2C14E',
       );
       this.updateTopBarUI();
     }
@@ -4028,7 +4028,7 @@ export class DesktopFishingController {
     );
   }
 
-  private addFloatLabel(pos: THREE.Vector3, text: string, color = '#d4f044'): void {
+  private addFloatLabel(pos: THREE.Vector3, text: string, color = '#F2C14E'): void {
     this.labels.push({
       world: pos.clone(),
       vy: 0.42,
@@ -4180,7 +4180,7 @@ export class DesktopFishingController {
       this.reelMode === 'wheel'
         ? t('fishing.toast_reel_wheel_start')
         : t('fishing.toast_reel_bar_start');
-    this.addFloatLabel(bp.clone().add(new THREE.Vector3(0, 0.36, 0)), startLabel, '#d4f044');
+    this.addFloatLabel(bp.clone().add(new THREE.Vector3(0, 0.36, 0)), startLabel, '#F2C14E');
   }
 
   private startCatAutoReel(): void {
@@ -4212,7 +4212,7 @@ export class DesktopFishingController {
         this.addFloatLabel(
           bp.clone().add(new THREE.Vector3(0, 0.25, 0)),
           t('fishing.toast_wheel_jig', { cur: this.jigReduceCount, max: 3 }),
-          '#d4f044',
+          '#F2C14E',
         );
       }
       return;
@@ -4744,7 +4744,7 @@ export class DesktopFishingController {
       g.addColorStop(0, '#ef4444');
       g.addColorStop(0.55, '#facc15');
       g.addColorStop(0.9, '#4ade80');
-      g.addColorStop(1, '#d4f044');
+      g.addColorStop(1, '#F2C14E');
       c.fillStyle = g;
       drawRoundRect(c, x, y, Math.max(4, bw * this.chargePower), bh, 4.5);
       c.fill();
@@ -4792,7 +4792,7 @@ export class DesktopFishingController {
       c.strokeStyle = isOnePercent
         ? '#ffd43b'
         : this.playMode === 'companion'
-          ? '#d4f044'
+          ? '#F2C14E'
           : '#fb7185';
       c.lineWidth = 3.2;
       c.beginPath();
@@ -4815,10 +4815,10 @@ export class DesktopFishingController {
       c.fillStyle = 'rgba(14, 17, 26, 0.94)';
       drawRoundRect(c, pillX, pillY, pillW, pillH, 11);
       c.fill();
-      c.strokeStyle = isOnePercent ? '#ffd43b' : 'rgba(212, 240, 68, 0.82)';
+      c.strokeStyle = isOnePercent ? '#ffd43b' : 'rgba(245, 158, 66, 0.82)';
       c.lineWidth = 1.3;
       c.stroke();
-      c.fillStyle = isOnePercent ? '#ffd43b' : '#d4f044';
+      c.fillStyle = isOnePercent ? '#ffd43b' : '#F2C14E';
       c.font = 'bold 10.5px system-ui, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
@@ -4906,7 +4906,7 @@ export class DesktopFishingController {
 
     // Slim frosted dark-glass pill chassis (zero bulky text header!)
     c.shadowColor = this.onFish
-      ? 'rgba(212, 240, 68, 0.26)'
+      ? 'rgba(245, 158, 66, 0.26)'
       : isLow
         ? 'rgba(251, 113, 133, 0.26)'
         : 'rgba(0, 0, 0, 0.45)';
@@ -4922,7 +4922,7 @@ export class DesktopFishingController {
     c.shadowOffsetY = 0;
 
     c.strokeStyle = this.onFish
-      ? 'rgba(212, 240, 68, 0.84)'
+      ? 'rgba(245, 158, 66, 0.84)'
       : isLow
         ? 'rgba(251, 113, 133, 0.82)'
         : 'rgba(148, 163, 184, 0.34)';
@@ -4993,17 +4993,17 @@ export class DesktopFishingController {
     if (this.onFish) {
       if (goldRodActive) {
         bg.addColorStop(0, 'rgba(250, 204, 21, 0.90)');
-        bg.addColorStop(0.5, 'rgba(212, 240, 68, 0.94)');
+        bg.addColorStop(0.5, 'rgba(245, 158, 66, 0.94)');
         bg.addColorStop(1, 'rgba(245, 158, 11, 0.88)');
       } else {
         bg.addColorStop(0, 'rgba(132, 232, 74, 0.88)');
-        bg.addColorStop(0.5, 'rgba(212, 240, 68, 0.90)');
+        bg.addColorStop(0.5, 'rgba(245, 158, 66, 0.90)');
         bg.addColorStop(1, 'rgba(74, 222, 128, 0.86)');
       }
     } else if (goldRodActive) {
       bg.addColorStop(0, 'rgba(250, 204, 21, 0.36)');
       bg.addColorStop(0.5, 'rgba(253, 224, 71, 0.44)');
-      bg.addColorStop(1, 'rgba(212, 240, 68, 0.32)');
+      bg.addColorStop(1, 'rgba(245, 158, 66, 0.32)');
     } else {
       bg.addColorStop(0, 'rgba(74, 222, 128, 0.34)');
       bg.addColorStop(0.5, 'rgba(134, 239, 172, 0.40)');
@@ -5055,7 +5055,7 @@ export class DesktopFishingController {
       c.arc(0, 0, 14, 0, Math.PI * 2);
       c.stroke();
       if (this.chestProgress > 0.01 || this.chestLocked) {
-        c.strokeStyle = this.chestLocked ? '#d4f044' : '#ffd43b';
+        c.strokeStyle = this.chestLocked ? '#F2C14E' : '#ffd43b';
         c.lineWidth = 2.6;
         c.lineCap = 'round';
         c.beginPath();
@@ -5091,7 +5091,7 @@ export class DesktopFishingController {
     c.restore(); // end clip
 
     // Glass bezel
-    c.strokeStyle = this.onFish ? 'rgba(212, 240, 68, 0.48)' : 'rgba(148, 163, 184, 0.28)';
+    c.strokeStyle = this.onFish ? 'rgba(245, 158, 66, 0.48)' : 'rgba(148, 163, 184, 0.28)';
     c.lineWidth = 1.2;
     drawRoundRect(c, colX, colY, colW, colH, 9);
     c.stroke();
@@ -5104,7 +5104,7 @@ export class DesktopFishingController {
 
     const fillH = Math.max(4, (colH - 3) * p);
     const fillTopY = colY + colH - 1.5 - fillH;
-    c.fillStyle = '#d4f044';
+    c.fillStyle = '#F2C14E';
     drawRoundRect(c, progX + 1.5, fillTopY, progW - 3, fillH, 2.8);
     c.fill();
 
@@ -5288,7 +5288,7 @@ export class DesktopFishingController {
     const pg = c.createLinearGradient(barX, 0, barX + barW, 0);
     pg.addColorStop(0, '#38bdf8');
     pg.addColorStop(0.6, '#4ade80');
-    pg.addColorStop(1, '#d4f044');
+    pg.addColorStop(1, '#F2C14E');
     c.fillStyle = pg;
     drawRoundRect(c, barX + 2, barY + 2, fillW, barH - 4, 6);
     c.fill();
@@ -5385,7 +5385,7 @@ export class DesktopFishingController {
             : res.fish.id === 'salmon'
               ? 'rgba(251, 146, 60, 0.26)'
               : 'rgba(245, 158, 11, 0.26)';
-      const borderCol = this.resultCardHover ? '#d4f044' : rarityCol;
+      const borderCol = this.resultCardHover ? '#F2C14E' : rarityCol;
 
       c.save();
       c.globalAlpha = alpha;
@@ -5394,7 +5394,7 @@ export class DesktopFishingController {
 
       // Frosted dark translucent squircle badge with subtle rarity-tinted rim glow
       c.shadowColor = this.resultCardHover
-        ? 'rgba(212, 240, 68, 0.42)'
+        ? 'rgba(245, 158, 66, 0.42)'
         : 'rgba(0, 0, 0, 0.46)';
       c.shadowBlur = this.resultCardHover ? 16 : 12;
       c.shadowOffsetY = 4;
@@ -5449,7 +5449,7 @@ export class DesktopFishingController {
       c.lineWidth = 1.3;
       c.stroke();
 
-      c.fillStyle = res.fish.id === 'crown' ? '#fef08a' : '#d4f044';
+      c.fillStyle = res.fish.id === 'crown' ? '#fef08a' : '#F2C14E';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText(countTxt, pillX + pillW * 0.5, pillY + pillH * 0.5 + 0.5);
@@ -5559,7 +5559,7 @@ export class DesktopFishingController {
     c.fillStyle = 'rgba(255, 255, 255, 0.08)';
     drawRoundRect(c, 10, cardH - 4, cardW - 20, 2, 1);
     c.fill();
-    c.fillStyle = this.resultCardHover ? '#d4f044' : accentBorder;
+    c.fillStyle = this.resultCardHover ? '#F2C14E' : accentBorder;
     drawRoundRect(c, 10, cardH - 4, Math.max(4, (cardW - 20) * frac), 2, 1);
     c.fill();
 
@@ -5844,7 +5844,7 @@ export class DesktopFishingController {
       this.addFloatLabel(
         bp.clone().add(new THREE.Vector3(0, 0.25, 0)),
         t('fishing.toast_jig', { cur: this.jigReduceCount, max: 3 }),
-        '#d4f044',
+        '#F2C14E',
       );
     } else {
       this.addFloatLabel(

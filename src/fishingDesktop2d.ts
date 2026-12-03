@@ -305,7 +305,7 @@ function drawMysteryBubbleIcon2D(
   c.translate(x, y);
 
   const halo = c.createRadialGradient(0, 0, 2, 0, 0, r + 5);
-  halo.addColorStop(0, locked ? 'rgba(212, 240, 68, 0.34)' : 'rgba(186, 238, 255, 0.28)');
+  halo.addColorStop(0, locked ? 'rgba(245, 158, 66, 0.34)' : 'rgba(186, 238, 255, 0.28)');
   halo.addColorStop(1, 'rgba(186, 238, 255, 0)');
   c.fillStyle = halo;
   c.beginPath();
@@ -314,7 +314,7 @@ function drawMysteryBubbleIcon2D(
 
   const bodyG = c.createRadialGradient(-3.4, -3.8, 1.2, 0, 0, r);
   bodyG.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
-  bodyG.addColorStop(0.45, locked ? 'rgba(212, 240, 68, 0.30)' : 'rgba(125, 211, 252, 0.28)');
+  bodyG.addColorStop(0.45, locked ? 'rgba(245, 158, 66, 0.30)' : 'rgba(125, 211, 252, 0.28)');
   bodyG.addColorStop(0.85, locked ? 'rgba(134, 239, 172, 0.42)' : 'rgba(56, 189, 248, 0.44)');
   bodyG.addColorStop(1, 'rgba(224, 248, 255, 0.78)');
   c.fillStyle = bodyG;
@@ -1273,7 +1273,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       y: this.pierY - 12,
       vy: -26,
       text: t('fishing.toast_earned_cast_short', { count: gainedCasts }),
-      color: '#d4f044',
+      color: '#F2C14E',
       life: 0,
       maxLife: 1.4,
     });
@@ -1543,7 +1543,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
   private spawnCelebration(x: number, y: number, gold: boolean): void {
     const palette = gold
       ? ['#ffd43b', '#fef08a', '#f59e0b', '#ffffff']
-      : ['#d4f044', '#60a5fa', '#fb7185', '#fde047'];
+      : ['#F2C14E', '#60a5fa', '#fb7185', '#fde047'];
     for (let i = 0; i < (gold ? 26 : 16); i++) {
       const ang = -Math.PI * (0.05 + Math.random() * 0.9);
       const spd = 65 + Math.random() * 115;
@@ -2754,7 +2754,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
             : '#4ade80'
         : this.phase === 'reeling'
           ? this.onFish
-            ? '#d4f044'
+            ? '#F2C14E'
             : '#fb7185'
           : isGoldRod
             ? 'rgba(254, 240, 138, 0.90)'
@@ -2870,7 +2870,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       c.arc(tipX, tipY, haloR, 0, Math.PI * 2);
       c.fill();
     }
-    c.fillStyle = isGoldRod ? '#fef08a' : '#d4f044';
+    c.fillStyle = isGoldRod ? '#fef08a' : '#F2C14E';
     c.strokeStyle = isGoldRod ? '#78350f' : '#1e293b';
     c.lineWidth = 1.4;
     c.beginPath();
@@ -3121,7 +3121,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       c.fillStyle = 'rgba(15, 20, 32, 0.90)';
       drawRoundRect(c, bx - 4, by - 4, bw + 8, bh + 8, 9);
       c.fill();
-      c.strokeStyle = 'rgba(212, 240, 68, 0.72)';
+      c.strokeStyle = 'rgba(245, 158, 66, 0.72)';
       c.lineWidth = 1.4;
       c.stroke();
       const grad = c.createLinearGradient(bx, 0, bx + bw, 0);
@@ -3156,7 +3156,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       c.beginPath();
       c.arc(0, 0, 18.5, 0, Math.PI * 2);
       c.fill();
-      c.strokeStyle = isCrown ? '#ffd43b' : '#d4f044';
+      c.strokeStyle = isCrown ? '#ffd43b' : '#F2C14E';
       c.lineWidth = 3.2;
       c.beginPath();
       c.arc(0, 0, 16.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rem);
@@ -3177,10 +3177,10 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       c.fillStyle = 'rgba(14, 17, 26, 0.94)';
       drawRoundRect(c, pillX, pillY, pillW, pillH, 11);
       c.fill();
-      c.strokeStyle = isCrown ? '#ffd43b' : 'rgba(212, 240, 68, 0.82)';
+      c.strokeStyle = isCrown ? '#ffd43b' : 'rgba(245, 158, 66, 0.82)';
       c.lineWidth = 1.3;
       c.stroke();
-      c.fillStyle = isCrown ? '#ffd43b' : '#d4f044';
+      c.fillStyle = isCrown ? '#ffd43b' : '#F2C14E';
       c.font = 'bold 10.5px system-ui, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
@@ -3263,7 +3263,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
 
     // Slim frosted dark-glass pill chassis
     c.shadowColor = this.onFish
-      ? 'rgba(212, 240, 68, 0.26)'
+      ? 'rgba(245, 158, 66, 0.26)'
       : isLow
         ? 'rgba(251, 113, 133, 0.26)'
         : 'rgba(0, 0, 0, 0.45)';
@@ -3279,7 +3279,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
     c.shadowOffsetY = 0;
 
     c.strokeStyle = this.onFish
-      ? 'rgba(212, 240, 68, 0.84)'
+      ? 'rgba(245, 158, 66, 0.84)'
       : isLow
         ? 'rgba(251, 113, 133, 0.82)'
         : 'rgba(148, 163, 184, 0.34)';
@@ -3318,17 +3318,17 @@ export class DesktopFishingController2D implements DesktopFishingLike {
     if (this.onFish) {
       if (isGoldRod) {
         bg.addColorStop(0, 'rgba(250, 204, 21, 0.90)');
-        bg.addColorStop(0.5, 'rgba(212, 240, 68, 0.94)');
+        bg.addColorStop(0.5, 'rgba(245, 158, 66, 0.94)');
         bg.addColorStop(1, 'rgba(245, 158, 11, 0.88)');
       } else {
         bg.addColorStop(0, 'rgba(132, 232, 74, 0.88)');
-        bg.addColorStop(0.5, 'rgba(212, 240, 68, 0.90)');
+        bg.addColorStop(0.5, 'rgba(245, 158, 66, 0.90)');
         bg.addColorStop(1, 'rgba(74, 222, 128, 0.86)');
       }
     } else if (isGoldRod) {
       bg.addColorStop(0, 'rgba(250, 204, 21, 0.36)');
       bg.addColorStop(0.5, 'rgba(253, 224, 71, 0.44)');
-      bg.addColorStop(1, 'rgba(212, 240, 68, 0.32)');
+      bg.addColorStop(1, 'rgba(245, 158, 66, 0.32)');
     } else {
       bg.addColorStop(0, 'rgba(74, 222, 128, 0.34)');
       bg.addColorStop(0.5, 'rgba(134, 239, 172, 0.40)');
@@ -3377,7 +3377,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
     c.restore(); // end clip
 
     // Glass bezel
-    c.strokeStyle = this.onFish ? 'rgba(212, 240, 68, 0.48)' : 'rgba(148, 163, 184, 0.28)';
+    c.strokeStyle = this.onFish ? 'rgba(245, 158, 66, 0.48)' : 'rgba(148, 163, 184, 0.28)';
     c.lineWidth = 1.2;
     drawRoundRect(c, trackX, trackY, trackW, trackH, 9);
     c.stroke();
@@ -3388,7 +3388,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
     drawRoundRect(c, progX, trackY, progW, trackH, 4);
     c.fill();
     const fillH = Math.max(4, (trackH - 3) * p);
-    c.fillStyle = '#d4f044';
+    c.fillStyle = '#F2C14E';
     drawRoundRect(c, progX + 1.5, trackY + trackH - 1.5 - fillH, progW - 3, fillH, 2.8);
     c.fill();
     c.strokeStyle = 'rgba(255, 255, 255, 0.14)';
@@ -3541,7 +3541,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
             : b.fish.id === 'salmon'
               ? 'rgba(251, 146, 60, 0.26)'
               : 'rgba(245, 158, 11, 0.26)';
-      const borderCol = this.bannerHover ? '#d4f044' : rarityCol;
+      const borderCol = this.bannerHover ? '#F2C14E' : rarityCol;
 
       c.save();
       c.globalAlpha = alpha;
@@ -3550,7 +3550,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
 
       // Dark translucent frosted squircle badge
       c.shadowColor = this.bannerHover
-        ? 'rgba(212, 240, 68, 0.42)'
+        ? 'rgba(245, 158, 66, 0.42)'
         : 'rgba(0, 0, 0, 0.46)';
       c.shadowBlur = this.bannerHover ? 16 : 12;
       c.shadowOffsetY = 4;
@@ -3608,7 +3608,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       c.lineWidth = 1.3;
       c.stroke();
 
-      c.fillStyle = b.fish.id === 'crown' ? '#fef08a' : '#d4f044';
+      c.fillStyle = b.fish.id === 'crown' ? '#fef08a' : '#F2C14E';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText(countTxt, pillX + pillW * 0.5, pillY + pillH * 0.5 + 0.5);
@@ -3639,7 +3639,7 @@ export class DesktopFishingController2D implements DesktopFishingLike {
       closeR: 15,
     };
 
-    const border = '#d4f044';
+    const border = '#F2C14E';
     c.save();
     c.globalAlpha = alpha;
     c.translate(bx, by + slideY);

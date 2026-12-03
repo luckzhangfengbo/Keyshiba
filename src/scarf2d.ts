@@ -1,19 +1,22 @@
 /**
  * KeyShiba 2D 针织小围巾渲染器。
  *
- * 取代原项目的「项圈 + 铃铛 + 小鱼干名牌」挂饰：围巾随皮肤 accent 色变化，
- * 末端保留轻微惯性与摆动，脖子处带针织罗纹与流苏。
+ * 取代原项目的「项圈 + 铃铛 + 小鱼干名牌」挂饰：
+ * - 显隐跟随围巾设置（常驻配饰，大肥鱼除外）；
+ * - 颜色跟随围巾设置色（红/蓝/粉/绿），未选色（none）时回退皮肤 accent 色；
+ * - 鱼牌质感（config.material）决定绣字线色与罗纹/流苏装饰色；
+ * - 名牌文字（config.name）以绣字形式画在围巾带上；
+ * - 围巾可点击（hitTestLogical 命中后由上层切换颜色循环）。
  * 公共 API 保持与旧挂饰类一致，便于上层设置链路平滑过渡。
  */
 
-import { DEFAULT_CAT_NAME_TAG, type CatNameTagConfig } from './catNameTag';
-
-export interface NameTagHitRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+import {
+  getTagFontFamily,
+  NAME_TAG_MATERIALS,
+  NAME_TAG_STRAPS,
+  type CatNameTagConfig,
+  type NameTagMaterialPalette,
+} from './catNameTag';
 
 function shade(hex: string, factor: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
@@ -25,12 +28,28 @@ function shade(hex: string, factor: number): string {
 }
 
 export class Scarf2D {
-  // 保留配置结构以兼容上层设置链路；围巾绘制只取 accent 色。
-  private config: CatNameTagConfig = { ...DEFAULT_CAT_NAME_TAG };
+  // 保留配置结构以兼容上层设置链路；围巾绘制取 strap 色（回退 accent）与 name 绣字。
+  private config: CatNameTagConfig = {
+    enabled: false,
+    collarEnabled: false,
+    name: '',
+    material: 'silver',
+    strap: 'red',
+    withBell: true,
+    size: 'standard',
+    fontStyle: 'rounded',
+    showPawIcon: false,
+  };
   private swingAngle = 0;
   private swingVel = 0;
   private prevNeckX = 0;
   private hasPrevNeck = false;
+  // 最近一次绘制位置（逻辑坐标），供点击命中测试使用
+  private bandX = 0;
+  private bandY = 0;
+  private bandRx = 0;
+  private bandTilt = 0;
+  private hasBand = false;
 
   public setConfig(config: Partial<CatNameTagConfig>): void {
     this.config = { ...this.config, ...config };
@@ -40,14 +59,25 @@ export class Scarf2D {
     return this.config;
   }
 
-  /** 围巾常显，不再受旧名牌开关控制。 */
+  /** 显隐跟随围巾设置（常驻；大肥鱼由上层直接隐藏）。 */
   public isCollarActive(): boolean {
-    return true;
+    return this.config.collarEnabled === true;
   }
 
-  /** 围巾不响应点击（旧名牌交互已移除）。 */
-  public hitTestLogical(_x: number, _y: number): boolean {
-    return false;
+  /** 围巾可点击：命中围巾带/垂角区域后由上层循环切换颜色。 */
+  public hitTestLogical(x: number, y: number): boolean {
+    if (!this.isCollarActive() || !this.hasBand) return false;
+    const c = Math.cos(-this.bandTilt * 0.32);
+    const s = Math.sin(-this.bandTilt * 0.32);
+    const dx = x - this.bandX;
+    const dy = y - this.bandY;
+    const lx = dx * c - dy * s;
+    const ly = dx * s + dy * c;
+    // 围巾带（含描边余量）
+    if (Math.abs(lx) <= this.bandRx * 1.15 && ly >= -12 && ly <= 23) return true;
+    // 垂下的角 + 流苏
+    const tx = lx - this.bandRx * 0.52;
+    return tx >= -16 && tx <= 18 && ly >= 8 && ly <= 54;
   }
 
   public triggerGlint(): void { /* 围巾无高光动画 */ }
@@ -66,6 +96,34 @@ export class Scarf2D {
     this.swingAngle += this.swingVel * dt;
   }
 
+  /** 绣字：在围巾带上画自适应宽度的名牌文字（线色跟随鱼牌质感调色板）。 */
+  private drawEmbroideredText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    cy: number,
+    maxWidth: number,
+    pal: NameTagMaterialPalette,
+  ): void {
+    const display = (text || '').trim();
+    if (!display) return;
+    const family = getTagFontFamily(this.config.fontStyle ?? 'rounded');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let fontPx = 7.5;
+    ctx.font = `700 ${fontPx}px ${family}`;
+    while (fontPx > 4 && ctx.measureText(display).width > maxWidth) {
+      fontPx = Math.max(4, fontPx - 0.25);
+      ctx.font = `700 ${fontPx}px ${family}`;
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = pal.textOutlineColor;
+    ctx.lineWidth = 1.6;
+    ctx.strokeText(display, 0, cy, maxWidth);
+    ctx.fillStyle = pal.textColor;
+    ctx.fillText(display, 0, cy, maxWidth);
+  }
+
   public drawScarf(
     ctx: CanvasRenderingContext2D,
     neckX: number,
@@ -74,7 +132,20 @@ export class Scarf2D {
     headTilt: number,
     accentColor: string,
   ): void {
-    const accent = /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : '#F59E42';
+    if (!this.isCollarActive()) {
+      this.hasBand = false;
+      return;
+    }
+    // 颜色：优先围巾设置色（红/蓝/粉/绿…），未设置（none）时回退皮肤 accent
+    const strapStyle = this.config.strap === 'none' ? undefined : NAME_TAG_STRAPS[this.config.strap];
+    const accent =
+      strapStyle && strapStyle.color
+        ? strapStyle.color
+        : /^#[0-9a-f]{6}$/i.test(accentColor)
+          ? accentColor
+          : '#F59E42';
+    // 鱼牌质感：决定绣字线色与罗纹/流苏装饰色
+    const pal = NAME_TAG_MATERIALS[this.config.material];
     const dark = shade(accent, 0.62);
     const light = shade(accent, 1.18);
 
@@ -84,6 +155,11 @@ export class Scarf2D {
 
     const rx = neckHalfW * 0.96;
     const dip = 9;
+    this.bandX = neckX;
+    this.bandY = neckY;
+    this.bandRx = rx;
+    this.bandTilt = headTilt;
+    this.hasBand = true;
 
     const scarfCurve = (offset: number) => {
       ctx.beginPath();
@@ -113,18 +189,26 @@ export class Scarf2D {
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // 2) 针织罗纹：沿弧线短竖线
+    // 1b) 名牌文字：绣在围巾带中央（线色跟随鱼牌质感）
+    if (this.config.enabled && this.config.name) {
+      this.drawEmbroideredText(ctx, this.config.name, dip - 1.5, rx * 1.5, pal);
+    }
+
+    // 2) 针织罗纹：沿弧线短竖线（装饰色跟随鱼牌质感 rim 高光）
     const ribs = 15;
     for (let i = 0; i <= ribs; i++) {
       const u = i / ribs;
       const bx = (u * 2 - 1) * rx;
       const by = (1 - (u * 2 - 1) * (u * 2 - 1)) * (dip + 4);
-      ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+      ctx.save();
+      ctx.globalAlpha = 0.4;
+      ctx.strokeStyle = pal.rimHighlight;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(bx - 1.5, by - 5);
       ctx.lineTo(bx - 0.5, by + 5);
       ctx.stroke();
+      ctx.restore();
     }
 
     // 3) 垂下的一角（随头部惯性摆动）+ 流苏
@@ -153,8 +237,10 @@ export class Scarf2D {
     ctx.strokeStyle = dark;
     ctx.lineWidth = 1.6;
     ctx.stroke();
-    // 针织斜纹
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    // 针织斜纹（装饰色跟随鱼牌质感）
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+    ctx.strokeStyle = pal.rimHighlight;
     ctx.lineWidth = 1.4;
     for (let y = 4; y < 30; y += 7) {
       ctx.beginPath();
@@ -162,8 +248,9 @@ export class Scarf2D {
       ctx.lineTo(10, y + 5);
       ctx.stroke();
     }
-    // 流苏
-    ctx.strokeStyle = light;
+    ctx.restore();
+    // 流苏（末端色跟随鱼牌质感 rim）
+    ctx.strokeStyle = pal.rimColor;
     ctx.lineWidth = 2;
     for (let fx = -9; fx <= 9; fx += 6) {
       ctx.beginPath();

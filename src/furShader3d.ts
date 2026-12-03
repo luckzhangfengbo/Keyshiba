@@ -103,8 +103,8 @@ function parseRgbOrHexColor(raw: string | undefined | null, fallbackHex: string)
 
 export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): FurPalette3D {
   const is3D = style === '3d';
-  const accent = skin.accentColor || '#d4f044';
-  const accentSide = skin.accentSideColor || '#92ba12';
+  const accent = skin.accentColor || '#F2C14E';
+  const accentSide = skin.accentSideColor || '#D97A2B';
   const isWarmAccent = /^#(f[a-f0-9][89a-c]|ff[789a-c]|e[89a-f][789a])/i.test(accent);
   const accentRight = isWarmAccent ? '#58c7ff' : '#ff7b3b';
 
@@ -143,8 +143,8 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         eyeTop: '#d7f346',
         eyeBottom: '#bde62c',
         pupil: '#0c0d0f',
-        lid: '#d4f044',
-        squintLine: '#d4f044',
+        lid: '#F2C14E',
+        squintLine: '#F2C14E',
         eyeCatchlight: false,
         isDarkFur: true,
         lightContour: null,

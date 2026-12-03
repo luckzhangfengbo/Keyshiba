@@ -74,7 +74,7 @@ html.win7-ulw-mode #render-mode-row {
   padding: 6px 10px 7px;
   font-weight: 600;
   font-size: 12px;
-  color: #c8f538;
+  color: #F59E42;
   letter-spacing: 0.3px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   margin-bottom: 4px;
@@ -111,7 +111,7 @@ html.win7-ulw-mode #render-mode-row {
 }
 
 .menu-check {
-  color: #c8f538;
+  color: #F59E42;
   font-weight: 700;
   width: 14px;
   text-align: center;
@@ -145,7 +145,7 @@ html.win7-ulw-mode #render-mode-row {
 
 .menu-hint.copied {
   color: #111214;
-  background: #c8f538;
+  background: #F59E42;
   font-weight: 700;
 }
 
@@ -191,9 +191,9 @@ html.win7-ulw-mode #render-mode-row {
 }
 
 .breed-pill.active {
-  background: var(--pill-accent, #c8f538);
+  background: var(--pill-accent, #F59E42);
   color: #111214;
-  border-color: var(--pill-accent, #c8f538);
+  border-color: var(--pill-accent, #F59E42);
   font-weight: 700;
 }
 
@@ -206,8 +206,8 @@ html.win7-ulw-mode #render-mode-row {
 .scale-value-btn {
   border: none;
   border-radius: 5px;
-  background: rgba(200, 245, 56, 0.16);
-  color: #c8f538;
+  background: rgba(245, 158, 66, 0.16);
+  color: #F59E42;
   font-family: inherit;
   font-size: 11px;
   font-weight: 700;
@@ -217,7 +217,7 @@ html.win7-ulw-mode #render-mode-row {
 }
 
 .scale-value-btn:hover {
-  background: #c8f538;
+  background: #F59E42;
   color: #111214;
 }
 
@@ -235,8 +235,8 @@ html.win7-ulw-mode #render-mode-row {
   border-radius: 999px;
   background: linear-gradient(
     to right,
-    #c8f538 0%,
-    #c8f538 var(--pct, 61.5%),
+    #F59E42 0%,
+    #F59E42 var(--pct, 61.5%),
     rgba(255, 255, 255, 0.16) var(--pct, 61.5%),
     rgba(255, 255, 255, 0.16) 100%
   );
@@ -250,9 +250,9 @@ html.win7-ulw-mode #render-mode-row {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #c8f538;
+  background: #F59E42;
   border: 2px solid #181a20;
-  box-shadow: 0 0 0 1px rgba(200, 245, 56, 0.7), 0 2px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 1px rgba(245, 158, 66, 0.7), 0 2px 6px rgba(0, 0, 0, 0.45);
   cursor: grab;
   transition: transform 0.1s ease;
 }
@@ -314,20 +314,20 @@ html.win7-ulw-mode #render-mode-row {
 }
 
 .kb-pill:hover {
-  background: rgba(200, 245, 56, 0.18);
-  border-color: rgba(200, 245, 56, 0.45);
+  background: rgba(245, 158, 66, 0.18);
+  border-color: rgba(245, 158, 66, 0.45);
 }
 
 .kb-pill.active {
-  background: #c8f538;
+  background: #F59E42;
   color: #111214;
-  border-color: #c8f538;
+  border-color: #F59E42;
   font-weight: 700;
 }
 
 .tail-mode-badge {
   font-size: 10.5px;
-  color: #c8f538;
+  color: #F59E42;
   font-weight: 600;
 }
 
@@ -345,9 +345,9 @@ html.win7-ulw-mode #render-mode-row {
   gap: 6px;
   padding: 5px 8px;
   border-radius: 7px;
-  border: 1px dashed rgba(200, 245, 56, 0.45);
-  background: rgba(200, 245, 56, 0.08);
-  color: #edf7c4;
+  border: 1px dashed rgba(245, 158, 66, 0.45);
+  background: rgba(245, 158, 66, 0.08);
+  color: #F8E3C6;
   font-size: 11.2px;
   font-weight: 600;
   cursor: pointer;
@@ -362,8 +362,8 @@ html.win7-ulw-mode #render-mode-row {
 }
 
 .tail-pick-trigger:hover {
-  background: rgba(200, 245, 56, 0.18);
-  border-color: rgba(200, 245, 56, 0.85);
+  background: rgba(245, 158, 66, 0.18);
+  border-color: rgba(245, 158, 66, 0.85);
 }
 
 .scale-pill {
@@ -378,20 +378,20 @@ html.win7-ulw-mode #render-mode-row {
 }
 
 .scale-pill:hover {
-  background: rgba(200, 245, 56, 0.2);
-  border-color: rgba(200, 245, 56, 0.5);
+  background: rgba(245, 158, 66, 0.2);
+  border-color: rgba(245, 158, 66, 0.5);
 }
 
 .scale-pill.active {
-  background: #c8f538;
+  background: #F59E42;
   color: #111214;
-  border-color: #c8f538;
+  border-color: #F59E42;
   font-weight: 700;
 }
 
 .menu-hint.update-ready {
   color: #111214;
-  background: #c8f538;
+  background: #F59E42;
   font-weight: 700;
 }
 
@@ -517,10 +517,10 @@ html.win7-ulw-mode .floating-side-menu {
 }
 
 .menu-tab-btn.active {
-  background: #c8f538;
+  background: #F59E42;
   color: #111214;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(200, 245, 56, 0.25);
+  box-shadow: 0 2px 8px rgba(245, 158, 66, 0.25);
 }
 
 .tab-body {
@@ -626,9 +626,9 @@ html.win7-ulw-mode .floating-side-menu {
   min-width: 0;
   max-width: 38%;
   padding: 6.5px 8px;
-  border-color: rgba(200, 245, 56, 0.44);
-  background: rgba(200, 245, 56, 0.13);
-  color: #dffb7f;
+  border-color: rgba(245, 158, 66, 0.44);
+  background: rgba(245, 158, 66, 0.13);
+  color: #FCD9A8;
 }
 
 .footer-game-btn > span {
@@ -639,23 +639,23 @@ html.win7-ulw-mode .floating-side-menu {
 }
 
 .footer-game-btn:hover {
-  background: rgba(200, 245, 56, 0.23);
-  border-color: rgba(200, 245, 56, 0.72);
-  color: #f3ffb4;
+  background: rgba(245, 158, 66, 0.23);
+  border-color: rgba(245, 158, 66, 0.72);
+  color: #FDEBC8;
 }
 
 .footer-game-btn.is-elevated {
-  border-color: rgba(200, 245, 56, 0.26);
-  background: rgba(200, 245, 56, 0.07);
-  color: #a9d944;
+  border-color: rgba(245, 158, 66, 0.26);
+  background: rgba(245, 158, 66, 0.07);
+  color: #C96A2B;
   font-weight: 500;
   cursor: default;
 }
 
 .footer-game-btn.is-elevated:hover {
-  border-color: rgba(200, 245, 56, 0.26);
-  background: rgba(200, 245, 56, 0.07);
-  color: #a9d944;
+  border-color: rgba(245, 158, 66, 0.26);
+  background: rgba(245, 158, 66, 0.07);
+  color: #C96A2B;
 }
 
 .footer-game-icon {
@@ -667,13 +667,13 @@ html.win7-ulw-mode .floating-side-menu {
 }
 
 .footer-btn.update-ready {
-  border-color: rgba(200, 245, 56, 0.55);
-  background: rgba(200, 245, 56, 0.15);
-  color: #dffb7f;
+  border-color: rgba(245, 158, 66, 0.55);
+  background: rgba(245, 158, 66, 0.15);
+  color: #FCD9A8;
 }
 
 .footer-btn.update-ready:hover {
-  background: rgba(200, 245, 56, 0.24);
+  background: rgba(245, 158, 66, 0.24);
 }
 
 .footer-btn.danger {
@@ -719,13 +719,13 @@ html.win7-ulw-mode .floating-side-menu {
 }
 
 .mcp-copy-btn:hover {
-  background: rgba(200, 245, 56, 0.14);
-  border-color: rgba(200, 245, 56, 0.45);
-  color: #f5f9e8;
+  background: rgba(245, 158, 66, 0.14);
+  border-color: rgba(245, 158, 66, 0.45);
+  color: #FBEFDD;
 }
 
 .mcp-copy-btn .copied {
-  color: #c8f538;
+  color: #F59E42;
   font-weight: 600;
 }
 
@@ -794,9 +794,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .header-icon-btn.is-locked {
-  background: rgba(200, 245, 56, 0.18);
-  border-color: rgba(200, 245, 56, 0.55);
-  color: #d6fa5c;
+  background: rgba(245, 158, 66, 0.18);
+  border-color: rgba(245, 158, 66, 0.55);
+  color: #FBBF77;
 }
 
 .header-icon-btn.is-locked .icon-unlocked {
@@ -850,7 +850,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.05);
-  color: #c8f538;
+  color: #F59E42;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -860,8 +860,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .volume-mute-btn:hover {
-  background: rgba(200, 245, 56, 0.16);
-  border-color: rgba(200, 245, 56, 0.45);
+  background: rgba(245, 158, 66, 0.16);
+  border-color: rgba(245, 158, 66, 0.45);
 }
 
 .volume-mute-btn.is-muted {
@@ -890,9 +890,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .header-icon-btn.is-elevated {
-  background: rgba(200, 245, 56, 0.16);
-  border-color: rgba(200, 245, 56, 0.48);
-  color: #d6fa5c;
+  background: rgba(245, 158, 66, 0.16);
+  border-color: rgba(245, 158, 66, 0.48);
+  color: #FBBF77;
   cursor: default;
 }
 
@@ -952,10 +952,10 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .scheme-a-menu .menu-tab-btn.active {
-  background: #c8f538;
+  background: #F59E42;
   color: #111214;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(200, 245, 56, 0.25);
+  box-shadow: 0 2px 8px rgba(245, 158, 66, 0.25);
 }
 
 .scheme-a-menu .menu-tab-btn > svg {
@@ -974,8 +974,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #c8f538;
-  box-shadow: 0 0 6px rgba(200, 245, 56, 0.85);
+  background: #F59E42;
+  box-shadow: 0 0 6px rgba(245, 158, 66, 0.85);
 }
 
 .menu-tab-btn.active .tab-live-dot {
@@ -1039,7 +1039,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   padding: 3px 9px;
   border: none;
   border-radius: 6px;
-  background: #c8f538;
+  background: #F59E42;
   color: #111214;
   font-family: inherit;
   font-size: 10.8px;
@@ -1226,9 +1226,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   white-space: nowrap;
   font-size: 10.4px;
   font-weight: 600;
-  color: #d6fa5c;
-  background: rgba(200, 245, 56, 0.12);
-  border: 1px solid rgba(200, 245, 56, 0.28);
+  color: #FBBF77;
+  background: rgba(245, 158, 66, 0.12);
+  border: 1px solid rgba(245, 158, 66, 0.28);
   border-radius: 5px;
   padding: 0.5px 6px;
   line-height: 1.3;
@@ -1294,7 +1294,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .breed-chips::-webkit-scrollbar-thumb:hover {
-  background: rgba(200, 245, 56, 0.52);
+  background: rgba(245, 158, 66, 0.52);
 }
 
 .breed-chips .breed-pill {
@@ -1336,7 +1336,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   flex-shrink: 0;
   font-size: 9px;
   opacity: 0.72;
-  color: #c8f538;
+  color: #F59E42;
 }
 
 .breed-chips .breed-pill.active .breed-custom-dot {
@@ -1364,9 +1364,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .breed-chips .breed-pill.active {
-  background: var(--pill-accent, #c8f538);
+  background: var(--pill-accent, #F59E42);
   color: #111214;
-  border-color: var(--pill-accent, #c8f538);
+  border-color: var(--pill-accent, #F59E42);
   font-weight: 700;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
 }
@@ -1446,10 +1446,10 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .seg-btn.active {
-  background: #c8f538;
+  background: #F59E42;
   color: #111214;
   font-weight: 700;
-  box-shadow: 0 1px 4px rgba(200, 245, 56, 0.25);
+  box-shadow: 0 1px 4px rgba(245, 158, 66, 0.25);
 }
 
 /* Collar Color Swatches */
@@ -1477,7 +1477,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .collar-swatch.active {
   border-color: #ffffff;
-  box-shadow: 0 0 0 2px rgba(200, 245, 56, 0.85);
+  box-shadow: 0 0 0 2px rgba(245, 158, 66, 0.85);
   transform: scale(1.1);
 }
 
@@ -1540,7 +1540,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   cursor: pointer;
 }
 .nametag-switch input:focus-visible + .toggle-track {
-  outline: 2px solid #c8f538;
+  outline: 2px solid #F59E42;
   outline-offset: 2px;
 }
 .nametag-input-wrap[hidden] { display: none; }
@@ -1590,9 +1590,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .nametag-input:focus {
-  border-color: rgba(200, 245, 56, 0.85);
+  border-color: rgba(245, 158, 66, 0.85);
   background: rgba(255, 255, 255, 0.10);
-  box-shadow: 0 0 0 2px rgba(200, 245, 56, 0.16);
+  box-shadow: 0 0 0 2px rgba(245, 158, 66, 0.16);
 }
 
 .nametag-clear-btn {
@@ -1648,7 +1648,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .tag-mat-swatch.active {
   border-color: #ffffff;
-  box-shadow: 0 0 0 1.8px rgba(200, 245, 56, 0.88);
+  box-shadow: 0 0 0 1.8px rgba(245, 158, 66, 0.88);
   transform: scale(1.12);
 }
 
@@ -1742,7 +1742,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .toggle-row.is-on .section-icon {
-  color: #c8f538;
+  color: #F59E42;
 }
 
 .kbd-chip {
@@ -1814,7 +1814,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .handover-switch:focus-visible {
-  outline: 2px solid #c8f538;
+  outline: 2px solid #F59E42;
   outline-offset: 1px;
 }
 
@@ -1831,7 +1831,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .inline-switch-btn:focus-visible {
-  outline: 2px solid #c8f538;
+  outline: 2px solid #F59E42;
   outline-offset: 2px;
 }
 
@@ -1875,8 +1875,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 .handover-switch[aria-checked="true"] .toggle-track,
 .inline-switch-btn.is-on .toggle-track,
 .toggle-row.is-on .toggle-track {
-  background: #c8f538;
-  border-color: #c8f538;
+  background: #F59E42;
+  border-color: #F59E42;
 }
 
 .nametag-switch input:checked + .toggle-track .toggle-thumb,
@@ -1929,7 +1929,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .hotkey-record-btn:hover {
-  border-color: rgba(200, 245, 56, 0.55);
+  border-color: rgba(245, 158, 66, 0.55);
   background: rgba(0, 0, 0, 0.48);
 }
 
@@ -1939,9 +1939,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .hotkey-record-btn.is-recording {
-  border-color: #c8f538;
-  background: rgba(200, 245, 56, 0.14);
-  color: #c8f538;
+  border-color: #F59E42;
+  background: rgba(245, 158, 66, 0.14);
+  color: #F59E42;
 }
 
 .hotkey-record-btn.is-conflict {
@@ -2011,7 +2011,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .lang-select:hover,
 .lang-select:focus {
-  border-color: rgba(200, 245, 56, 0.55);
+  border-color: rgba(245, 158, 66, 0.55);
   background: rgba(0, 0, 0, 0.44);
 }
 
@@ -2071,9 +2071,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .sub-action-btn:hover {
-  background: rgba(200, 245, 56, 0.14);
-  border-color: rgba(200, 245, 56, 0.45);
-  color: #f5f9e8;
+  background: rgba(245, 158, 66, 0.14);
+  border-color: rgba(245, 158, 66, 0.45);
+  color: #FBEFDD;
 }
 
 .sub-action-btn.hidden {
@@ -2094,34 +2094,34 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   width: 100%;
   margin-top: 0;
   padding: 7px 10px;
-  background: rgba(200, 245, 56, 0.12);
-  border-color: rgba(200, 245, 56, 0.38);
-  color: #e2ff7e;
+  background: rgba(245, 158, 66, 0.12);
+  border-color: rgba(245, 158, 66, 0.38);
+  color: #FCD9A8;
   font-weight: 600;
 }
 
 .admin-restart-btn:hover {
-  background: rgba(200, 245, 56, 0.2);
-  border-color: rgba(200, 245, 56, 0.62);
-  color: #f4ffba;
+  background: rgba(245, 158, 66, 0.2);
+  border-color: rgba(245, 158, 66, 0.62);
+  color: #FDEBC8;
 }
 
 .admin-restart-btn.is-elevated {
-  background: rgba(200, 245, 56, 0.08);
-  border-color: rgba(200, 245, 56, 0.28);
-  color: #b7e248;
+  background: rgba(245, 158, 66, 0.08);
+  border-color: rgba(245, 158, 66, 0.28);
+  color: #D97A2B;
   font-weight: 500;
   cursor: default;
 }
 
 .admin-restart-btn.is-elevated:hover {
-  background: rgba(200, 245, 56, 0.08);
-  border-color: rgba(200, 245, 56, 0.28);
-  color: #b7e248;
+  background: rgba(245, 158, 66, 0.08);
+  border-color: rgba(245, 158, 66, 0.28);
+  color: #D97A2B;
 }
 
 .sub-action-btn .copied {
-  color: #c8f538;
+  color: #F59E42;
   font-weight: 600;
 }
 
@@ -2180,7 +2180,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 .sub-setting-indent {
   margin: 0 0 2px 6px;
   padding-left: 9px;
-  border-left: 2px solid rgba(200, 245, 56, 0.34);
+  border-left: 2px solid rgba(245, 158, 66, 0.34);
 }
 
 .sub-setting-indent.hidden {
@@ -2195,8 +2195,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 .port-pill {
   font-size: 10px;
   font-weight: 600;
-  color: #c8f538;
-  background: rgba(200, 245, 56, 0.14);
+  color: #F59E42;
+  background: rgba(245, 158, 66, 0.14);
   border-radius: 5px;
   padding: 1px 5px;
   flex-shrink: 0;
@@ -2286,7 +2286,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 .fishing-card {
   gap: 5.5px;
   border-color: rgba(120, 215, 255, 0.18);
-  background: linear-gradient(155deg, rgba(56, 189, 248, 0.08), rgba(200, 245, 56, 0.035) 55%, rgba(255, 255, 255, 0.028));
+  background: linear-gradient(155deg, rgba(56, 189, 248, 0.08), rgba(245, 158, 66, 0.035) 55%, rgba(255, 255, 255, 0.028));
 }
 
 .fishing-card-title {
@@ -2302,10 +2302,10 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   font-weight: 700;
   line-height: 1.3;
   text-align: center;
-  color: #d6fa5c;
-  background: rgba(200, 245, 56, 0.16);
-  border: 1px solid rgba(200, 245, 56, 0.38);
-  box-shadow: 0 0 8px rgba(200, 245, 56, 0.18);
+  color: #FBBF77;
+  background: rgba(245, 158, 66, 0.16);
+  border: 1px solid rgba(245, 158, 66, 0.38);
+  box-shadow: 0 0 8px rgba(245, 158, 66, 0.18);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2343,8 +2343,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   height: 100%;
   width: 0%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #7dd3fc, #c8f538);
-  box-shadow: 0 0 8px rgba(200, 245, 56, 0.38);
+  background: linear-gradient(90deg, #7dd3fc, #F59E42);
+  box-shadow: 0 0 8px rgba(245, 158, 66, 0.38);
   transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -2384,8 +2384,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   height: 30px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid rgba(200, 245, 56, 0.78);
-  background: #c8f538;
+  border: 1px solid rgba(245, 158, 66, 0.78);
+  background: #F59E42;
   color: #111214;
   font-family: inherit;
   font-size: 11.6px;
@@ -2396,7 +2396,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   justify-content: center;
   gap: 5px;
   min-width: 0;
-  box-shadow: 0 2px 10px rgba(200, 245, 56, 0.24);
+  box-shadow: 0 2px 10px rgba(245, 158, 66, 0.24);
   transition: transform 0.1s ease, filter 0.13s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 
@@ -2409,7 +2409,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .fishing-cta-btn:hover {
   filter: brightness(1.06);
-  box-shadow: 0 3px 12px rgba(200, 245, 56, 0.34);
+  box-shadow: 0 3px 12px rgba(245, 158, 66, 0.34);
 }
 
 .fishing-cta-btn:active {
@@ -2496,16 +2496,16 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 /* Compact 3-Flavor Ingredient Exchange & Feed Cat Treat Card (Tab 2 Fishing) */
 .treat-card {
   gap: 5.5px;
-  border-color: rgba(200, 245, 56, 0.22);
-  background: linear-gradient(135deg, rgba(200, 245, 56, 0.065), rgba(255, 255, 255, 0.032));
+  border-color: rgba(245, 158, 66, 0.22);
+  background: linear-gradient(135deg, rgba(245, 158, 66, 0.065), rgba(255, 255, 255, 0.032));
 }
 
 .treat-fed-badge {
   font-size: 10px;
   font-weight: 700;
-  color: #d6fa5c;
-  background: rgba(200, 245, 56, 0.14);
-  border: 1px solid rgba(200, 245, 56, 0.3);
+  color: #FBBF77;
+  background: rgba(245, 158, 66, 0.14);
+  border: 1px solid rgba(245, 158, 66, 0.3);
   border-radius: 999px;
   padding: 1px 7px;
   line-height: 1.3;
@@ -2553,8 +2553,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .treat-flavor-card.active {
   color: #ffffff;
-  border-color: rgba(200, 245, 56, 0.85);
-  box-shadow: 0 0 0 1px rgba(200, 245, 56, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  border-color: rgba(245, 158, 66, 0.85);
+  box-shadow: 0 0 0 1px rgba(245, 158, 66, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 .treat-flavor-card[data-treatflavor='chicken'].active {
@@ -2618,7 +2618,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .treat-flavor-card.active .treat-flavor-meta {
   background: rgba(0, 0, 0, 0.3);
-  color: #e7f6b8;
+  color: #F8E3C6;
 }
 
 .treat-action-row {
@@ -2632,9 +2632,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   height: 28px;
   padding: 0 6px;
   border-radius: 7.5px;
-  border: 1px solid rgba(200, 245, 56, 0.34);
-  background: rgba(200, 245, 56, 0.11);
-  color: #e2fa8e;
+  border: 1px solid rgba(245, 158, 66, 0.34);
+  background: rgba(245, 158, 66, 0.11);
+  color: #FCD9A8;
   font-family: inherit;
   font-size: 10.6px;
   font-weight: 600;
@@ -2653,9 +2653,9 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .treat-exchange-btn:hover:not(:disabled) {
-  background: rgba(200, 245, 56, 0.2);
-  border-color: rgba(200, 245, 56, 0.62);
-  color: #f4ffd0;
+  background: rgba(245, 158, 66, 0.2);
+  border-color: rgba(245, 158, 66, 0.62);
+  color: #FDEBC8;
 }
 
 .treat-exchange-btn:active:not(:disabled) {
@@ -2675,8 +2675,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   height: 28px;
   padding: 0 7px;
   border-radius: 7.5px;
-  border: 1px solid rgba(200, 245, 56, 0.72);
-  background: #c8f538;
+  border: 1px solid rgba(245, 158, 66, 0.72);
+  background: #F59E42;
   color: #111214;
   font-family: inherit;
   font-size: 10.9px;
@@ -2687,7 +2687,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   justify-content: center;
   gap: 4px;
   min-width: 0;
-  box-shadow: 0 2px 10px rgba(200, 245, 56, 0.22);
+  box-shadow: 0 2px 10px rgba(245, 158, 66, 0.22);
   transition: transform 0.1s ease, filter 0.13s ease, box-shadow 0.13s ease, background 0.13s ease, color 0.13s ease, border-color 0.13s ease;
 }
 
@@ -2699,7 +2699,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .treat-feed-btn:hover:not(:disabled) {
   filter: brightness(1.06);
-  box-shadow: 0 3px 12px rgba(200, 245, 56, 0.32);
+  box-shadow: 0 3px 12px rgba(245, 158, 66, 0.32);
 }
 
 .treat-feed-btn:active:not(:disabled) {
@@ -2760,15 +2760,15 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 }
 
 .emotion-btn:hover {
-  background: rgba(200, 245, 56, 0.14);
-  border-color: rgba(200, 245, 56, 0.45);
-  color: #f7fce8;
+  background: rgba(245, 158, 66, 0.14);
+  border-color: rgba(245, 158, 66, 0.45);
+  color: #FBEFDD;
 }
 
 .emotion-btn:active,
 .emotion-btn.is-fired {
-  background: #c8f538;
-  border-color: #c8f538;
+  background: #F59E42;
+  border-color: #F59E42;
   color: #111214;
   transform: scale(0.96);
 }

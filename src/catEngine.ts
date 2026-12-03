@@ -8009,7 +8009,7 @@ export class KeyShibaEngine {
             ? '#5cc8ff'
             : this.catBreed === 'ragdoll'
               ? '#7ac7ff'
-              : '#d2f244';
+              : '#F59E42';
         sideColor = this.customSkin
           ? this.customSkin.accentSideColor
           : this.catBreed === 'dafeiyu'
@@ -8106,7 +8106,7 @@ export class KeyShibaEngine {
     };
 
     const pickerAccentTop =
-      this.catBreed === 'dafeiyu' ? '#5cc8ff' : this.catBreed === 'ragdoll' ? '#7ac7ff' : '#c8f538';
+      this.catBreed === 'dafeiyu' ? '#5cc8ff' : this.catBreed === 'ragdoll' ? '#7ac7ff' : '#F59E42';
     const pickerAccentSide =
       this.catBreed === 'dafeiyu' ? '#2563eb' : this.catBreed === 'ragdoll' ? '#4690d8' : '#D97A2B';
 

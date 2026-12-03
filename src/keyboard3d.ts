@@ -811,7 +811,7 @@ export class KeyboardAndMouse3D {
     16,
   );
   private readonly dotMatrix = new THREE.Matrix4();
-  private hitColor = new THREE.Color('#d4f044');
+  private hitColor = new THREE.Color('#F2C14E');
   private rightBtnColor = new THREE.Color('#ff7b3b');
   private boardH = 0.115;
   private capH = 0.056;
@@ -878,7 +878,7 @@ export class KeyboardAndMouse3D {
   private readonly gpRightStick = new THREE.Group();
   private readonly gpLeftStickCapMat = new THREE.MeshBasicMaterial({ color: '#4d566b' });
   private readonly gpRightStickCapMat = new THREE.MeshBasicMaterial({ color: '#4d566b' });
-  private readonly gpHomeLedMat = new THREE.MeshBasicMaterial({ color: '#d4f044' });
+  private readonly gpHomeLedMat = new THREE.MeshBasicMaterial({ color: '#F2C14E' });
   private readonly gpShoulderL: {
     side: -1 | 1;
     bumperGroup: THREE.Group;
@@ -1074,7 +1074,7 @@ export class KeyboardAndMouse3D {
     };
 
     this.leftBtnMat = new THREE.MeshBasicMaterial({
-      color: '#d4f044',
+      color: '#F2C14E',
       transparent: true,
       opacity: 0,
       depthTest: true,
@@ -1263,7 +1263,7 @@ export class KeyboardAndMouse3D {
       new THREE.MeshBasicMaterial({ color: '#171920' }),
     );
     nibCone.position.y = 0.052;
-    this.stylusRingMat = new THREE.MeshBasicMaterial({ color: '#d4f044' });
+    this.stylusRingMat = new THREE.MeshBasicMaterial({ color: '#F2C14E' });
     const collarRing = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0205, 0.0195, 0.018, 14),
       this.stylusRingMat,

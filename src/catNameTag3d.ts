@@ -331,7 +331,8 @@ export class CatNameTag3D {
 
   private rebuildStrap(): void {
     this.clearGroup(this.strapGroup, this.strapDisposables);
-    const strapSpec = NAME_TAG_STRAPS[this.config.strap];
+    const strapSpec =
+      this.config.strap === 'none' ? NAME_TAG_STRAPS.red : NAME_TAG_STRAPS[this.config.strap];
     const pal = NAME_TAG_MATERIALS[this.config.material];
 
     if (strapSpec.isChain) {

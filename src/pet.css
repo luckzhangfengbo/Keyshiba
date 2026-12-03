@@ -124,7 +124,7 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .treat-hud-pill[data-phase='licking'] {
-  border-color: rgba(200, 245, 56, 0.45);
+  border-color: rgba(245, 158, 66, 0.45);
 }
 
 .treat-hud-pill[data-phase='impatient'] {
@@ -198,7 +198,7 @@ html.win7-ulw-mode .treat-hud-pill {
   padding: 7px 8px;
   border-radius: 13px;
   background: rgba(20, 22, 28, 0.94);
-  border: 1px solid rgba(200, 245, 56, 0.58);
+  border: 1px solid rgba(245, 158, 66, 0.58);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -240,7 +240,7 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .tail-picker-done {
-  background: #c5ee46;
+  background: #F2A65A;
   color: #151911;
   font-size: 11px;
   font-weight: 600;
@@ -248,7 +248,7 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .tail-picker-done:hover {
-  background: #d2f56a;
+  background: #F7B267;
 }
 
 .tail-picker-actions {
@@ -343,7 +343,7 @@ html.win7-ulw-mode .treat-hud-pill {
 .tail-picker-done:focus-visible,
 .tail-preset-btn:focus-visible,
 .tail-picker-close:focus-visible {
-  outline: 1px solid #c5ee46;
+  outline: 1px solid #F2A65A;
   outline-offset: 2px;
 }
 
@@ -400,7 +400,7 @@ html.win7-ulw-mode .treat-hud-pill {
   padding: 6px 8px 6px 11px;
   border-radius: 999px;
   background: rgba(20, 22, 28, 0.92);
-  border: 1px solid rgba(200, 245, 56, 0.5);
+  border: 1px solid rgba(245, 158, 66, 0.5);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -426,7 +426,7 @@ html.win7-ulw-mode .treat-hud-pill {
 .update-toast-btn {
   border: none;
   border-radius: 999px;
-  background: #c8f538;
+  background: #F59E42;
   color: #111214;
   font-size: 11px;
   font-weight: 700;
@@ -582,8 +582,8 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .agent-bubble[data-tone='working'] {
-  border-color: rgba(200, 245, 56, 0.65);
-  color: #e9ff9b;
+  border-color: rgba(245, 158, 66, 0.65);
+  color: #FDE3C0;
 }
 
 .agent-bubble[data-tone='thinking'] {
@@ -720,7 +720,7 @@ html.win7-ulw-mode .treat-hud-pill {
   padding: 3.5px 6px 3.5px 6px;
   border-radius: 999px;
   background: rgba(15, 19, 28, 0.90);
-  border: 1px solid rgba(212, 240, 68, 0.36);
+  border: 1px solid rgba(245, 158, 66, 0.36);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.44);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -751,8 +751,8 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .keyshiba-fish-drag-handle:hover {
-  background: rgba(212, 240, 68, 0.18);
-  color: #d4f044;
+  background: rgba(245, 158, 66, 0.18);
+  color: #F2C14E;
 }
 
 .keyshiba-fish-drag-handle:active {
@@ -763,7 +763,7 @@ html.win7-ulw-mode .treat-hud-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #d4f044;
+  color: #F2C14E;
   font-variant-numeric: tabular-nums;
 }
 
@@ -805,7 +805,7 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .keyshiba-fish-mode-btn.active {
-  background: #d4f044;
+  background: #F2C14E;
   color: #111317;
   font-weight: 700;
 }
@@ -867,9 +867,9 @@ html.win7-ulw-mode .treat-hud-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(212, 240, 68, 0.42);
-  background: rgba(212, 240, 68, 0.16);
-  color: #e6ff70;
+  border: 1px solid rgba(245, 158, 66, 0.42);
+  background: rgba(245, 158, 66, 0.16);
+  color: #FBCB8A;
   font-size: 10.5px;
   font-weight: 700;
   padding: 2px 6px;
@@ -879,7 +879,7 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .keyshiba-fish-test-bite-btn:hover {
-  background: rgba(212, 240, 68, 0.30);
+  background: rgba(245, 158, 66, 0.30);
   color: #ffffff;
 }
 
@@ -899,7 +899,7 @@ html.win7-ulw-mode .treat-hud-pill {
   padding: 4px;
   border-radius: 12px;
   background: rgba(15, 19, 30, 0.96);
-  border: 1px solid rgba(212, 240, 68, 0.34);
+  border: 1px solid rgba(245, 158, 66, 0.34);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.54);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -936,8 +936,8 @@ html.win7-ulw-mode .treat-hud-pill {
 }
 
 .keyshiba-fish-test-item.active {
-  background: rgba(212, 240, 68, 0.22);
-  color: #e6ff70;
+  background: rgba(245, 158, 66, 0.22);
+  color: #FBCB8A;
   font-weight: 700;
 }
 

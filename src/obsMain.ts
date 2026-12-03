@@ -1,3 +1,5 @@
+import './obs.css';
+
 import type { PadPoint } from './trackpad';
 import {
   DEFAULT_TAIL_KEY_IDS,

@@ -8,7 +8,8 @@ export interface CatNameTagConfig {
   collarEnabled?: boolean;
   name: string;
   material: NameTagMaterial;
-  strap: NameTagStrap;
+  /** 围巾颜色：固定色（red/blue/pink/green…）或 'none'（跟随角色 accent 配色）。 */
+  strap: NameTagStrap | 'none';
   withBell: boolean;
   size: NameTagSize;
   fontStyle: NameTagFontStyle;
@@ -30,6 +31,10 @@ export const DEFAULT_CAT_TAG_NAMES: Record<string, string> = {
   calico: '花卷',
   tuxedo: '奥利奥',
   siamese: '煤球',
+  'shiba-inu': '柴柴',
+  corgi: '短腿',
+  golden: '金金',
+  schnauzer: '小雪',
 };
 
 export const DEFAULT_CAT_TAG_NAMES_EN: Record<string, string> = {
@@ -39,6 +44,10 @@ export const DEFAULT_CAT_TAG_NAMES_EN: Record<string, string> = {
   calico: 'Mochi',
   tuxedo: 'Oreo',
   siamese: 'Mocha',
+  'shiba-inu': 'Shiba',
+  corgi: 'Corky',
+  golden: 'Goldie',
+  schnauzer: 'Pepper',
 };
 
 export function isChineseTagLocale(locale?: string | null): boolean {
@@ -363,14 +372,15 @@ export function buildNameTagConfigForCat(opts: {
     opts.collarColor === 'green'
       ? opts.collarColor
       : 'none';
-  const collarEnabled = !isDafeiyu && collar !== 'none';
+  // KeyShiba: 围巾为常驻配饰——选色=固定色，无=跟随角色配色（大肥鱼除外）。
+  const collarEnabled = !isDafeiyu;
   const enabled = collarEnabled && !entry.hidden && resolvedName.length > 0;
   return {
     enabled,
     collarEnabled,
     name: resolvedName,
     material: resolvedMat,
-    strap: collar !== 'none' ? collar : 'red',
+    strap: collar,
     withBell: true,
     size: 'standard',
     fontStyle: 'rounded',

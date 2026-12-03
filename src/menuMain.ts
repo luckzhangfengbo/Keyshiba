@@ -256,7 +256,7 @@ let resolvedBackendLocale: string | null = null;
 let sliderDragging = false;
 let opacitySliderDragging = false;
 let volumeSliderDragging = false;
-let currentAppVersion = '5.1.7';
+let currentAppVersion = '1.0.0';
 let cachedUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let activeTab: MenuTabId = 'appearance';
@@ -621,7 +621,7 @@ function renderBreedPills(): void {
 
     const swatch = document.createElement('span');
     swatch.className = 'breed-swatch';
-    swatch.style.background = cat.furColor || cat.accentColor || '#c8f538';
+    swatch.style.background = cat.furColor || cat.accentColor || '#F59E42';
     btn.appendChild(swatch);
 
     const text = document.createElement('span');
@@ -637,7 +637,7 @@ function renderBreedPills(): void {
       btn.appendChild(dot);
     }
 
-    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#c8f538');
+    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#F59E42');
     btn.style.setProperty('--pill-accent', accent);
     const isActive = cat.id === settings.catBreed;
     btn.classList.toggle('active', isActive);
@@ -1382,6 +1382,7 @@ function syncUI(): void {
   document.getElementById('treat-card')?.classList.toggle('hidden', isDafeiyu);
   const collarRowEl = document.getElementById('collar-row');
   if (collarRowEl) {
+    // KeyShiba 围巾行：大肥鱼隐藏，其余角色常显
     collarRowEl.classList.toggle('hidden', isDafeiyu);
   }
   if (nameTagSwitch) nameTagSwitch.checked = !activeTagEntry.hidden;
@@ -1400,10 +1401,8 @@ function syncUI(): void {
     nameTagClearBtnEl.classList.toggle('hidden', displayedVal.length === 0);
   }
   if (nameTagMatRowEl) {
-    nameTagMatRowEl.classList.toggle(
-      'hidden',
-      isDafeiyu || !!activeTagEntry.hidden || activeTagEntry.name.length === 0 || collarColor === 'none',
-    );
+    // 围巾质感随围巾行常显（绣字关闭时仍可调质感：影响罗纹/流苏装饰色）
+    nameTagMatRowEl.classList.toggle('hidden', isDafeiyu);
   }
   document.querySelectorAll<HTMLButtonElement>('[data-tagmat]').forEach((btn) => {
     const isActive = btn.dataset.tagmat === activeTagEntry.material;
@@ -1466,7 +1465,7 @@ function syncUI(): void {
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
     headerEl.textContent = formatHeaderCatName(activeCat);
-    headerEl.style.color = activeCat.accentColor || '#c8f538';
+    headerEl.style.color = activeCat.accentColor || '#F59E42';
   }
 
   if (!updateBusy) {
@@ -2394,7 +2393,7 @@ async function bootstrap(): Promise<void> {
       const [c, s, l] = qBag.split(',').map((v) => Math.max(0, Math.floor(Number(v) || 0)));
       fishingState.treatBag = { chicken: c ?? 0, salmon: s ?? 0, lobster: l ?? 0 };
     }
-    // Populate all 7 built-in characters (+ optional ?custom=N for multi-skin layout verification outside Tauri)
+    // Populate all built-in characters (7 cats + 3 dogs) for browser preview outside Tauri
     catList = [
       ...DEFAULT_BUILTIN_CATS.slice(0, 2),
       { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', emoji: '🍊', furColor: '#e89844', accentColor: '#ff9f43', builtin: true },
@@ -2402,6 +2401,7 @@ async function bootstrap(): Promise<void> {
       { ...DEFAULT_BUILTIN_CATS[0], id: 'tuxedo', name: '奶牛猫', emoji: '🐄', furColor: '#1a1b1f', accentColor: '#d0d7de', builtin: true },
       { ...DEFAULT_BUILTIN_CATS[0], id: 'siamese', name: '暹罗猫', emoji: '☕', furColor: '#eee5d8', accentColor: '#c9a679', builtin: true },
       DEFAULT_BUILTIN_CATS[2],
+      ...DEFAULT_BUILTIN_CATS.slice(3),
     ];
     const customN = Math.max(0, Math.min(24, Number(params.get('custom') || '0') || 0));
     for (let i = 1; i <= customN; i++) {
@@ -2411,7 +2411,7 @@ async function bootstrap(): Promise<void> {
         name: `定制萌宠 ${i}`,
         emoji: i % 2 === 0 ? '🦊' : '🐯',
         furColor: i % 3 === 0 ? '#7ec8e3' : i % 3 === 1 ? '#f4a261' : '#e76f51',
-        accentColor: '#c8f538',
+        accentColor: '#F59E42',
         builtin: false,
       });
     }

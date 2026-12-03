@@ -37,6 +37,7 @@ import {
   type GamepadInputState,
 } from './keyboard3d';
 import type { CatNameTagConfig } from './catNameTag';
+import { getTagFontFamily, NAME_TAG_MATERIALS, NAME_TAG_STRAPS, sanitizeTagName } from './catNameTag';
 import { CatNameTag3D } from './catNameTag3d';
 
 export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green';
@@ -1340,6 +1341,25 @@ export class KeyShibaEngine3D {
   private readonly bellGroup = new THREE.Group();
   private readonly collarY = 1.32;
   private readonly collarR: number;
+  private readonly scarfGroup = new THREE.Group();
+  private readonly scarfMat: THREE.MeshBasicMaterial;
+  private readonly scarfDarkMat: THREE.MeshBasicMaterial;
+  private readonly scarfLightMat: THREE.MeshBasicMaterial;
+  private readonly scarfTailGroup = new THREE.Group();
+  private readonly scarfTextTex: THREE.CanvasTexture;
+  private readonly scarfTextMat: THREE.MeshBasicMaterial;
+  private readonly scarfTextMesh: THREE.Mesh;
+  private scarfTagConfig: CatNameTagConfig = {
+    enabled: false,
+    collarEnabled: false,
+    name: '',
+    material: 'silver',
+    strap: 'red',
+    withBell: true,
+    size: 'standard',
+    fontStyle: 'rounded',
+    showPawIcon: false,
+  };
   private readonly nameTag3d: CatNameTag3D;
 
   private readonly ears: Array<{ group: THREE.Group; mesh: THREE.Mesh; s: -1 | 1; tilt: number }> = [];
@@ -1361,14 +1381,14 @@ export class KeyShibaEngine3D {
   private readonly pawMat: THREE.ShaderMaterial;
   private readonly toeMat = new THREE.MeshBasicMaterial({ color: '#343640', depthTest: true });
   private readonly lidArcMat = new THREE.MeshBasicMaterial({
-    color: '#d4f044',
+    color: '#F2C14E',
     depthTest: true,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
   private readonly squintMat = new THREE.MeshBasicMaterial({
-    color: '#d4f044',
+    color: '#F2C14E',
     depthTest: true,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -1931,6 +1951,111 @@ export class KeyShibaEngine3D {
     this.collarGroup.add(this.bellGroup);
     this.collarGroup.visible = false;
     this.catRoot.add(this.collarGroup);
+
+    // 3a) KeyShiba knitted scarf (always-on accent accessory — mirrors Scarf2D, replaces the 3D collar!)
+    {
+      const R = this.collarR + 0.018;
+      const SCARF_LIFT = 0.05;
+      this.scarfMat = withTowardEye(
+        new THREE.MeshBasicMaterial({ color: '#F59E42' }),
+        SCARF_LIFT,
+      ) as THREE.MeshBasicMaterial;
+      this.scarfDarkMat = withTowardEye(
+        new THREE.MeshBasicMaterial({ color: '#b4691a' }),
+        SCARF_LIFT,
+      ) as THREE.MeshBasicMaterial;
+      this.scarfLightMat = withTowardEye(
+        new THREE.MeshBasicMaterial({ color: '#fcd9a0' }),
+        SCARF_LIFT + 0.004,
+      ) as THREE.MeshBasicMaterial;
+
+      const scarfProfile = (r: number, yOff: number) => ({
+        point: (t: number, out: THREE.Vector3) => {
+          const a = mix(-1.35, 1.35, t);
+          out.set(Math.sin(a) * r, yOff + 0.014 * (1 - Math.cos(a)), Math.cos(a) * r * Z_SCALE);
+        },
+        width: (t: number) => 0.05 * (0.3 + 0.7 * smoothstep(0, 0.22, Math.min(t, 1 - t))),
+      });
+
+      // Main accent band
+      const band = createCleanLimb(this.scarfGroup, {
+        segments: 38,
+        radial: 10,
+        fill: this.scarfMat,
+        capGeoStart: this.capGeoStart,
+        capGeoEnd: this.capGeoEnd,
+        order: 2,
+      });
+      const main = scarfProfile(R, 0);
+      band.update(main.point, main.width);
+
+      // Darker under-band (knit shadow layer)
+      const under = createCleanLimb(this.scarfGroup, {
+        segments: 38,
+        radial: 10,
+        fill: this.scarfDarkMat,
+        capGeoStart: this.capGeoStart,
+        capGeoEnd: this.capGeoEnd,
+        order: 2,
+      });
+      const dark = scarfProfile(R - 0.001, -0.042);
+      under.update(dark.point, dark.width);
+
+      // Light top highlight stripe (knit sheen)
+      const sheen = createCleanLimb(this.scarfGroup, {
+        segments: 38,
+        radial: 8,
+        fill: this.scarfLightMat,
+        capGeoStart: this.capGeoStart,
+        capGeoEnd: this.capGeoEnd,
+        order: 3,
+      });
+      const light = scarfProfile(R + 0.004, 0.03);
+      sheen.update(light.point, (t) => 0.012 * (0.3 + 0.7 * smoothstep(0, 0.22, Math.min(t, 1 - t))));
+
+      // Hanging tail with fringes (front-right, sways with head motion in placeHeadAndCollar)
+      const tailLimb = createCleanLimb(this.scarfTailGroup, {
+        segments: 14,
+        radial: 8,
+        fill: this.scarfMat,
+        capGeoStart: this.capGeoStart,
+        capGeoEnd: this.capGeoEnd,
+        order: 2,
+      });
+      tailLimb.update(
+        (t, out) => out.set(t * 0.012, -t * 0.15, 0.014 * Math.sin(t * Math.PI)),
+        (t) => 0.05 * (1 - 0.22 * t),
+      );
+      for (let i = -1; i <= 1; i++) {
+        const fringe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.006, 0.0035, 0.05, 6),
+          this.scarfLightMat,
+        );
+        fringe.position.set(0.012 + i * 0.017, -0.182, 0.014);
+        fringe.rotation.z = i * 0.16;
+        this.scarfTailGroup.add(fringe);
+      }
+      this.scarfTailGroup.position.set(R * 0.55, -0.02, R * 0.8 * Z_SCALE);
+      this.scarfGroup.add(this.scarfTailGroup);
+
+      // 绣字平面：名牌文字贴在围巾带正面
+      const textCanvas = document.createElement('canvas');
+      textCanvas.width = 256;
+      textCanvas.height = 64;
+      this.scarfTextTex = new THREE.CanvasTexture(textCanvas);
+      this.scarfTextMat = withTowardEye(
+        new THREE.MeshBasicMaterial({ map: this.scarfTextTex, transparent: true, depthTest: false }),
+        SCARF_LIFT + 0.008,
+      ) as THREE.MeshBasicMaterial;
+      this.scarfTextMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.075), this.scarfTextMat);
+      this.scarfTextMesh.renderOrder = 4;
+      this.scarfTextMesh.position.set(0, 0.012, (R + 0.02) * Z_SCALE);
+      this.scarfTextMesh.visible = false;
+      this.scarfGroup.add(this.scarfTextMesh);
+
+      this.scarfGroup.visible = true;
+      this.catRoot.add(this.scarfGroup);
+    }
 
     // 3b) Optional Customizable 3D Cat Collar Name Tag
     this.nameTag3d = new CatNameTag3D(this.collarR);
@@ -3065,21 +3190,30 @@ export class KeyShibaEngine3D {
     );
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
 
-    if (!this.collarGroup.visible) return;
     const y = this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
     const s = this.radiusAtY(y) / Math.max(0.05, this.collarR);
-    this.collarGroup.scale.set(s, 1, s);
     const w = this.spineWeight(y);
     const dw = (this.spineWeight(y + 0.01) - this.spineWeight(y - 0.01)) / 0.02;
-    this.collarGroup.position.set(
-      this.bend.x * w,
-      y * (1 - this.bend.squash * this.sinkWeight(y)),
-      this.bend.z * w,
-    );
     const tx = clamp(Math.atan(this.bend.z * dw) * 0.45, -0.16, 0.16);
     const tz = clamp(-Math.atan(this.bend.x * dw) * 0.45, -0.16, 0.16);
-    this.collarGroup.rotation.set(tx, 0, tz);
-    this.bellGroup.rotation.set(-tx, 0, -tz);
+    const liftY = y * (1 - this.bend.squash * this.sinkWeight(y));
+    if (this.collarGroup.visible) {
+      this.collarGroup.scale.set(s, 1, s);
+      this.collarGroup.position.set(this.bend.x * w, liftY, this.bend.z * w);
+      this.collarGroup.rotation.set(tx, 0, tz);
+      this.bellGroup.rotation.set(-tx, 0, -tz);
+    }
+    if (this.scarfGroup.visible) {
+      this.scarfGroup.scale.set(s, 1, s);
+      this.scarfGroup.position.set(this.bend.x * w, liftY, this.bend.z * w);
+      this.scarfGroup.rotation.set(tx, 0, tz);
+      // 垂角随头部俯仰与呼吸轻摆（对应 Scarf2D 的惯性摆动）
+      this.scarfTailGroup.rotation.set(
+        0.16 + this.headRot.pitch * 0.55 + Math.sin(this.elapsed * 1.7) * 0.05,
+        0,
+        -tz * 1.4 + Math.sin(this.elapsed * 1.15) * 0.045,
+      );
+    }
   }
 
   // ---- Public API ----
@@ -3490,6 +3624,7 @@ export class KeyShibaEngine3D {
     if (skin.id === 'dafeiyu') {
       if (this.treatActive) this.stopTreatMode();
       if (this.crownGroup) this.crownGroup.visible = false;
+      this.scarfGroup.visible = false;
       return;
     }
     if (this.crownGroup) this.crownGroup.visible = this.crownVisible;
@@ -3498,6 +3633,13 @@ export class KeyShibaEngine3D {
     this.currentPalette = p;
     this.furSystem.applyPalette(p, skin.spots || []);
     this.desk.setAccentColors(p.accent, p.accentRight);
+    this.setScarfColor(skin.accentColor || p.accent);
+    // KeyShiba: 围巾为常驻配饰——选色=固定色，未选色（none）=跟随角色 accent 配色
+    if (this.collarId !== 'none') {
+      this.setScarfColor(NAME_TAG_STRAPS[this.collarId]?.color || COLLAR_COLORS[this.collarId]);
+    }
+    this.scarfGroup.visible = true;
+    this.updateScarfTextTexture();
     this.desk.setStyle(this.renderStyle);
 
     this.toeMat.color.set(p.toe);
@@ -3881,14 +4023,68 @@ export class KeyShibaEngine3D {
 
   public setCollar(id: CollarColorId): void {
     this.collarId = id;
-    // KeyShiba: 挂饰改为针织围巾，3D 旧项圈系统停用
+    // KeyShiba: 挂饰为针织围巾 —— 选色=固定色；无=跟随角色 accent 配色
     this.collarGroup.visible = false;
+    if (id !== 'none') {
+      // 与 2D 围巾使用同一色板（NAME_TAG_STRAPS）
+      const strapColor = NAME_TAG_STRAPS[id]?.color;
+      this.setScarfColor(strapColor || COLLAR_COLORS[id]);
+    } else if (this.currentSkin) {
+      this.setScarfColor(this.currentSkin.accentColor || this.currentPalette?.accent || '#F59E42');
+    }
+    if (this.currentSkin?.id !== 'dafeiyu') {
+      this.scarfGroup.visible = true;
+      this.updateScarfTextTexture();
+    }
+  }
+
+  /** 3D 针织围巾颜色（跟随皮肤 accent 色，对应 2D 的 Scarf2D）。 */
+  public setScarfColor(color: string): void {
+    const hex = /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#F59E42';
+    const c = new THREE.Color(hex);
+    this.scarfMat.color.copy(c);
+    this.scarfDarkMat.color.copy(c).offsetHSL(0, -0.05, -0.16);
+    this.scarfLightMat.color.copy(c).offsetHSL(0, 0.02, 0.14);
   }
 
   public setNameTag(config: Partial<CatNameTagConfig>): void {
-    void config;
-    // KeyShiba: 3D 小鱼名牌停用
-    this.collarGroup.visible = false;
+    this.scarfTagConfig = { ...this.scarfTagConfig, ...config };
+    this.updateScarfTextTexture();
+  }
+
+  /** 把名牌文字绣到围巾带正面的贴图上（透明底 CanvasTexture）。 */
+  private updateScarfTextTexture(): void {
+    const canvas = this.scarfTextTex.image as HTMLCanvasElement;
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    const name = sanitizeTagName(this.scarfTagConfig.name || '');
+    const show = this.scarfTagConfig.enabled === true && name.length > 0;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    if (show) {
+      const family = getTagFontFamily(this.scarfTagConfig.fontStyle ?? 'rounded');
+      // 绣字线色跟随鱼牌质感调色板（与 2D Scarf2D 一致）
+      const pal = NAME_TAG_MATERIALS[this.scarfTagConfig.material] ?? NAME_TAG_MATERIALS.silver;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      let px = 42;
+      g.font = `700 ${px}px ${family}`;
+      while (px > 18 && g.measureText(name).width > canvas.width - 26) {
+        px -= 2;
+        g.font = `700 ${px}px ${family}`;
+      }
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      g.strokeStyle = pal.textOutlineColor;
+      g.lineWidth = 8;
+      g.strokeText(name, canvas.width / 2, canvas.height / 2 + 2, canvas.width - 26);
+      g.strokeStyle = 'rgba(0,0,0,0.35)';
+      g.lineWidth = 2.5;
+      g.strokeText(name, canvas.width / 2, canvas.height / 2 + 1, canvas.width - 26);
+      g.fillStyle = pal.textColor;
+      g.fillText(name, canvas.width / 2, canvas.height / 2, canvas.width - 26);
+      this.scarfTextTex.needsUpdate = true;
+    }
+    this.scarfTextMesh.visible = show && this.scarfGroup.visible;
   }
 
   public getNameTagConfig(): Readonly<CatNameTagConfig> {
@@ -3903,6 +4099,9 @@ export class KeyShibaEngine3D {
     const ny = -(((clientY - rect.top) / rect.height) * 2 - 1);
     this.camera.updateMatrixWorld(false);
     this.raycaster.setFromCamera(this.tmpVec2.set(nx, ny), this.camera);
+    if (this.scarfGroup.visible && this.raycaster.intersectObject(this.scarfGroup, true).length > 0) {
+      return true;
+    }
     return this.raycaster.intersectObjects(this.nameTag3d.hitMeshes, false).length > 0;
   }
 

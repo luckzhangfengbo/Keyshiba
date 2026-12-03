@@ -95,7 +95,7 @@ export interface CatSkinConfig {
   accentColor?: string;
   accentSideColor?: string;
 
-  // Optional contour & full facial sculpting overrides (v5.1.3+)
+  // Optional contour & full facial sculpting overrides (v1.0+)
   faceShape?: CatFaceShape;
   headWidth?: number;
   jawSquareness?: number;
@@ -351,7 +351,7 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
       raw.armCreaseColor !== undefined
         ? (raw.armCreaseColor || null)
         : (!pawIsLight ? 'rgba(216, 218, 222, 0.62)' : null),
-    accentColor: raw.accentColor || '#d2f244',
+    accentColor: raw.accentColor || '#F59E42',
     accentSideColor: raw.accentSideColor || '#D97A2B',
     contour: resolveCatContour(raw),
     spots: Array.isArray(raw.spots) ? raw.spots : [],
@@ -366,7 +366,7 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     builtin: true,
     furColor: '#141314',
     eyeColorTop: '#F2C14E',
-    accentColor: '#d2f244',
+    accentColor: '#F59E42',
     accentSideColor: '#D97A2B',
   },
   {
@@ -476,5 +476,37 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     earShape: 'floppy',
     earScale: 1.22,
     earTilt: 0.18,
+  },
+  {
+    id: 'schnauzer',
+    name: '雪纳瑞',
+    emoji: '🐕',
+    builtin: true,
+    furColor: '#9c9c98',
+    outlineColor: '#565550',
+    pattern: 'tuxedo',
+    bellyBibColor: '#d9d7d0',
+    earOuterColor: '#8a8a86',
+    earInnerColor: '#d9d7d0',
+    tailColor: '#9c9c98',
+    tailTipColor: '#d9d7d0',
+    eyeColorTop: '#4d3d28',
+    pupilShape: 'round',
+    noseShape: 'round',
+    noseColor: '#211e1b',
+    mouthShape: 'smile',
+    whiskerColor: 'rgba(0, 0, 0, 0)',
+    whiskerLength: 0,
+    armColor: '#9c9c98',
+    pawColor: '#d9d7d0',
+    accentColor: '#adada8',
+    accentSideColor: '#6b6b66',
+    faceShape: 'square',
+    headWidth: 1.05,
+    earShape: 'folded',
+    earScale: 0.85,
+    earTilt: 0.08,
+    eyebrowStyle: 'thick',
+    eyebrowColor: '#d9d7d0',
   },
 ];

@@ -3503,6 +3503,6 @@ mod tests {
             serde_json::from_str(resp["result"]["content"][0]["text"].as_str().unwrap())
                 .expect("valid JSON output");
         let cats = payload["cats"].as_array().expect("cats array");
-        assert!(!cats.iter().any(|c| c["id"] == "shiba-inu" || c["id"] == "golden-retriever"));
+        assert!(cats.iter().any(|c| c["id"] == "shiba-inu"));
     }
 }

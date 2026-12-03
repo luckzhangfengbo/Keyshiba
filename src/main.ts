@@ -176,7 +176,7 @@ function saveDismissedVersion(version: string): void {
   }
 }
 
-let appVersion = '5.1.5';
+let appVersion = '1.0.0';
 let latestUpdateInfo: UpdateInfo | null = null;
 let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();
@@ -1855,7 +1855,7 @@ function renderBreedPills(): void {
     const label = formatBreedPillLabel(cat);
     btn.textContent = label;
     btn.title = label;
-    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#c8f538');
+    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#F59E42');
     btn.style.setProperty('--pill-accent', accent);
     btn.classList.toggle('active', cat.id === settings.catBreed);
     breedPillsEl.appendChild(btn);
@@ -2126,6 +2126,7 @@ function syncMenuUI(): void {
     }
     const collarRowEl = document.getElementById('collar-row');
     if (collarRowEl) {
+      // KeyShiba 围巾行：大肥鱼隐藏，其余角色常显
       collarRowEl.classList.toggle('hidden', isDafeiyu);
     }
     if (nameTagSwitch) nameTagSwitch.checked = !activeTagEntry.hidden;
@@ -2144,10 +2145,8 @@ function syncMenuUI(): void {
       nameTagClearBtnEl.classList.toggle('hidden', displayedVal.length === 0);
     }
     if (nameTagMatRowEl) {
-      nameTagMatRowEl.classList.toggle(
-        'hidden',
-        isDafeiyu || !!activeTagEntry.hidden || activeTagEntry.name.length === 0 || collarColor === 'none',
-      );
+      // 围巾质感随围巾行常显（绣字关闭时仍可调质感：影响罗纹/流苏装饰色）
+      nameTagMatRowEl.classList.toggle('hidden', isDafeiyu);
     }
     menuEl.querySelectorAll<HTMLButtonElement>('[data-tagmat]').forEach((btn) => {
       const isActive = btn.dataset.tagmat === activeTagEntry.material;
@@ -2209,7 +2208,7 @@ function syncMenuUI(): void {
     const headerEl = document.getElementById('menu-header');
     if (headerEl && activeCat) {
       headerEl.textContent = formatHeaderCatName(activeCat);
-      headerEl.style.color = activeCat.accentColor || '#c8f538';
+      headerEl.style.color = activeCat.accentColor || '#F59E42';
     }
 
     const updateLabelEl = document.getElementById('update-btn-label');
@@ -3295,10 +3294,13 @@ async function bootstrap(): Promise<void> {
         ? engine3d.hitTestNameTagAtClientPoint(clientX, clientY)
         : engine?.hitTestNameTagAtClientPoint(clientX, clientY) ?? false;
     if (hitTag) {
-      if (active3d && engine3d) engine3d.callCatByName();
-      else engine?.callCatByName();
+      // 点击围巾：循环切换颜色 红→蓝→粉→绿→红…（开/关走菜单围巾设置，关状态下点不到围巾）
       if (!privacyActive) {
-        syncPetInteractionToLive({ kind: 'callName' });
+        const order: Array<Exclude<CollarColorId, 'none'>> = ['red', 'blue', 'pink', 'green'];
+        const cur = (settings.collarColor ?? 'none') as CollarColorId;
+        const idx = order.indexOf(cur as Exclude<CollarColorId, 'none'>);
+        const next = order[(idx + 1) % order.length] ?? 'red';
+        void applySettingsPatch({ collarColor: next });
       }
       return;
     }
