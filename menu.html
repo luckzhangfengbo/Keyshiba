@@ -30,9 +30,9 @@
           </svg>
         </div>
         <div class="menu-hero-copy">
-          <div class="menu-hero-eyebrow">DESKTOP PET</div>
-          <div class="menu-hero-brand">KeyShiba</div>
-          <div class="menu-header" id="menu-header">🐈‍⬛ KeyShiba 小黑</div>
+          <div class="menu-hero-eyebrow">KEY SHIBA · 桌面搭子</div>
+          <div class="menu-hero-brand">换个搭子吧</div>
+          <div class="menu-header" id="menu-header">🐕 KeyShiba · 我的伙伴</div>
         </div>
         <div class="menu-header-actions">
           <button
@@ -112,7 +112,7 @@
           <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3l1.9 4.6L19 9.5l-4.2 3.1L16 17.8 12 15l-4 2.8 1.2-5.2L5 9.5l5.1-1.9L12 3z"></path>
           </svg>
-          <span data-i18n="menu.tab_looks">外观</span>
+          <span data-i18n="menu.tab_looks">伙伴</span>
         </button>
         <button class="menu-tab-btn" data-tab="interact" id="tab-btn-interact" type="button" role="tab" aria-selected="false">
           <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -121,7 +121,7 @@
             <circle cx="16.5" cy="9" r="1.6"></circle>
             <path d="M8.2 14.2c1.2-1.2 2.4-1.8 3.8-1.8s2.6.6 3.8 1.8c1 1 .8 2.8-.4 3.4-1 .5-2.1.2-3.4.2s-2.4.3-3.4-.2c-1.2-.6-1.4-2.4-.4-3.4z"></path>
           </svg>
-          <span id="tab-label-interact" data-i18n="menu.tab_interact">互动</span>
+          <span id="tab-label-interact" data-i18n="menu.tab_interact">玩伴</span>
           <span class="tab-live-dot hidden" id="tab-fishing-live-dot" aria-hidden="true"></span>
         </button>
         <button class="menu-tab-btn" data-tab="system" type="button" role="tab" aria-selected="false">
@@ -131,20 +131,28 @@
             <line x1="4" y1="17" x2="20" y2="17"></line>
             <circle cx="15" cy="17" r="2"></circle>
           </svg>
-          <span data-i18n="menu.tab_sys">系统</span>
+          <span data-i18n="menu.tab_sys">设置</span>
         </button>
       </div>
 
       <!-- Conditional Runtime Banner (shown only when pet is hidden or paused) -->
       <div class="pet-status-banner hidden" id="pet-status-banner" role="status">
         <span class="pet-status-dot" aria-hidden="true"></span>
-        <span class="pet-status-text" id="pet-status-text" data-i18n="menu.pet_hidden_banner">小猫已隐藏</span>
-        <button class="pet-status-action-btn" id="btn-pet-status-restore" data-action="restore-pet-status" type="button" data-i18n="menu.show_pet_btn">显示小猫</button>
+        <span class="pet-status-text" id="pet-status-text" data-i18n="menu.pet_hidden_banner">伙伴已暂时藏起来</span>
+        <button class="pet-status-action-btn" id="btn-pet-status-restore" data-action="restore-pet-status" type="button" data-i18n="menu.show_pet_btn">叫伙伴回来</button>
       </div>
 
       <div class="tab-body" id="menu-tab-body">
         <!-- Tab 1: Appearance (Purely Visual & Wardrobe) -->
         <div class="tab-panel" data-tab-panel="appearance">
+          <div class="panel-intro" aria-hidden="true">
+            <span class="panel-intro-no">01</span>
+            <div class="panel-intro-copy">
+              <strong>挑一位搭子</strong>
+              <span>换只伙伴，换种心情 · 随时都能叫新朋友来</span>
+            </div>
+            <span class="panel-intro-paw">🐾</span>
+          </div>
           <!-- Card 1: Breeds (Collapsible) -->
           <section class="menu-card" id="breed-card">
             <div class="card-head breed-card-head">
@@ -157,7 +165,7 @@
                 title="展开 / 折叠角色列表"
               >
                 <span class="card-title-group">
-                  <span class="card-title" data-i18n="menu.section_breed">角色外观</span>
+                  <span class="card-title" data-i18n="menu.section_breed">伙伴图鉴</span>
                   <span class="breed-count-badge" id="breed-count">10</span>
                   <span class="breed-active-preview hidden" id="breed-active-preview"></span>
                   <svg class="breed-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -173,7 +181,7 @@
                 aria-checked="true"
                 id="sw-switch-animation"
               >
-                <span data-i18n="menu.toggle_switch_animation">老吴换班</span>
+                <span data-i18n="menu.toggle_switch_animation">伙伴换班</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
             </div>
@@ -191,7 +199,7 @@
               title="展开 / 折叠"
             >
               <span class="card-title-group">
-                <span class="card-title" data-i18n="menu.section_style">装扮与画面</span>
+                <span class="card-title" data-i18n="menu.section_style">造型工坊</span>
                 <span class="section-summary-pill hidden" id="style-summary-pill">3D 立体</span>
               </span>
               <span class="card-head-right">
@@ -203,7 +211,7 @@
 
             <div class="section-collapse-body">
               <div class="setting-row" id="render-mode-row">
-              <span class="setting-label" data-i18n="menu.render_mode_short">渲染模式</span>
+              <span class="setting-label" data-i18n="menu.render_mode_short">画面风格</span>
               <div class="seg-control seg-2">
                 <button
                   class="seg-btn active"
@@ -225,7 +233,7 @@
             </div>
 
             <div class="setting-row" id="collar-row">
-              <span class="setting-label" data-i18n="menu.collar_short">围巾</span>
+              <span class="setting-label" data-i18n="menu.collar_short">围巾配色</span>
               <div class="collar-swatches" role="radiogroup" aria-label="Scarf color">
                 <button class="collar-swatch swatch-none active" data-collar="none" data-i18n-title="menu.collar_none" title="跟随角色配色" aria-label="Auto" type="button"></button>
                 <button class="collar-swatch swatch-red" data-collar="red" data-i18n-title="menu.collar_red" title="红" aria-label="Red" type="button"></button>
@@ -236,7 +244,7 @@
             </div>
 
             <div class="setting-row" id="nametag-row">
-              <label class="setting-label" for="nametag-enabled" data-i18n="menu.nametag_short">绣字</label>
+              <label class="setting-label" for="nametag-enabled" data-i18n="menu.nametag_short">专属绣字</label>
               <div class="nametag-input-wrap">
                 <input
                   id="nametag-input"
@@ -247,7 +255,7 @@
                   autocomplete="off"
                   spellcheck="false"
                   data-i18n-placeholder="menu.nametag_placeholder"
-                  placeholder="输入猫咪名字…"
+                  placeholder="给伙伴起个名字…"
                   aria-label="Fish name tag"
                 />
                 <button
@@ -255,7 +263,7 @@
                   class="nametag-clear-btn hidden"
                   type="button"
                   data-i18n-title="menu.nametag_clear_title"
-                  title="清除猫牌名字"
+                  title="清除绣字"
                   aria-label="Clear"
                 >×</button>
               </div>
@@ -266,7 +274,7 @@
             </div>
 
             <div class="setting-row" id="nametag-mat-row">
-              <span class="setting-label" data-i18n="menu.nametag_material_short">围巾质感</span>
+              <span class="setting-label" data-i18n="menu.nametag_material_short">围巾材质</span>
               <div class="nametag-mat-swatches" role="radiogroup" aria-label="Fish tag finish">
                 <button class="tag-mat-swatch mat-silver active" data-tagmat="silver" data-i18n-title="menu.tagmat_silver" title="拉丝钛银" aria-label="Silver" type="button"></button>
                 <button class="tag-mat-swatch mat-gold" data-tagmat="gold" data-i18n-title="menu.tagmat_gold" title="香槟雾金" aria-label="Gold" type="button"></button>
@@ -279,7 +287,7 @@
             </div>
 
             <div class="setting-row" id="headphone-row">
-              <span class="setting-label" data-i18n="menu.headphone_short">电竞耳机</span>
+              <span class="setting-label" data-i18n="menu.headphone_short">耳机造型</span>
               <div class="seg-control seg-3">
                 <button class="seg-btn active" data-headphonemode="off" data-i18n="menu.headphone_off" type="button">关闭</button>
                 <button class="seg-btn" data-headphonemode="auto" data-i18n="menu.headphone_auto_short" type="button">自动</button>
@@ -311,7 +319,7 @@
           <!-- Card 3: Pet Scale & Opacity -->
           <section class="menu-card menu-card-sliders" id="sliders-card">
             <div class="card-head">
-              <span class="card-title" data-i18n="menu.scale_label">尺寸缩放</span>
+              <span class="card-title" data-i18n="menu.scale_label">体型大小</span>
               <button
                 class="scale-value-btn"
                 id="scale-value"
@@ -338,7 +346,7 @@
             </div>
             <div class="card-divider"></div>
             <div class="card-head">
-              <span class="card-title" data-i18n="menu.opacity_label">不透明度</span>
+              <span class="card-title" data-i18n="menu.opacity_label">显示透明度</span>
               <button
                 class="scale-value-btn"
                 id="opacity-value"
@@ -367,13 +375,21 @@
 
         <!-- Tab 2: Interact (Fishing, Future Piano, Treats, Expressions, Input, Sound & Companion) -->
         <div class="tab-panel hidden" data-tab-panel="interact">
+          <div class="panel-intro" aria-hidden="true">
+            <span class="panel-intro-no">02</span>
+            <div class="panel-intro-copy">
+              <strong>一起玩点什么</strong>
+              <span>钓鱼、投喂、摸摸头 · 键盘声都算陪伴</span>
+            </div>
+            <span class="panel-intro-paw">🎣</span>
+          </div>
           <!-- Shown only when dafeiyu is selected -->
-          <div class="dafeiyu-fishing-note hidden" id="dafeiyu-fishing-note" data-i18n="menu.dafeiyu_fishing_note">🐳 大肥鱼已支持 2D 钓鱼（猫条仅猫咪可投喂）</div>
+          <div class="dafeiyu-fishing-note hidden" id="dafeiyu-fishing-note" data-i18n="menu.dafeiyu_fishing_note">🐳 大肥鱼已支持 2D 钓鱼（零食仅猫伙伴可投喂）</div>
 
           <!-- Card 1: 2D / 3D Fishing Hub -->
           <section class="menu-card fishing-card" id="fishing-card">
             <div class="card-head">
-              <span class="card-title fishing-card-title" id="fishing-card-title" data-i18n="menu.section_fishing">🎣 摸鱼钓鱼</span>
+              <span class="card-title fishing-card-title" id="fishing-card-title" data-i18n="menu.section_fishing">🎣 摸鱼时刻</span>
               <span class="fishing-casts-badge" id="fishing-casts-badge">剩余 5 次</span>
             </div>
 
@@ -441,7 +457,7 @@
           <section class="menu-card treat-card" id="treat-card">
             <div class="card-head">
               <span class="card-title-group">
-                <span class="card-title" id="treat-card-title" data-i18n="menu.section_treat_feed">🍖 投喂猫条</span>
+                <span class="card-title" id="treat-card-title" data-i18n="menu.section_treat_feed">🍖 投喂小零食</span>
               </span>
               <span class="treat-fed-badge hidden" id="treat-fed-badge"></span>
             </div>
@@ -520,7 +536,7 @@
             </div>
             <div class="treat-action-row">
               <button class="treat-feed-btn" data-action="feed-treat" id="btn-feed-treat" type="button">
-                <span id="btn-feed-treat-label" data-i18n="menu.treat_feed_action">🍖 喂一根猫条</span>
+                <span id="btn-feed-treat-label" data-i18n="menu.treat_feed_action">🍖 喂一份零食</span>
               </button>
             </div>
           </section>
@@ -540,7 +556,7 @@
                 <span class="section-summary-pill" id="emotions-summary-pill">😊 💢 💛</span>
               </span>
               <span class="card-head-right">
-                <span class="card-chip" data-i18n-title="menu.emotions_obs_title" title="桌面猫与 OBS / 直播窗实时同步">OBS</span>
+                <span class="card-chip" data-i18n-title="menu.emotions_obs_title" title="桌面伙伴与 OBS / 直播窗实时同步">OBS</span>
                 <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M6 9l6 6 6-6"></path>
                 </svg>
@@ -622,7 +638,7 @@
               <div class="setting-row">
                 <span class="setting-label" data-i18n="menu.kb_orient_short">朝向视角</span>
                 <div class="seg-control seg-2">
-                  <button class="seg-btn active" data-kborient="cat" data-i18n="menu.kb_cat" type="button">面向猫咪</button>
+                  <button class="seg-btn active" data-kborient="cat" data-i18n="menu.kb_cat" type="button">面向伙伴</button>
                   <button class="seg-btn" data-kborient="viewer" data-i18n="menu.kb_viewer" type="button">面向观众</button>
                 </div>
               </div>
@@ -809,7 +825,7 @@
                     data-i18n="menu.eye_gaze_screen"
                     data-i18n-title="menu.eye_gaze_screen_title"
                     type="button"
-                    title="以屏幕中心为基准跟随鼠标，放角落不翻白眼；鼠标靠近小猫时自动对视"
+                    title="以屏幕中心为基准跟随鼠标，放角落不翻白眼；鼠标靠近伙伴时自动对视"
                   >自然居中</button>
                   <button
                     class="seg-btn"
@@ -817,7 +833,7 @@
                     data-i18n="menu.eye_gaze_window"
                     data-i18n-title="menu.eye_gaze_window_title"
                     type="button"
-                    title="以小猫自身为起点直视鼠标实际方位（原版精准追踪，适合放屏幕居中）"
+                    title="以伙伴自身为起点直视鼠标实际方位（适合放屏幕居中）"
                   >直视鼠标</button>
                 </div>
               </div>
@@ -858,7 +874,7 @@
                     data-i18n="menu.hover_fade_ctrl"
                     data-i18n-title="menu.hover_fade_ctrl_title"
                     type="button"
-                    title="按住 Ctrl 并移到猫咪上自动变透明且临时穿透；平时左右键正常互动"
+                    title="按住 Ctrl 并移到伙伴上自动变透明且临时穿透；平时左右键正常互动"
                   >按 Ctrl</button>
                   <button
                     class="seg-btn"
@@ -876,6 +892,14 @@
 
         <!-- Tab 4: System, Autostart, AI/MCP & OBS -->
         <div class="tab-panel hidden" data-tab-panel="system">
+          <div class="panel-intro" aria-hidden="true">
+            <span class="panel-intro-no">03</span>
+            <div class="panel-intro-copy">
+              <strong>把桌面调顺手</strong>
+              <span>显示、自启、直播与 AI 搭档 · 都在这里</span>
+            </div>
+            <span class="panel-intro-paw">⚙️</span>
+          </div>
           <!-- Direct Top Action: Admin Restart (Game Input) / macOS & Wayland Input Diagnostics -->
           <div class="sys-admin-banner hidden" id="sys-admin-banner">
             <button
@@ -917,7 +941,7 @@
             </div>
 
             <button class="toggle-row" data-action="toggle-pet-visible" type="button" role="switch" aria-checked="true" id="sw-pet-visible">
-              <span class="toggle-label" data-i18n="menu.toggle_pet_visible">显示桌面小猫</span>
+              <span class="toggle-label" data-i18n="menu.toggle_pet_visible">显示桌面伙伴</span>
               <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
             </button>
 
@@ -1114,10 +1138,10 @@
                 <span class="menu-hint" id="obs-copy-hint" data-i18n="menu.obs_hint">免抠像</span>
               </button>
               <button class="toggle-row sub-toggle-row" data-action="toggle-obs-hide" type="button" role="switch" aria-checked="false" id="sw-obs-hide">
-                <span class="toggle-label" data-i18n="menu.obs_hide_pet">仅 OBS 显示（隐藏桌面猫）</span>
+                <span class="toggle-label" data-i18n="menu.obs_hide_pet">仅 OBS 显示（隐藏桌面伙伴）</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
-              <div class="setting-row" data-i18n-title="menu.obs_eye_anchor_title" title="按猫咪在 OBS / 直播画面中的摆放位置调整视线方向（也可在 URL 附加 ?anchor=bottom-left）">
+              <div class="setting-row" data-i18n-title="menu.obs_eye_anchor_title" title="按伙伴在 OBS / 直播画面中的摆放位置调整视线方向（也可在 URL 附加 ?anchor=bottom-left）">
                 <label class="setting-label" for="obs-eye-anchor-select" data-i18n="menu.obs_eye_anchor_label">画面位置</label>
                 <div class="select-wrap">
                   <select class="lang-select" id="obs-eye-anchor-select" data-obs-eye-anchor-select>
@@ -1169,10 +1193,10 @@
                 </div>
               </div>
               <button class="toggle-row sub-toggle-row" data-action="toggle-live-hide" type="button" role="switch" aria-checked="false" id="sw-live-hide">
-                <span class="toggle-label" data-i18n="menu.live_hide_pet">仅直播显示（隐藏桌面猫）</span>
+                <span class="toggle-label" data-i18n="menu.live_hide_pet">仅直播显示（隐藏桌面伙伴）</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
-              <div class="setting-row" data-i18n-title="menu.obs_eye_anchor_title" title="按猫咪在 OBS / 直播画面中的摆放位置调整视线方向（也可在 URL 附加 ?anchor=bottom-left）">
+              <div class="setting-row" data-i18n-title="menu.obs_eye_anchor_title" title="按伙伴在 OBS / 直播画面中的摆放位置调整视线方向（也可在 URL 附加 ?anchor=bottom-left）">
                 <label class="setting-label" for="live-eye-anchor-select" data-i18n="menu.obs_eye_anchor_label">画面位置</label>
                 <div class="select-wrap">
                   <select class="lang-select" id="live-eye-anchor-select" data-obs-eye-anchor-select>
@@ -1215,7 +1239,7 @@
           <span id="footer-admin-label" data-i18n="menu.admin_pill">捕获游戏</span>
         </button>
         <button class="footer-btn footer-update-btn" data-action="check-update" id="btn-check-update" type="button">
-          <span id="update-hint">检查更新 v1.0.0</span>
+          <span id="update-hint">查看新版本 v1.0.0</span>
         </button>
         <button class="footer-btn danger" data-action="quit" data-i18n="menu.quit" type="button">退出</button>
       </div>

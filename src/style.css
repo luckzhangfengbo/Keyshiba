@@ -3146,3 +3146,216 @@ html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .sys-action-row,
 html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .select-chevron {
   color: var(--shiba-ink);
 }
+
+/* ==========================================================================
+   v2 界面重构 · 编辑式「伙伴档案卡」
+   只改变视觉与信息层级：接口(id/data-*)与 menuMain.ts 逻辑保持不动。
+   ========================================================================== */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu {
+  background:
+    radial-gradient(circle at 1px 1px, rgba(201, 123, 45, 0.11) 1px, transparent 0) 0 0 / 14px 14px,
+    linear-gradient(170deg, #FFFAF2 0%, #FFF0DC 100%);
+  border-color: rgba(201, 123, 45, 0.38);
+  box-shadow: 0 14px 36px rgba(154, 102, 42, 0.22);
+}
+
+/* Hero: full-bleed burnt-orange identity band */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero {
+  background: linear-gradient(118deg, #F7B25C 0%, #E88A2E 55%, #D97A28 100%);
+  border-color: rgba(122, 74, 24, 0.32);
+  box-shadow: 0 6px 18px rgba(201, 123, 45, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  padding: 11px 12px;
+  border-radius: 14px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero::after {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 70%);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-art {
+  background: linear-gradient(150deg, #FFF8EF, #FFE9CC);
+  box-shadow: 0 6px 16px rgba(122, 74, 24, 0.28);
+  border: 2px solid rgba(255, 255, 255, 0.75);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-eyebrow {
+  color: #5A3A18;
+  font-size: 9px;
+  letter-spacing: 0.10em;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-brand {
+  color: #3A2A18;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero .menu-header {
+  color: #4A3218 !important;
+  font-size: 10px;
+  font-weight: 600;
+  margin-right: -70px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-copy {
+  padding-right: 74px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-brand {
+  font-size: 15px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-header-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  align-self: auto;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .handover-switch {
+  color: #7A4A18;
+  font-weight: 600;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .header-icon-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-close-btn {
+  background: rgba(255, 253, 249, 0.92);
+  border-color: rgba(122, 74, 24, 0.22);
+  color: #7A4A18;
+}
+
+/* Tabs: editorial underline rail instead of a pill segmented bar */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tabs {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(201, 123, 45, 0.26);
+  border-radius: 0;
+  padding: 0 2px;
+  gap: 0;
+  margin-bottom: 6px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn {
+  border-radius: 0;
+  color: #9A7A58;
+  font-size: 12px;
+  padding: 8px 2px 9px;
+  position: relative;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn:hover {
+  background: transparent;
+  color: #7A4A18;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn.active {
+  background: transparent;
+  color: #C97B2D;
+  box-shadow: none;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn.active::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -1px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #F59E42, #E88A2E);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn.active .tab-live-dot {
+  background: #E88A2E;
+}
+
+/* Panel intro: big issue number + one-line editorial headline */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .panel-intro {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 3px 9px;
+  border-bottom: 1px dashed rgba(201, 123, 45, 0.30);
+  margin-bottom: 2px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .panel-intro-no {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: #EFCFA8;
+  font-variant-numeric: tabular-nums;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .panel-intro-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .panel-intro-copy strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7A4A18;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .panel-intro-copy span {
+  font-size: 9.5px;
+  color: #9A7A58;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .panel-intro-paw {
+  font-size: 15px;
+  opacity: 0.72;
+}
+
+/* Cards: flat ruled sections with an orange spine, not floating boxes */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .tab-panel { gap: 0; }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-card {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(201, 123, 45, 0.16);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 10px 3px 12px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-card:hover {
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.35);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #6B431E;
+  letter-spacing: 0.01em;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .card-title::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #F59E42, #E88A2E);
+  flex-shrink: 0;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .card-divider,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-sep {
+  background: rgba(201, 123, 45, 0.14);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .tab-footer {
+  background: transparent;
+  border: none;
+  border-top: 1px dashed rgba(201, 123, 45, 0.30);
+  border-radius: 0;
+  padding: 9px 2px 2px;
+}
+
+/* Breed chips: stamped tags with a warm selected state */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chips .breed-pill {
+  border-radius: 8px;
+  border-color: rgba(201, 123, 45, 0.22);
+  background: rgba(255, 255, 255, 0.72);
+  font-weight: 600;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chips .breed-pill.active {
+  background: linear-gradient(135deg, #F59E42, #E88A2E);
+  color: #3A2A18;
+  border-color: rgba(201, 123, 45, 0.55);
+  box-shadow: 0 3px 9px rgba(232, 138, 46, 0.28);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .seg-control {
+  border-radius: 9px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .seg-btn.active {
+  background: linear-gradient(135deg, #F59E42, #E88A2E);
+  color: #3A2A18;
+}

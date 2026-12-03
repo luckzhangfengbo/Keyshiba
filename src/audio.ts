@@ -1623,7 +1623,7 @@ class CatAudio {
 
   private scheduleHandoverCall(
     ctx: AudioContext,
-    species: 'cat' | 'other',
+    species: 'cat' | 'dog' | 'other',
     startAt: number,
     pitchScale: number,
     volume: number,
@@ -1649,6 +1649,58 @@ class CatAudio {
         }
       }
     };
+
+    if (species === 'dog') {
+      // Two short "汪 汪" barks: a noise transient through a falling band-pass
+      // plus a low sawtooth body, so dogs literally talk to each other on shift.
+      const bark = (at: number, f0: number, vol: number): void => {
+        const dur = 0.17;
+        const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+        const data = noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        const src = ctx.createBufferSource();
+        src.buffer = noise;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.setValueAtTime(1.1, at);
+        bp.frequency.setValueAtTime(1150 * pitchScale, at);
+        bp.frequency.exponentialRampToValueAtTime(430 * pitchScale, at + dur);
+        const body = ctx.createOscillator();
+        body.type = 'sawtooth';
+        body.frequency.setValueAtTime(f0, at);
+        body.frequency.exponentialRampToValueAtTime(f0 * 0.55, at + dur);
+        const bodyGain = ctx.createGain();
+        bodyGain.gain.setValueAtTime(0.42, at);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(vol, at + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        src.connect(bp);
+        bp.connect(g);
+        body.connect(bodyGain);
+        bodyGain.connect(g);
+        g.connect(outNode);
+        src.start(at);
+        src.stop(at + dur);
+        body.start(at);
+        body.stop(at + dur);
+        body.onended = () => {
+          try {
+            src.disconnect();
+            bp.disconnect();
+            body.disconnect();
+            bodyGain.disconnect();
+            g.disconnect();
+          } catch {
+            // ignore
+          }
+        };
+      };
+      bark(startAt, 300 * pitchScale, volume * 2.6);
+      bark(startAt + 0.22, 260 * pitchScale, volume * 2.2);
+      window.setTimeout(() => releaseOut(), 520);
+      return;
+    }
 
     if (species === 'other') {
       const osc = ctx.createOscillator();
@@ -1916,8 +1968,8 @@ class CatAudio {
    * Start the recorded warble on the first tail contact.
    */
   public playHandoverSquabble(
-    newSpecies: 'cat' | 'other' = 'cat',
-    oldSpecies: 'cat' | 'other' = 'cat',
+    newSpecies: 'cat' | 'dog' | 'other' = 'cat',
+    oldSpecies: 'cat' | 'dog' | 'other' = 'cat',
     recording: 'full' | 'short' = 'full',
   ): void {
     const ctx = this.getReadyContext();

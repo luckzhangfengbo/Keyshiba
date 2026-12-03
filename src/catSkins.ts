@@ -47,12 +47,15 @@ export interface CatContourResolved {
   bodyChubbiness: number;
 
   // Breed-specific sculpting (dogs & long-snouted breeds; defaults keep cats unchanged)
+  morphology: 'cat' | 'dog';
+  bodyLengthScale: number;
   snoutLength: number;
   tailShape: CatTailShape;
   tailLengthScale: number;
   legLengthScale: number;
   eyebrowDots: boolean;
   muzzleTuft: boolean;
+  faceBlaze: boolean;
 }
 
 export interface CatSkinConfig {
@@ -136,6 +139,8 @@ export interface CatSkinConfig {
   bodyChubbiness?: number;
 
   // Breed-specific sculpting (optional; omitted -> cat defaults)
+  morphology?: 'cat' | 'dog';
+  bodyLengthScale?: number;
   snoutLength?: number;
   snoutColor?: string;
   tailShape?: CatTailShape;
@@ -145,6 +150,8 @@ export interface CatSkinConfig {
   eyebrowDotColor?: string;
   muzzleTuft?: boolean;
   muzzleTuftColor?: string;
+  /** Cream forehead stripe (corgi / husky style marking). */
+  faceBlaze?: boolean;
 
   spots?: CatSpot[];
 }
@@ -296,12 +303,15 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
     blushScale: numOr(raw?.blushScale, 0.50, 1.60, 1.0),
     bodyChubbiness: numOr(raw?.bodyChubbiness, 0.80, 1.25, 1.0),
 
+    morphology: raw?.morphology === 'dog' ? 'dog' : 'cat',
+    bodyLengthScale: numOr(raw?.bodyLengthScale, 0.70, 1.60, 1.0),
     snoutLength: numOr(raw?.snoutLength, 0.0, 1.0, 0.0),
     tailShape,
     tailLengthScale: numOr(raw?.tailLengthScale, 0.60, 1.40, 1.0),
     legLengthScale: numOr(raw?.legLengthScale, 0.45, 1.20, 1.0),
     eyebrowDots: Boolean(raw?.eyebrowDots),
     muzzleTuft: Boolean(raw?.muzzleTuft),
+    faceBlaze: Boolean(raw?.faceBlaze),
   };
 }
 
@@ -446,7 +456,8 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     tailFluffy: true,
     eyeColorTop: '#5a3d22',
     pupilShape: 'round',
-    noseShape: 'small',
+    noseShape: 'wide',
+    noseScale: 0.78,
     noseColor: '#3c2b22',
     mouthShape: 'smile',
     whiskerColor: 'rgba(0, 0, 0, 0)',
@@ -459,10 +470,12 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     earShape: 'tall',
     earScale: 0.86,
     earTilt: 0.04,
-    snoutLength: 0.45,
+    morphology: 'dog',
+    bodyLengthScale: 1.0,
+    snoutLength: 0.34,
     snoutColor: '#f7f1e0',
     tailShape: 'curl',
-    tailLengthScale: 0.85,
+    tailLengthScale: 0.80,
     eyebrowDots: true,
     eyebrowDotColor: '#f7f1e0',
     bodyChubbiness: 1.02,
@@ -477,12 +490,13 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     pattern: 'tuxedo',
     bellyBibColor: '#f9f4e8',
     earOuterColor: '#df9f48',
-    earInnerColor: '#f3cdb9',
+    earInnerColor: '#f9e6c8',
     tailColor: '#efb060',
-    tailTipColor: '#f9f4e8',
+    tailTipColor: '#efb060',
     eyeColorTop: '#4a3520',
     pupilShape: 'round',
-    noseShape: 'round',
+    noseShape: 'wide',
+    noseScale: 0.82,
     noseColor: '#3c2b22',
     mouthShape: 'smile',
     whiskerColor: 'rgba(0, 0, 0, 0)',
@@ -494,13 +508,16 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     faceShape: 'square',
     headWidth: 1.1,
     earShape: 'wide',
-    earScale: 1.32,
-    earSpacing: 1.08,
-    snoutLength: 0.40,
+    earScale: 1.02,
+    earSpacing: 0.94,
+    morphology: 'dog',
+    bodyLengthScale: 1.38,
+    snoutLength: 0.32,
     snoutColor: '#f9f4e8',
     tailShape: 'stub',
     tailLengthScale: 0.60,
     legLengthScale: 0.62,
+    faceBlaze: true,
     bodyChubbiness: 1.18,
   },
   {
@@ -511,13 +528,14 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     furColor: '#dcae62',
     outlineColor: '#8a6430',
     pattern: 'solid',
-    earOuterColor: '#c99a4e',
-    earInnerColor: '#eec3a5',
+    earOuterColor: '#b9883c',
+    earInnerColor: '#a97433',
     tailColor: '#dcae62',
     tailFluffy: true,
     eyeColorTop: '#5c4630',
     pupilShape: 'round',
-    noseShape: 'round',
+    noseShape: 'wide',
+    noseScale: 0.85,
     noseColor: '#33261c',
     mouthShape: 'blep',
     whiskerColor: 'rgba(0, 0, 0, 0)',
@@ -528,12 +546,14 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     accentSideColor: '#b5873a',
     faceShape: 'oval',
     earShape: 'floppy',
-    earScale: 1.22,
-    earTilt: 0.18,
-    snoutLength: 0.90,
+    earScale: 1.0,
+    earTilt: 0.02,
+    morphology: 'dog',
+    bodyLengthScale: 1.12,
+    snoutLength: 0.52,
     snoutColor: '#f2e6cf',
     tailShape: 'plume',
-    tailLengthScale: 1.25,
+    tailLengthScale: 1.05,
     bodyChubbiness: 1.05,
   },
   {
@@ -546,12 +566,13 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     pattern: 'tuxedo',
     bellyBibColor: '#d9d7d0',
     earOuterColor: '#8a8a86',
-    earInnerColor: '#d9d7d0',
+    earInnerColor: '#8f8d88',
     tailColor: '#9c9c98',
-    tailTipColor: '#d9d7d0',
+    tailTipColor: '#9c9c98',
     eyeColorTop: '#4d3d28',
     pupilShape: 'round',
-    noseShape: 'round',
+    noseShape: 'wide',
+    noseScale: 0.80,
     noseColor: '#211e1b',
     mouthShape: 'smile',
     whiskerColor: 'rgba(0, 0, 0, 0)',
@@ -563,14 +584,19 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     faceShape: 'square',
     headWidth: 1.05,
     earShape: 'folded',
-    earScale: 0.85,
+    earScale: 0.68,
+    earSpacing: 0.88,
     earTilt: 0.08,
     eyebrowStyle: 'thick',
-    eyebrowColor: '#d9d7d0',
-    snoutLength: 0.55,
-    snoutColor: '#d9d7d0',
+    eyebrowColor: '#f2f0ea',
+    eyebrowDots: true,
+    eyebrowDotColor: '#f2f0ea',
+    morphology: 'dog',
+    bodyLengthScale: 0.94,
+    snoutLength: 0.42,
+    snoutColor: '#cfcdc6',
     muzzleTuft: true,
-    muzzleTuftColor: '#e3e1da',
+    muzzleTuftColor: '#dcdad3',
     tailShape: 'stub',
     tailLengthScale: 0.65,
     legLengthScale: 0.92,
