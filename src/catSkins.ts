@@ -16,6 +16,7 @@ export type CatPupilShape = 'oval' | 'round' | 'slit' | 'dot' | 'star';
 export type CatNoseShape = 'cat' | 'round' | 'wide' | 'small' | 'none';
 export type CatMouthShape = 'w' | 'smile' | 'flat' | 'open' | 'blep' | 'none';
 export type CatEyebrowStyle = 'none' | 'soft' | 'thick' | 'angry' | 'worried';
+export type CatTailShape = 'default' | 'curl' | 'plume' | 'stub';
 
 export interface CatContourResolved {
   faceShape: CatFaceShape;
@@ -44,6 +45,14 @@ export interface CatContourResolved {
   blushAlways: boolean;
   blushScale: number;
   bodyChubbiness: number;
+
+  // Breed-specific sculpting (dogs & long-snouted breeds; defaults keep cats unchanged)
+  snoutLength: number;
+  tailShape: CatTailShape;
+  tailLengthScale: number;
+  legLengthScale: number;
+  eyebrowDots: boolean;
+  muzzleTuft: boolean;
 }
 
 export interface CatSkinConfig {
@@ -126,6 +135,17 @@ export interface CatSkinConfig {
   blushScale?: number;
   bodyChubbiness?: number;
 
+  // Breed-specific sculpting (optional; omitted -> cat defaults)
+  snoutLength?: number;
+  snoutColor?: string;
+  tailShape?: CatTailShape;
+  tailLengthScale?: number;
+  legLengthScale?: number;
+  eyebrowDots?: boolean;
+  eyebrowDotColor?: string;
+  muzzleTuft?: boolean;
+  muzzleTuftColor?: string;
+
   spots?: CatSpot[];
 }
 
@@ -166,6 +186,9 @@ export interface ResolvedSkin {
   blushColor: string | null;
   whiskerColor: string;
   eyebrowColor: string;
+  snoutColor: string | null;
+  eyebrowDotColor: string | null;
+  muzzleTuftColor: string | null;
   armColor: string;
   pawColor: string;
   pawOutlineColor: string | null;
@@ -222,6 +245,12 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
       ? ebRaw
       : 'none';
 
+  const tsRaw = (raw?.tailShape || 'default').toLowerCase();
+  const tailShape: CatTailShape =
+    tsRaw === 'curl' || tsRaw === 'plume' || tsRaw === 'stub'
+      ? (tsRaw as CatTailShape)
+      : 'default';
+
   const numOr = (val: number | undefined, lo: number, hi: number, fallback: number): number =>
     typeof val === 'number' && Number.isFinite(val) ? clampNum(val, lo, hi) : fallback;
 
@@ -266,6 +295,13 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
     blushAlways: Boolean(raw?.blushAlways),
     blushScale: numOr(raw?.blushScale, 0.50, 1.60, 1.0),
     bodyChubbiness: numOr(raw?.bodyChubbiness, 0.80, 1.25, 1.0),
+
+    snoutLength: numOr(raw?.snoutLength, 0.0, 1.0, 0.0),
+    tailShape,
+    tailLengthScale: numOr(raw?.tailLengthScale, 0.60, 1.40, 1.0),
+    legLengthScale: numOr(raw?.legLengthScale, 0.45, 1.20, 1.0),
+    eyebrowDots: Boolean(raw?.eyebrowDots),
+    muzzleTuft: Boolean(raw?.muzzleTuft),
   };
 }
 
@@ -341,6 +377,11 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     whiskerColor:
       raw.whiskerColor || (darkBase ? 'rgba(210, 214, 220, 0.56)' : 'rgba(84, 76, 70, 0.56)'),
     eyebrowColor: raw.eyebrowColor || (darkBase ? '#e8e2d4' : outlineColor || '#4a3d35'),
+    snoutColor: raw.snoutColor || null,
+    eyebrowDotColor:
+      raw.eyebrowDotColor || (raw.eyebrowDots ? raw.bellyBibColor || '#f2e3c4' : null),
+    muzzleTuftColor:
+      raw.muzzleTuftColor || (raw.muzzleTuft ? raw.bellyBibColor || '#faf9f5' : null),
     armColor,
     pawColor,
     pawOutlineColor:
@@ -416,8 +457,15 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     accentSideColor: '#c07f2c',
     faceShape: 'fox',
     earShape: 'tall',
-    earScale: 1.12,
+    earScale: 0.86,
     earTilt: 0.04,
+    snoutLength: 0.45,
+    snoutColor: '#f7f1e0',
+    tailShape: 'curl',
+    tailLengthScale: 0.85,
+    eyebrowDots: true,
+    eyebrowDotColor: '#f7f1e0',
+    bodyChubbiness: 1.02,
   },
   {
     id: 'corgi',
@@ -448,6 +496,12 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     earShape: 'wide',
     earScale: 1.32,
     earSpacing: 1.08,
+    snoutLength: 0.40,
+    snoutColor: '#f9f4e8',
+    tailShape: 'stub',
+    tailLengthScale: 0.60,
+    legLengthScale: 0.62,
+    bodyChubbiness: 1.18,
   },
   {
     id: 'golden',
@@ -476,6 +530,11 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     earShape: 'floppy',
     earScale: 1.22,
     earTilt: 0.18,
+    snoutLength: 0.90,
+    snoutColor: '#f2e6cf',
+    tailShape: 'plume',
+    tailLengthScale: 1.25,
+    bodyChubbiness: 1.05,
   },
   {
     id: 'schnauzer',
@@ -508,5 +567,12 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     earTilt: 0.08,
     eyebrowStyle: 'thick',
     eyebrowColor: '#d9d7d0',
+    snoutLength: 0.55,
+    snoutColor: '#d9d7d0',
+    muzzleTuft: true,
+    muzzleTuftColor: '#e3e1da',
+    tailShape: 'stub',
+    tailLengthScale: 0.65,
+    legLengthScale: 0.92,
   },
 ];

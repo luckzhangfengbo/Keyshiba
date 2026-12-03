@@ -68,3 +68,11 @@ codegen-units = 1
 lto = true
 opt-level = "z"
 strip = true
+
+# 快速编译 profile：日常开发/调试用，跳过全量 LTO，编译速度大幅提升
+# 正式发布仍使用 [profile.release]（lto = true 体积最小）
+[profile.release-fast]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+incremental = true

@@ -23,3 +23,7 @@ android/app/src/main/assets/web/
 *.apk
 *.aab
 target/
+
+# CodeBuddy 本地数据与 Tauri 构建生成物
+.codebuddy/
+src-tauri/gen/schemas/

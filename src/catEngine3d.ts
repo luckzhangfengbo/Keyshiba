@@ -4,6 +4,7 @@ import {
   type CatContourResolved,
   type CatEarShape,
   type CatSkinConfig,
+  type CatTailShape,
 } from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec } from './keyboardLayout';
 import type { PadPoint } from './trackpad';
@@ -1294,6 +1295,11 @@ export class KeyShibaEngine3D {
   private currentContour: CatContourResolved = resolveCatContour(null);
   private lastContourKey = '';
   private tailFluffy = false;
+  private tailShape: CatTailShape = 'default';
+  private tailLengthScale = 1;
+  private legLengthScale = 1;
+  private snoutSY = 0.74;
+  private snoutCenterZ = 0;
   private earMountX = 0.295;
   private earMountY = 0.255;
   private earBaseTilt = 0.06;
@@ -1307,6 +1313,9 @@ export class KeyShibaEngine3D {
   private noseMesh!: THREE.Mesh;
   private mouthTube!: TaperTube3D;
   private blepMesh!: THREE.Mesh;
+  private snoutMesh!: THREE.Mesh;
+  private browDotMesh!: THREE.Mesh;
+  private muzzleTuftMesh!: THREE.Mesh;
   private readonly eyebrowMat = new THREE.MeshBasicMaterial({
     color: '#4a3d35',
     depthTest: true,
@@ -1432,6 +1441,26 @@ export class KeyShibaEngine3D {
     opacity: 0.36,
     depthTest: true,
     depthWrite: false,
+  });
+  // Breed sculpt materials (snout blob / shiba brow dots / schnauzer beard tuft)
+  private readonly snoutMat = new THREE.MeshBasicMaterial({
+    color: '#f7f1e0',
+    vertexColors: true,
+    depthTest: true,
+  });
+  private readonly eyebrowDotMat = new THREE.MeshBasicMaterial({
+    color: '#f2e3c4',
+    depthTest: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  private readonly muzzleTuftMat = new THREE.MeshBasicMaterial({
+    color: '#e3e1da',
+    depthTest: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
 
   // Articulated sleek arms & graceful tail
@@ -1697,6 +1726,7 @@ export class KeyShibaEngine3D {
   private readonly tmpTailAttached = new THREE.Vector3();
   private readonly tmpTailLoose = new THREE.Vector3();
   private readonly tmpTailScratch = new THREE.Vector3();
+  private readonly tmpTailShapeRoot = new THREE.Vector3();
   private readonly tmpTailPath = [
     new THREE.Vector3(),
     new THREE.Vector3(),
@@ -2173,6 +2203,15 @@ export class KeyShibaEngine3D {
       this.blepMesh.renderOrder = 11;
       this.blepMesh.visible = false;
 
+      // 8b) Breed sculpt meshes (hidden on cats; rebuilt per contour in applyContourGeometry)
+      this.snoutMesh = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 14), this.snoutMat);
+      this.snoutMesh.visible = false;
+      this.browDotMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.eyebrowDotMat);
+      this.browDotMesh.visible = false;
+      this.muzzleTuftMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.muzzleTuftMat);
+      this.muzzleTuftMesh.visible = false;
+      this.faceGroup.add(this.snoutMesh, this.browDotMesh, this.muzzleTuftMesh);
+
       this.faceGroup.add(this.noseMesh, this.mouthTube.mesh, this.blepMesh);
       this.headMount.add(this.faceGroup);
 
@@ -2620,7 +2659,7 @@ export class KeyShibaEngine3D {
         (t, out) => {
           const x = mix(-halfW * 1.05, halfW * 1.05, t);
           const y = baseY + 0.006 - 0.034 * sc * Math.sin(t * Math.PI);
-          out.set(x, y, this.surfaceZ(x, y) + 0.024);
+          out.set(x, y, this.faceSurfaceZ(x, y, 0.024));
         },
         () => thick,
       );
@@ -2629,7 +2668,7 @@ export class KeyShibaEngine3D {
         (t, out) => {
           const x = mix(-halfW * 0.95, halfW * 0.95, t);
           const y = baseY - 0.008 + 0.004 * Math.sin(t * Math.PI);
-          out.set(x, y, this.surfaceZ(x, y) + 0.024);
+          out.set(x, y, this.faceSurfaceZ(x, y, 0.024));
         },
         () => thick,
       );
@@ -2642,7 +2681,7 @@ export class KeyShibaEngine3D {
           const a = t * Math.PI * 2;
           const x = Math.cos(a) * rx;
           const y = cy + Math.sin(a) * ry;
-          out.set(x, y, this.surfaceZ(x, y) + 0.024);
+          out.set(x, y, this.faceSurfaceZ(x, y, 0.024));
         },
         () => thick * 1.05,
       );
@@ -2651,7 +2690,7 @@ export class KeyShibaEngine3D {
         (t, out) => {
           const x = mix(-halfW, halfW, t);
           const y = baseY - 0.020 * sc * Math.sin((Math.abs(x) / Math.max(0.01, halfW)) * Math.PI);
-          out.set(x, y, this.surfaceZ(x, y) + 0.024);
+          out.set(x, y, this.faceSurfaceZ(x, y, 0.024));
         },
         () => thick,
       );
@@ -2872,10 +2911,148 @@ export class KeyShibaEngine3D {
     return merged;
   }
 
+  /** Constant anchors of the breed snout blob (headMount-local). */
+  private static readonly SNOUT_CY = -0.055;
+  private static readonly SNOUT_SX = 0.94;
+  private static readonly SNOUT_R = 0.13;
+
+  /**
+   * Front surface z for snout-anchored features (nose / mouth / tongue).
+   * On the snout blob surface when a breed snout is active, else the plain face surface.
+   */
+  private faceSurfaceZ(x: number, y: number, lift = 0.024): number {
+    if (this.currentContour.snoutLength > 0.02) {
+      const rx = KeyShibaEngine3D.SNOUT_R * KeyShibaEngine3D.SNOUT_SX;
+      const ry = KeyShibaEngine3D.SNOUT_R * this.snoutSY;
+      const dx = x / rx;
+      const dy = (y - KeyShibaEngine3D.SNOUT_CY) / ry;
+      const q = 1 - dx * dx - dy * dy;
+      if (q > 0.02) return this.snoutCenterZ + KeyShibaEngine3D.SNOUT_R * Math.sqrt(q) + lift * 0.55;
+    }
+    return this.surfaceZ(x, y) + lift;
+  }
+
+  /** Shorter/thicker, extended or curled tail silhouettes per breed. */
+  private tailRadiusAt(u: number): number {
+    const base = mix(0.068, 0.044, u) * (1 - 0.12 * Math.sin(u * Math.PI));
+    let mul = this.tailFluffy ? 1.38 : 1.0;
+    if (this.tailShape === 'plume') mul *= 1.22;
+    else if (this.tailShape === 'curl') mul *= 1.02;
+    else if (this.tailShape === 'stub') mul *= 1.35;
+    return base * mul;
+  }
+
+  /** Curl / lengthen / stub the blended tail posture point (root-relative, raw local space). */
+  private applyTailShape(pt: THREE.Vector3, w: number, root: THREE.Vector3): void {
+    if (this.tailShape === 'default' && this.tailLengthScale === 1) return;
+    const ls = this.tailShape === 'default' ? 1 : this.tailLengthScale;
+    if (ls !== 1) {
+      const k = mix(1, ls, w);
+      pt.x = root.x + (pt.x - root.x) * k;
+      pt.y = root.y + (pt.y - root.y) * k;
+      pt.z = root.z + (pt.z - root.z) * k;
+    }
+    if (this.tailShape === 'curl') {
+      const t = smoothstep(0.30, 1.0, w);
+      if (t > 0.002) {
+        const dx = pt.x - root.x;
+        const dy = pt.y - root.y;
+        const dz = pt.z - root.z;
+        const th = t * 2.35;
+        const cs = Math.cos(th);
+        const sn = Math.sin(th);
+        pt.x = root.x + dx * cs - dy * sn * 0.85;
+        pt.y = root.y + dx * sn * 0.85 + dy * cs;
+        pt.z = root.z + dz * (1 - t * 0.3);
+      }
+    }
+  }
+
+  /** Raw-local tail root (posture[0]) blended between rest & sleep poses. */
+  private tailShapeRoot(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.tailRestPts[0]).lerp(this.tailSleepPts[0], this.sleepAmt);
+  }
+
+  /** Two soft oval brow dots above the eyes (Shiba's signature "M" brow points). */
+  private buildEyebrowDotsGeometry(): THREE.BufferGeometry {
+    const geos: Array<{ geo: THREE.BufferGeometry }> = [];
+    const cx = 0.245;
+    const cy = 0.288;
+    const rx = 0.052;
+    const ry = 0.034;
+    for (const s of [-1, 1] as const) {
+      const dot = new THREE.CircleGeometry(1, 20);
+      const pos = dot.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = s * cx + pos.getX(i) * rx;
+        const y = cy + pos.getY(i) * ry;
+        pos.setXYZ(i, x, y, this.surfaceZ(x, y) + 0.042);
+      }
+      dot.computeVertexNormals();
+      geos.push({ geo: dot });
+    }
+    const merged = mergeStaticGeometries(geos);
+    for (const g of geos) g.geo.dispose();
+    return merged;
+  }
+
+  /** Snout blob with baked vertex-color shading (scene has no dynamic lights). */
+  private buildSnoutGeometry(): THREE.SphereGeometry {
+    const geo = new THREE.SphereGeometry(KeyShibaEngine3D.SNOUT_R, 24, 16);
+    const nrm = geo.attributes.normal;
+    const colors = new Float32Array(nrm.count * 3);
+    for (let i = 0; i < nrm.count; i++) {
+      const nz = Math.max(0, nrm.getZ(i));
+      const shade = (0.74 + 0.26 * nz) * (1 - 0.12 * Math.abs(nrm.getX(i)));
+      colors[i * 3] = shade;
+      colors[i * 3 + 1] = shade;
+      colors[i * 3 + 2] = shade;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return geo;
+  }
+
+  /** Schnauzer-style beard strands hanging softly below the mouth. */
+  private buildMuzzleTuftGeometry(): THREE.BufferGeometry {
+    const geos: Array<{ geo: THREE.BufferGeometry }> = [];
+    const strand = (
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+      thick: number,
+    ): void => {
+      const tube = new TaperTube3D(10, 5, this.muzzleTuftMat, 6);
+      tube.update(
+        (t, out) => {
+          const u = 1 - t;
+          out.set(
+            u * x0 + t * x1,
+            u * y0 + t * y1,
+            this.surfaceZ(u * x0 + t * x1, u * y0 + t * y1) + 0.026,
+          );
+        },
+        (t) => thick * (1 - 0.3 * t),
+      );
+      geos.push({ geo: tube.mesh.geometry });
+    };
+    for (const s of [-1, 1] as const) {
+      strand(s * 0.030, -0.125, s * 0.052, -0.196, 0.011);
+      strand(s * 0.064, -0.117, s * 0.086, -0.180, 0.010);
+    }
+    strand(0.0, -0.135, 0.0, -0.205, 0.013);
+    const merged = mergeStaticGeometries(geos);
+    for (const g of geos) g.geo.dispose();
+    return merged;
+  }
+
   private applyContourGeometry(skin: CatSkinConfig): void {
     const contour = resolveCatContour(skin);
     this.currentContour = contour;
     this.tailFluffy = Boolean(skin.tailFluffy);
+    this.tailShape = contour.tailShape;
+    this.tailLengthScale = contour.tailLengthScale;
+    this.legLengthScale = contour.legLengthScale;
 
     const key = [
       contour.faceShape,
@@ -2899,6 +3076,12 @@ export class KeyShibaEngine3D {
       contour.eyebrowStyle,
       contour.blushScale.toFixed(3),
       contour.bodyChubbiness.toFixed(3),
+      contour.snoutLength.toFixed(3),
+      contour.tailShape,
+      contour.tailLengthScale.toFixed(3),
+      contour.legLengthScale.toFixed(3),
+      String(contour.eyebrowDots),
+      String(contour.muzzleTuft),
     ].join('|');
     if (key === this.lastContourKey) return;
     this.lastContourKey = key;
@@ -3073,22 +3256,42 @@ export class KeyShibaEngine3D {
       );
     }
 
+    // Breed snout blob (protruding muzzle for dogs; hidden on cats)
+    const snoutL = contour.snoutLength;
+    if (snoutL > 0.02) {
+      this.snoutSY = 0.74 + snoutL * 0.10;
+      const snoutCY = KeyShibaEngine3D.SNOUT_CY;
+      const faceZ = this.surfaceZ(0, snoutCY);
+      this.snoutCenterZ = faceZ - 0.052 + snoutL * 0.20 * 0.55;
+      const oldSnoutGeo = this.snoutMesh.geometry;
+      this.snoutMesh.geometry = this.buildSnoutGeometry();
+      oldSnoutGeo.dispose();
+      this.snoutMesh.scale.set(KeyShibaEngine3D.SNOUT_SX, this.snoutSY, 1);
+      this.snoutMesh.position.set(0, snoutCY, this.snoutCenterZ);
+      this.snoutMesh.visible = true;
+    } else {
+      this.snoutMesh.visible = false;
+    }
+
     const NY = -0.042 - contour.noseOffsetY * 0.055;
     this.noseBaseY = NY;
     const oldNoseGeo = this.noseMesh.geometry;
     this.noseMesh.geometry = this.buildNoseGeometry(contour.noseShape, contour.noseScale);
     oldNoseGeo.dispose();
-    this.noseMesh.position.set(0, NY, this.surfaceZ(0, NY) + 0.024);
+    this.noseMesh.position.set(0, NY, this.faceSurfaceZ(0, NY, 0.012));
 
     const mouthAnchorY = -0.092 - contour.mouthOffsetY * 0.048;
-    const yawnZ = Math.max(this.surfaceZ(0, mouthAnchorY), this.surfaceZ(0, mouthAnchorY - 0.06)) + 0.030;
+    const yawnZ = Math.max(
+      this.faceSurfaceZ(0, mouthAnchorY, 0.030),
+      this.faceSurfaceZ(0, mouthAnchorY - 0.06, 0.030),
+    );
     this.yawnGroup.position.set(0, mouthAnchorY, yawnZ);
     this.yowlGroup.position.set(0, mouthAnchorY, yawnZ + 0.001);
-    this.lickTongueMesh.position.set(0, -0.112, this.surfaceZ(0, -0.112) + 0.032);
+    this.lickTongueMesh.position.set(0, -0.112, this.faceSurfaceZ(0, -0.112, 0.032));
     this.updateMouthTube(contour.mouthShape, contour.mouthScale, NY, contour.mouthOffsetY);
 
     const blepY = NY - 0.034 - contour.mouthOffsetY * 0.048;
-    this.blepMesh.position.set(0, blepY, this.surfaceZ(0, blepY - 0.02) + 0.022);
+    this.blepMesh.position.set(0, blepY, this.faceSurfaceZ(0, blepY - 0.02, 0.022));
     this.blepMesh.scale.setScalar(contour.mouthScale);
 
     const oldWhiskers = this.whiskerMesh.geometry;
@@ -3100,6 +3303,16 @@ export class KeyShibaEngine3D {
     this.eyebrowMesh.geometry = this.buildEyebrowsGeometry(contour);
     oldBrows.dispose();
     this.eyebrowMesh.visible = contour.eyebrowStyle !== 'none';
+
+    const oldDots = this.browDotMesh.geometry;
+    this.browDotMesh.geometry = contour.eyebrowDots ? this.buildEyebrowDotsGeometry() : new THREE.BufferGeometry();
+    oldDots.dispose();
+    this.browDotMesh.visible = contour.eyebrowDots;
+
+    const oldTuft = this.muzzleTuftMesh.geometry;
+    this.muzzleTuftMesh.geometry = contour.muzzleTuft ? this.buildMuzzleTuftGeometry() : new THREE.BufferGeometry();
+    oldTuft.dispose();
+    this.muzzleTuftMesh.visible = contour.muzzleTuft;
   }
 
   /** Mathematically exact Z depth on the front face of our Lathe/squircle body at headMount-local (x, y). */
@@ -3660,6 +3873,9 @@ export class KeyShibaEngine3D {
     if (p.nose) this.noseMat.color.set(p.nose);
     if (p.mouth) this.mouthMat.color.set(p.mouth);
     this.eyebrowMat.color.set(p.eyebrow || p.lid);
+    this.snoutMat.color.set(skin.snoutColor || skin.bellyBibColor || '#f2e8d8');
+    this.eyebrowDotMat.color.set(skin.eyebrowDotColor || skin.bellyBibColor || '#f2e3c4');
+    this.muzzleTuftMat.color.set(skin.muzzleTuftColor || skin.bellyBibColor || '#e8e4dc');
 
     const pupilShapeCode =
       this.currentContour.pupilShape === 'round'
@@ -3885,11 +4101,13 @@ export class KeyShibaEngine3D {
       arm.paw.rotation.set(0, 0, 0);
     }
     for (let i = 0; i < this.tailRestPts.length; i++) {
-      this.attachLocal(this.tailRestPts[i], this.tailCurve.points[i]);
+      this.tmpTailScratch.copy(this.tailRestPts[i]);
+      this.applyTailShape(this.tmpTailScratch, i / (this.tailRestPts.length - 1), this.tailRestPts[0]);
+      this.attachLocal(this.tmpTailScratch, this.tailCurve.points[i]);
     }
     this.tailLimb.update(
       (uu, out) => this.tailCurve.getPoint(uu, out),
-      (uu) => mix(0.068, 0.044, uu) * (this.tailFluffy ? 1.38 : 1.0) * (1 - 0.12 * Math.sin(uu * Math.PI)),
+      (uu) => this.tailRadiusAt(uu),
     );
   }
 
@@ -6722,7 +6940,7 @@ export class KeyShibaEngine3D {
       hp.mesh.position.set(
         hp.baseX * (1 - scruff * 0.28) + scruff * scruffSwingClamped * 0.04,
         hp.baseY - scruff * 0.10 + Math.abs(scruffSwingClamped) * scruff * 0.015,
-        hp.baseZ + scruff * 0.05,
+        hp.baseZ * this.legLengthScale + scruff * 0.05,
       );
       hp.mesh.rotation.x = scruff * 0.45;
       hp.mesh.rotation.z = scruff * scruffSwingClamped * 0.14;
@@ -7208,6 +7426,7 @@ export class KeyShibaEngine3D {
     const attached = this.tmpTailAttached;
     const loose = this.tmpTailLoose;
     const tmpTail = this.tmpTailScratch;
+    const tailRoot = this.tailShapeRoot(this.tmpTailShapeRoot);
     this.catRoot.updateMatrixWorld(false);
     for (let i = 0; i < this.tailRestPts.length; i++) {
       const w = i / (this.tailRestPts.length - 1);
@@ -7234,6 +7453,7 @@ export class KeyShibaEngine3D {
       }
       pt.x += Math.sin(this.tailPhase * 1.5 + i * 0.68) * 0.045 * w * tailSway;
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
+      this.applyTailShape(pt, w, tailRoot);
       this.attachLocal(pt, attached);
       loose.copy(pt).add(this.catRoot.position);
       pt.lerpVectors(attached, loose, smoothstep(0.1, 0.7, w));
@@ -7303,14 +7523,13 @@ export class KeyShibaEngine3D {
     const tailHoverTarget = this.tailTap.down ? 0 : 0.095;
     this.tailTap.hover += (tailHoverTarget - this.tailTap.hover) * approach(34, dt);
 
-    const fluffyMul = this.tailFluffy ? 1.38 : 1.0;
     const showTail = peek < 0.50;
     this.tailLimb.fill.mesh.visible = showTail;
     for (const c of this.tailLimb.caps) c.visible = showTail;
     if (showTail) {
       this.tailLimb.update(
         (u, out) => this.tailCurve.getPoint(u, out),
-        (u) => mix(0.068, 0.044, u) * fluffyMul * (1 - 0.12 * Math.sin(u * Math.PI)),
+        (u) => this.tailRadiusAt(u),
       );
     }
 
@@ -7373,7 +7592,7 @@ export class KeyShibaEngine3D {
           : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 20, dt);
 
-      this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
+      this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54 * this.legLengthScale);
       const tuckHome = this.attachLocal(this.tmpPawLocal, this.tmpV3);
 
       if (activeForPrivacy) {

@@ -2783,3 +2783,366 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 html.win7-ulw-mode .scheme-a-menu #render-mode-row {
   display: none !important;
 }
+
+/* ==========================================================================
+   Shiba Warm Theme - menu visual overhaul (visual only: no DOM/IA/logic changes)
+   Design read: desktop-companion settings panel for everyday users, playful
+   warm brand language, cream cards + single burnt-orange accent, soft motion.
+   Legacy Win7 ULW mode keeps the original dark surface via :not() scoping.
+   ========================================================================== */
+html.menu-window-mode:not(.win7-ulw-mode) { color-scheme: light; }
+
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu {
+  --shiba-cream: #FFF8EF;
+  --shiba-card: #FFFDF9;
+  --shiba-ink: #4A3A2A;
+  --shiba-muted: #8A755F;
+  --shiba-orange: #F59E42;
+  --shiba-orange-deep: #E88A2E;
+  --shiba-line: rgba(201, 123, 45, 0.20);
+  --shiba-shadow: 0 4px 14px rgba(154, 102, 42, 0.10);
+  background: radial-gradient(120% 80% at 0% 0%, #FFF1DC 0%, rgba(255, 241, 220, 0) 55%),
+    linear-gradient(165deg, #FFFDF9 0%, #FFF6E9 100%);
+  border: 1px solid rgba(201, 123, 45, 0.30);
+  border-radius: 16px;
+  color: var(--shiba-ink);
+  font-family: 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, sans-serif;
+  box-shadow: 0 12px 34px rgba(154, 102, 42, 0.20);
+  padding: 10px;
+}
+
+/* ---- Pet hero ---- */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  margin-bottom: 9px;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #FCE4C4 0%, #FFF8EF 55%, #FFEFD8 100%);
+  border: 1px solid rgba(201, 123, 45, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 14px rgba(154, 102, 42, 0.12);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero::after {
+  content: '';
+  position: absolute;
+  right: -26px;
+  bottom: -46px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(245, 158, 66, 0.20), rgba(245, 158, 66, 0) 70%);
+  pointer-events: none;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-art {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(150deg, #F7B25C, #E88A2E);
+  box-shadow: 0 5px 14px rgba(201, 123, 45, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  animation: shiba-float 6s ease-in-out infinite;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-art svg {
+  width: 52px;
+  height: 52px;
+}
+@keyframes shiba-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-art { animation: none; }
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-copy {
+  flex: 1;
+  min-width: 0;
+  z-index: 1;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-eyebrow {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #B07B3E;
+  text-transform: uppercase;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-brand {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: #7A4A18;
+  white-space: nowrap;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-eyebrow {
+  white-space: nowrap;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero .menu-header {
+  border: none;
+  margin: 1px 0 0;
+  padding: 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--shiba-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-header-actions {
+  align-self: flex-start;
+  gap: 5px;
+  z-index: 1;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .header-icon-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-close-btn {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(201, 123, 45, 0.24);
+  color: #8A755F;
+  border-radius: 8px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .header-icon-btn:hover,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-close-btn:hover {
+  background: #FFFFFF;
+  color: #C97B2D;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .header-icon-btn:active,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-close-btn:active {
+  transform: scale(0.94);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .header-icon-btn.is-locked {
+  background: #FBE3C4;
+  border-color: rgba(201, 123, 45, 0.55);
+  color: #C97B2D;
+}
+
+/* ---- Tab bar: rounded capsule segments ---- */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 9px;
+  border-radius: 12px;
+  background: #F6EAD8;
+  border: 1px solid rgba(201, 123, 45, 0.18);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 9px;
+  color: var(--shiba-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn:hover {
+  background: rgba(255, 255, 255, 0.72);
+  color: #7A4A18;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn:active { transform: scale(0.97); }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn.active {
+  background: linear-gradient(135deg, #F59E42, #E88A2E);
+  color: #3A2A1A;
+  box-shadow: 0 3px 10px rgba(232, 138, 46, 0.36);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tab-btn.active .tab-live-dot {
+  background: #3A2A1A;
+}
+
+/* ---- Content: airy card rhythm ---- */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .tab-body { padding-right: 2px; }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .tab-panel { gap: 8px; padding-bottom: 4px; }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-card {
+  background: var(--shiba-card);
+  border: 1px solid var(--shiba-line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  gap: 6px;
+  box-shadow: var(--shiba-shadow);
+  transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-card:hover {
+  box-shadow: 0 8px 20px rgba(154, 102, 42, 0.16);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .card-title {
+  color: #7A4A18;
+  font-size: 11px;
+  font-weight: 700;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .section-icon { color: #C97B2D; }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .card-divider,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-sep {
+  background: rgba(201, 123, 45, 0.16);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .tab-footer {
+  margin-top: 8px;
+  padding: 8px 9px;
+  border-top: none;
+  border-radius: 12px;
+  background: #FBEEDC;
+  border: 1px solid rgba(201, 123, 45, 0.20);
+}
+
+/* ---- Text & surfaces: warm-neutral recalibration ---- */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .setting-label,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-item,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-scale-label,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hint,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .scale-ticks,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .footer-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .footer-update-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .card-chip,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .section-collapse-head,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-collapse-head,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .pet-status-text,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .seg-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chips .breed-pill,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .emotion-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .kbd-chip,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .nametag-input,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .lang-select,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-check,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .hotkey-status-hint,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .fishing-progress-caption {
+  color: var(--shiba-ink);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hint,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-scale-label,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .scale-ticks,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .hotkey-status-hint {
+  color: var(--shiba-muted);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .seg-control,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .select-wrap,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .nametag-input,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .lang-select,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .kbd-chip,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chips .breed-pill,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .emotion-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .footer-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .pet-status-banner,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .fishing-progress-box,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .hotkey-row {
+  background: #FFF6E9;
+  border-color: var(--shiba-line);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .seg-btn:hover,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chips .breed-pill:hover,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .footer-btn:hover,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-item:hover {
+  background: #FBE9D3;
+  color: #7A4A18;
+  transform: translateY(-1px);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .seg-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chips .breed-pill,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .footer-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .emotion-btn {
+  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .seg-btn.active,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chips .breed-pill.active,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .emotion-btn:active,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .emotion-btn.is-fired {
+  background: linear-gradient(135deg, #F59E42, #E88A2E);
+  color: #3A2A1A;
+  border-color: rgba(201, 123, 45, 0.55);
+  box-shadow: 0 3px 9px rgba(232, 138, 46, 0.30);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-item.danger { color: #B23B32; }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-item.danger:hover { background: #FBE4DE; }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .footer-btn.danger { color: #B23B32; }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .footer-btn.danger:hover { background: #FBE4DE; }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-check { color: #C97B2D; }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hint {
+  background: #FFF0DC;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hint.copied {
+  color: #3A2A1A;
+  background: #F59E42;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .nametag-input::placeholder {
+  color: #A48C72;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .toggle-track {
+  background: #EAD9C3;
+  border-color: rgba(201, 123, 45, 0.28);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .scale-slider {
+  background: linear-gradient(
+    to right,
+    #F59E42 0%,
+    #F59E42 var(--pct, 61.5%),
+    #EAD9C3 var(--pct, 61.5%),
+    #EAD9C3 100%
+  );
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .scale-slider::-webkit-slider-thumb {
+  border-color: #FFFDF9;
+  box-shadow: 0 0 0 1px rgba(232, 138, 46, 0.6), 0 2px 6px rgba(154, 102, 42, 0.35);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .pet-status-banner {
+  border-radius: 10px;
+  color: var(--shiba-ink);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .pet-status-banner.is-paused {
+  background: #FBE3C4;
+  border-color: rgba(201, 123, 45, 0.4);
+  color: #7A4A18;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .pet-status-action-btn {
+  background: #F59E42;
+  color: #3A2A1A;
+  border-radius: 7px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .fishing-cta-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .treat-feed-btn {
+  color: #3A2A1A;
+  background: linear-gradient(135deg, #F59E42, #E88A2E);
+  box-shadow: 0 4px 12px rgba(232, 138, 46, 0.30);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .context-menu::-webkit-scrollbar-thumb,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu::-webkit-scrollbar-thumb,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .tab-body::-webkit-scrollbar-thumb,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chips::-webkit-scrollbar-thumb {
+  background: rgba(201, 123, 45, 0.30);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .fishing-progress-track {
+  background: #EAD9C3;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .fishing-progress-fill {
+  background: linear-gradient(90deg, #F59E42, #E88A2E);
+}
+
+/* Remaining dark-theme light text on toggles, buttons & hints */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .toggle-row,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .sub-toggle-row,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .inline-switch-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .card-toggle-head,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .sub-action-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .hotkey-record-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .hotkey-clear-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .mcp-copy-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .nametag-clear-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .section-chevron,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chevron,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .section-summary-pill,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .card-head-right,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .footer-game-btn,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .sys-admin-banner,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .live-guide-hint,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .dafeiyu-fishing-note,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .fishing-privacy-note,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .fishing-dex-pill,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .setting-row,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .sys-action-row,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .select-chevron {
+  color: var(--shiba-ink);
+}
