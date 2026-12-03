@@ -109,7 +109,15 @@ fn apply_stage_size(win: &WebviewWindow, phys_w: u32, phys_h: u32, dpi: f64) -> 
     {
         let _ = dpi;
         win.set_size(Size::Physical(PhysicalSize::new(phys_w, phys_h)))
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        // On macOS `set_size` lowers to AppKit `setContentSize:`, which keeps the window origin
+        // (bottom-left) fixed: the stage extends rightward with the pet's left/bottom edge pinned.
+        // The macOS input hook reads window geometry through a TTL cache; invalidate it so
+        // hit-testing immediately sees the expanded/shrunk frame (`hit_width` keeps the extended
+        // transparent stage click-through).
+        #[cfg(target_os = "macos")]
+        crate::invalidate_macos_window_geom_cache();
+        Ok(())
     }
 }
 

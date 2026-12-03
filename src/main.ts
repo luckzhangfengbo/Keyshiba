@@ -355,9 +355,11 @@ let currentPeekEdge: PeekEdge = 'none';
 let currentPeekPreviewEdge: PeekEdge = 'none';
 let win7AfterRenderHook: (() => void) | null = null;
 const isTauriRuntime = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-const stageHost: HandoverStageHost | undefined =
-  isTauriRuntime && !isMacPlatform()
-    ? {
+// macOS included: native `setContentSize:` keeps the AppKit origin (bottom-left) fixed,
+// so the stage expansion anchors the pet's left/bottom edge — the same anchor contract
+// `begin_handover_stage` assumes on Windows/Linux.
+const stageHost: HandoverStageHost | undefined = isTauriRuntime
+  ? {
         begin: async (stageId) => {
           const g = await invoke<HandoverStageGeometry>('begin_handover_stage', { stageId });
           if (g && Number.isFinite(g.baseWidth) && g.baseWidth > 0) {
