@@ -3,7 +3,7 @@ import {
   buildFishTagBackCanvas,
   buildFishTagFaceCanvas,
   DEFAULT_CAT_NAME_TAG,
-  NAME_TAG_MATERIALS,
+  NAME_TAG_PALETTE,
   NAME_TAG_SIZE_SCALE,
   NAME_TAG_STRAPS,
   type CatNameTagConfig,
@@ -268,7 +268,7 @@ export class CatNameTag3D {
       return;
     }
 
-    const strapKey = `${this.config.strap}|${this.config.material}`;
+    const strapKey = `${this.config.strap}`;
     if (strapKey !== this.lastStrapKey) {
       this.lastStrapKey = strapKey;
       this.rebuildStrap();
@@ -276,7 +276,6 @@ export class CatNameTag3D {
 
     const buildKey = [
       this.config.name,
-      this.config.material,
       this.config.withBell ? 1 : 0,
       this.config.size,
       this.config.fontStyle,
@@ -333,7 +332,7 @@ export class CatNameTag3D {
     this.clearGroup(this.strapGroup, this.strapDisposables);
     const strapSpec =
       this.config.strap === 'none' ? NAME_TAG_STRAPS.red : NAME_TAG_STRAPS[this.config.strap];
-    const pal = NAME_TAG_MATERIALS[this.config.material];
+    const pal = NAME_TAG_PALETTE;
 
     if (strapSpec.isChain) {
       const chainMat = createStudioMetalMat(
@@ -412,7 +411,7 @@ export class CatNameTag3D {
     this.plaqueFaceMat = null;
     this.plaqueRimMat = null;
 
-    const pal = NAME_TAG_MATERIALS[this.config.material];
+    const pal = NAME_TAG_PALETTE;
     const sizeScale = NAME_TAG_SIZE_SCALE[this.config.size];
     const spec = makeFishShapeSpec();
 
@@ -467,7 +466,7 @@ export class CatNameTag3D {
     frontFace.position.z = depth / 2 + bevelT + 0.0018;
     frontFace.renderOrder = 8;
 
-    const backCanvas = buildFishTagBackCanvas(this.config.material);
+    const backCanvas = buildFishTagBackCanvas();
     const backTex = new THREE.CanvasTexture(backCanvas);
     backTex.colorSpace = THREE.SRGBColorSpace;
     backTex.needsUpdate = true;

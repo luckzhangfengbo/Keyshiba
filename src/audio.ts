@@ -1,7 +1,10 @@
 import purrMp3Url from './assets/audio/purr.mp3?url';
 import tailPokeYowlMp3Url from './assets/audio/tail_poke_yowl.mp3?url';
 import handoverYowlMp3Url from './assets/audio/handover_yowl.mp3?url';
+import dogFightMp3Url from './assets/audio/dog_fight.mp3?url';
+import dogFightSlamMp3Url from './assets/audio/dog_fight_slam.mp3?url';
 import siameseYowl from './handoverLite/yowl.json';
+import { debugLog } from './debugLog';
 
 export type TypingSoundSlot =
   | 'k0'
@@ -74,7 +77,20 @@ class CatAudio {
   private yowlSource: AudioBufferSourceNode | null = null;
   private yowlGain: GainNode | null = null;
   private yowlRequest = 0;
+  // Recorded dog-fight clip pair — same WebAudio path as the handover yowl
+  // (HTMLAudioElement.play() is blocked by WebView2 autoplay in the pet window).
+  private dogFightBuffer: AudioBuffer | null = null;
+  private dogSlamBuffer: AudioBuffer | null = null;
+  private dogFightDecodePromise: Promise<void> | null = null;
+  private dogFightDecodeFailedCtx: AudioContext | null = null;
+  private dogFightSource: AudioBufferSourceNode | null = null;
+  private dogFightGain: GainNode | null = null;
+  private dogSlamSource: AudioBufferSourceNode | null = null;
+  private dogSlamGain: GainNode | null = null;
+  private dogFightRequest = 0;
   private purrStopTimer: number | null = null;
+  private dogPetTimer: number | null = null;
+  private dogPetIntensity = 0;
   private currentIntensity = 0;
   private currentPurrTone: 'normal' | 'chin' | 'knead' = 'normal';
   private deviceWatcherAttached = false;
@@ -145,6 +161,7 @@ class CatAudio {
       this.setPurrIntensity(0);
       this.stopTailPokeYowl();
       this.stopHandoverYowl();
+      this.syncDogFightVolume();
       this.teardownIfAllSilent();
     }
   }
@@ -157,6 +174,7 @@ class CatAudio {
       this.setPurrIntensity(0);
       this.stopTailPokeYowl();
       this.stopHandoverYowl();
+      this.syncDogFightVolume();
       this.teardownIfAllSilent();
     }
   }
@@ -169,6 +187,7 @@ class CatAudio {
       }
       this.stopTailPokeYowl();
       this.stopHandoverYowl();
+      this.syncDogFightVolume();
       this.teardownIfAllSilent();
     }
   }
@@ -435,6 +454,7 @@ class CatAudio {
     const ctx = this.ctx;
     this.clearIdleCloseTimer();
     this.clearRareBufferSweepTimer();
+    this.clearDogPetBarkTimer();
     this.stopPurrSource();
     if (this.purrFilter) {
       try {
@@ -473,6 +493,11 @@ class CatAudio {
     this.shortYowlBuffer = null;
     this.yowlDecodePromise = null;
     this.yowlDecodeFailedCtx = null;
+    this.stopAllDogFightAudio();
+    this.dogFightBuffer = null;
+    this.dogSlamBuffer = null;
+    this.dogFightDecodePromise = null;
+    this.dogFightDecodeFailedCtx = null;
     this.graphReady = false;
     this.typingBuffers = null;
     this.typingDecodePromise = null;
@@ -497,6 +522,7 @@ class CatAudio {
 
   private rebuild(): void {
     if (!this.ctx) return;
+    debugLog('audio', 'graph rebuild (audio device/state change)');
     // Keep the level the user is petting at, so a mid-stroke device switch does not stutter the purr
     const tone = this.currentPurrTone;
     const toneAllowed = tone === 'knead' ? this.idlePurrEnabled : this.enabled;
@@ -1019,6 +1045,12 @@ class CatAudio {
     const wasSilent = this.currentIntensity <= 0.01;
     this.currentIntensity = target;
     this.currentPurrTone = tone;
+    if (wasSilent !== (target <= 0.01)) {
+      debugLog(
+        'audio',
+        `purr ${wasSilent ? 'on' : 'off'} target=${target.toFixed(2)} tone=${tone} enabled=${this.enabled} muted=${this.isEffectivelyMuted()}`,
+      );
+    }
 
     if (target > 0.01 && !this.ensurePurrGraph()) return;
     if (!this.ctx || !this.purrGain || (this.ctx.state as string) === 'closed') return;
@@ -1046,6 +1078,111 @@ class CatAudio {
       }
     } catch {
       // Ignore AudioParam errors on suspended/closed WebView audio backends
+    }
+  }
+
+  /**
+   * Soft happy bark loop while petting a dog: reuses the handover bark synth
+   * (noise transient through a falling band-pass + low sawtooth body) but far
+   * gentler, with volume and pitch following the pet intensity. 0 = silent.
+   */
+  public setDogPetIntensity(intensity: number): void {
+    const allowed = this.enabled && !this.isEffectivelyMuted();
+    const target = allowed ? Math.max(0, Math.min(1, intensity)) : 0;
+    const wasOn = this.dogPetIntensity > 0.01;
+    this.dogPetIntensity = target;
+    if (wasOn !== (target > 0.01)) {
+      debugLog(
+        'audio',
+        `dogBark ${wasOn ? 'off' : 'on'} target=${target.toFixed(2)} enabled=${this.enabled} muted=${this.isEffectivelyMuted()}`,
+      );
+    }
+    if (target <= 0.01) {
+      this.clearDogPetBarkTimer();
+      return;
+    }
+    if (this.dogPetTimer !== null) return;
+    this.scheduleDogPetBark(260);
+  }
+
+  private clearDogPetBarkTimer(): void {
+    if (this.dogPetTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.dogPetTimer);
+    }
+    this.dogPetTimer = null;
+  }
+
+  private scheduleDogPetBark(delayMs: number): void {
+    if (typeof window === 'undefined') return;
+    this.clearDogPetBarkTimer();
+    this.dogPetTimer = window.setTimeout(() => {
+      this.dogPetTimer = null;
+      const intensity = this.dogPetIntensity;
+      if (intensity <= 0.01 || !this.enabled || this.isEffectivelyMuted()) return;
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      try {
+        this.playPetBark(ctx, intensity);
+      } catch {
+        // Never throw on blocked autoplay or missing audio hardware
+      }
+      // ~1.0-1.9s between happy barks; barks come a bit faster when petted harder
+      this.scheduleDogPetBark(Math.max(780, 1250 + Math.random() * 620 - intensity * 380));
+    }, delayMs);
+  }
+
+  private playPetBark(ctx: AudioContext, intensity: number): void {
+    const out = this.getMasterOutput(ctx);
+    const t0 = ctx.currentTime + 0.012;
+    const pitch = 1 + Math.random() * 0.2;
+    const vol = 0.085 + intensity * 0.14;
+    const doubleBark = intensity > 0.5 && Math.random() < 0.55;
+    const bark = (at: number, f0: number, v: number): void => {
+      const dur = 0.14;
+      const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+      const data = noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = noise;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.setValueAtTime(1.6, at);
+      bp.frequency.setValueAtTime(980 * pitch, at);
+      bp.frequency.exponentialRampToValueAtTime(420 * pitch, at + dur);
+      const body = ctx.createOscillator();
+      body.type = 'sawtooth';
+      body.frequency.setValueAtTime(f0, at);
+      body.frequency.exponentialRampToValueAtTime(f0 * 0.6, at + dur);
+      const bodyGain = ctx.createGain();
+      bodyGain.gain.setValueAtTime(0.3, at);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(v, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      src.connect(bp);
+      bp.connect(g);
+      body.connect(bodyGain);
+      bodyGain.connect(g);
+      g.connect(out);
+      src.start(at);
+      src.stop(at + dur);
+      body.start(at);
+      body.stop(at + dur);
+      body.onended = () => {
+        try {
+          src.disconnect();
+          bp.disconnect();
+          body.disconnect();
+          bodyGain.disconnect();
+          g.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+    };
+    bark(t0, 330 * pitch, vol);
+    if (doubleBark) {
+      bark(t0 + 0.2, 295 * pitch, vol * 0.78);
     }
   }
 
@@ -1964,6 +2101,292 @@ class CatAudio {
     src.start(t0, offset);
   }
 
+  /** Preload the recorded dog-fight clip pair ahead of the shift-change film.
+   *  Mirrors the proven handover-yowl path: WebAudio fetch + decodeAudioData,
+   *  NOT HTMLAudioElement (its play() is blocked by WebView2 autoplay policy
+   *  because the pet window never receives a user gesture). */
+  public prewarmDogFight(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    if (!this.dogFightBuffer && !this.dogFightDecodePromise && this.dogFightDecodeFailedCtx !== ctx) {
+      const targetCtx = ctx;
+      const task = (async () => {
+        try {
+          const [fightAb, slamAb] = await Promise.all([
+            CatAudio.fetchAudioArrayBuffer(dogFightMp3Url),
+            CatAudio.fetchAudioArrayBuffer(dogFightSlamMp3Url),
+          ]);
+          const [fightBuf, slamBuf] = await Promise.all([
+            CatAudio.decodeAudioBuffer(targetCtx, fightAb),
+            CatAudio.decodeAudioBuffer(targetCtx, slamAb),
+          ]);
+          if (this.ctx !== targetCtx) return;
+          this.dogFightBuffer = fightBuf;
+          this.dogSlamBuffer = slamBuf;
+        } catch {
+          if (this.ctx === targetCtx) {
+            this.dogFightDecodeFailedCtx = targetCtx;
+          }
+        }
+      })()
+        .catch(() => {})
+        .finally(() => {
+          if (this.dogFightDecodePromise === task) {
+            this.dogFightDecodePromise = null;
+          }
+        });
+      this.dogFightDecodePromise = task;
+    }
+  }
+
+  /** WebAudio gain does NOT fold in masterVolume — outputGain already applies it. */
+  private syncDogFightVolume(): void {
+    if (this.dogFightGain) this.dogFightGain.gain.value = this.enabled ? 0.55 : 0;
+    if (this.dogSlamGain) this.dogSlamGain.gain.value = this.enabled ? 0.60 : 0;
+    if (!this.enabled || this.isEffectivelyMuted()) this.stopAllDogFightAudio();
+  }
+
+  private stopAllDogFightAudio(): void {
+    for (const [src, gain] of [
+      [this.dogFightSource, this.dogFightGain],
+      [this.dogSlamSource, this.dogSlamGain],
+    ] as const) {
+      if (src) {
+        try {
+          src.onended = null;
+          src.stop();
+          src.disconnect();
+        } catch {
+          // already stopped
+        }
+      }
+      if (gain) {
+        try {
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    this.dogFightSource = null;
+    this.dogFightGain = null;
+    this.dogSlamSource = null;
+    this.dogSlamGain = null;
+  }
+
+  private playDecodedDogFightBuffer(ctx: AudioContext, buf: AudioBuffer): void {
+    this.stopDogFight(0);
+    const t0 = ctx.currentTime + 0.008;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(0.55, t0 + 0.015);
+    src.connect(gain);
+    gain.connect(this.getMasterOutput(ctx));
+    this.dogFightSource = src;
+    this.dogFightGain = gain;
+    src.onended = () => {
+      if (this.dogFightSource === src) {
+        this.dogFightSource = null;
+        this.dogFightGain = null;
+      }
+      try {
+        src.disconnect();
+        gain.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+    src.start(t0);
+  }
+
+  /** Recorded dog-fight tangle (dogs biting) — starts exactly on the first collision. */
+  public playDogFight(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    const request = ++this.dogFightRequest;
+    try {
+      if (this.dogFightBuffer) {
+        this.playDecodedDogFightBuffer(ctx, this.dogFightBuffer);
+        return;
+      }
+      this.prewarmDogFight();
+      const pending = this.dogFightDecodePromise;
+      if (pending) {
+        void pending.then(() => {
+          if (
+            this.dogFightRequest === request &&
+            this.enabled &&
+            !this.isEffectivelyMuted() &&
+            this.ctx === ctx &&
+            this.dogFightBuffer
+          ) {
+            this.playDecodedDogFightBuffer(ctx, this.dogFightBuffer);
+          }
+        });
+      }
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /** Fade the fight tangle out (default 70ms) — called once when the windup starts. */
+  public stopDogFight(fadeSec = 0.07): void {
+    const src = this.dogFightSource;
+    const gain = this.dogFightGain;
+    this.dogFightSource = null;
+    this.dogFightGain = null;
+    if (!src || !gain) return;
+    try {
+      const now = gain.context.currentTime;
+      const fade = Math.max(0.001, fadeSec);
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+      gain.gain.linearRampToValueAtTime(0.0001, now + fade);
+      src.stop(now + fade + 0.02);
+      src.onended = () => {
+        try {
+          src.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Short isolated bite transient landing exactly on the launching slam. */
+  public playDogFightSlam(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      if (!this.dogSlamBuffer) {
+        this.prewarmDogFight();
+        return;
+      }
+      const buf = this.dogSlamBuffer;
+      const t0 = ctx.currentTime + 0.005;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.60, t0);
+      src.connect(gain);
+      gain.connect(this.getMasterOutput(ctx));
+      this.dogSlamSource = src;
+      this.dogSlamGain = gain;
+      src.onended = () => {
+        if (this.dogSlamSource === src) {
+          this.dogSlamSource = null;
+          this.dogSlamGain = null;
+        }
+        try {
+          src.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      src.start(t0);
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /** Soft cardboard thud when the handover box lands / its lid closes. */
+  public playBoxThud(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.005;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(120, t0);
+      osc.frequency.exponentialRampToValueAtTime(58, t0 + 0.14);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.50, t0 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+      osc.connect(gain);
+      gain.connect(this.getMasterOutput(ctx));
+      osc.start(t0);
+      osc.stop(t0 + 0.20);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Cute little hop blip while the box wiggles. */
+  public playBoxHop(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.005;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(240, t0);
+      osc.frequency.exponentialRampToValueAtTime(430, t0 + 0.09);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.24, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
+      osc.connect(gain);
+      gain.connect(this.getMasterOutput(ctx));
+      osc.start(t0);
+      osc.stop(t0 + 0.14);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Bright pop when the lid flips open and the newcomer peeks out. */
+  public playBoxPop(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + 0.005;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(320, t0);
+      osc.frequency.exponentialRampToValueAtTime(720, t0 + 0.10);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.34, t0 + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
+      osc.connect(gain);
+      gain.connect(this.getMasterOutput(ctx));
+      osc.start(t0);
+      osc.stop(t0 + 0.17);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+    } catch {
+      // ignore
+    }
+  }
   /**
    * Start the recorded warble on the first tail contact.
    */

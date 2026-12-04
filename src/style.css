@@ -1625,61 +1625,6 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   display: none !important;
 }
 
-.nametag-mat-swatches {
-  display: inline-flex;
-  align-items: center;
-  gap: 5.5px;
-  flex-shrink: 0;
-}
-
-.tag-mat-swatch {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.22);
-  cursor: pointer;
-  padding: 0;
-  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
-}
-
-.tag-mat-swatch:hover {
-  transform: scale(1.14);
-}
-
-.tag-mat-swatch.active {
-  border-color: #ffffff;
-  box-shadow: 0 0 0 1.8px rgba(245, 158, 66, 0.88);
-  transform: scale(1.12);
-}
-
-.tag-mat-swatch.mat-gold {
-  background: linear-gradient(135deg, #fae8b2, #b38e36);
-}
-
-.tag-mat-swatch.mat-silver {
-  background: linear-gradient(135deg, #f8fbff, #919db0);
-}
-
-.tag-mat-swatch.mat-rose {
-  background: linear-gradient(135deg, #f4d8d2, #a8776d);
-}
-
-.tag-mat-swatch.mat-cobalt {
-  background: linear-gradient(135deg, #3e6ee8, #15318a);
-}
-
-.tag-mat-swatch.mat-obsidian {
-  background: linear-gradient(135deg, #363c48, #101319);
-}
-
-.tag-mat-swatch.mat-cream {
-  background: linear-gradient(135deg, #ffffff, #ece0c8);
-}
-
-.tag-mat-swatch.mat-crimson {
-  background: linear-gradient(135deg, #df473b, #881611);
-}
-
 /* Tail Section inside Keyboard Card */
 .tail-section {
   display: flex;
@@ -3190,10 +3135,15 @@ html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero .menu-head
   color: #4A3218 !important;
   font-size: 10px;
   font-weight: 600;
-  margin-right: -70px;
 }
 html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-copy {
-  padding-right: 74px;
+  /* 为右上角绝对定位按钮组预留空间（3×24px 按钮 + 间隙 + 右偏移） */
+  padding-right: 94px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-eyebrow,
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-brand {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-brand {
   font-size: 15px;

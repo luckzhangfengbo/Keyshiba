@@ -13,7 +13,7 @@ to the latest released version only.
 ## Reporting a Vulnerability
 
 Please report security vulnerabilities by opening a
-[GitHub Issue](https://gitee.com/zhang_fengbo/keyshiba/issues) or contacting
+[Gitee Issue](https://gitee.com/zhang_fengbo/keyshiba/issues) or contacting
 the maintainer directly.
 
 Please include:

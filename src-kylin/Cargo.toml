@@ -2,7 +2,7 @@
 name = "keyshiba-kylin"
 version = "1.0.0"
 description = "KeyShiba desktop pet native GTK3 + WebKitGTK-4.0 shell for KylinOS V10 SP1 / Ubuntu 20.04 (glibc 2.31)"
-authors = ["Kevin Hao"]
+authors = ["橙虚得猿"]
 edition = "2021"
 
 [[bin]]

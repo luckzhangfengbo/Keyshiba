@@ -12,10 +12,10 @@ import type { CatHitZone, PeekEdge } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import type { PetInteractionEvent, PetTapZone } from './petInteraction';
 import { catAudio, sampleTailYowlMouth } from './audio';
+import { debugLog } from './debugLog';
 import { CastHandover, disposeSharedActorLayer } from './siameseHandover';
 import {
   castContact,
-  dogHandoverContact,
   dogHandoverDuration,
   isCastSkin,
   isDogCastSkin,
@@ -44,7 +44,7 @@ import {
   type GamepadInputState,
 } from './keyboard3d';
 import type { CatNameTagConfig } from './catNameTag';
-import { getTagFontFamily, NAME_TAG_MATERIALS, NAME_TAG_STRAPS, sanitizeTagName } from './catNameTag';
+import { getTagFontFamily, NAME_TAG_PALETTE, NAME_TAG_STRAPS, sanitizeTagName } from './catNameTag';
 import { CatNameTag3D } from './catNameTag3d';
 
 export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green';
@@ -61,6 +61,38 @@ const EYE_MAX_RY = 0.160;
 const Z_SCALE = 0.82;
 const BODY_H = 1.98;
 const HEAD_CY = 1.56;
+
+/** Reference-film cardboard box: 2D illustration space is 640x512 drawn into a
+ *  512x410 canvas; the billboard is BOX_WORLD_W x BOX_WORLD_H world units. */
+const BOX_ART_W = 640;
+const BOX_ART_H = 512;
+const BOX_CANVAS_W = 512;
+const BOX_CANVAS_H = 410;
+const BOX_WORLD_W = 3.25;
+const BOX_WORLD_H = 2.60;
+const BOX_CENTER_Y = 1.15;
+const BOX_PX_PER_WORLD = BOX_ART_H / BOX_WORLD_H;
+const BOX_PLANE_Z_OFFSET = 0.72;
+/** Opaque box-interior layer sits behind the pet (the pet's back is at ~-0.55). */
+const BOX_BACK_Z_OFFSET = -0.58;
+
+interface DogBoxLayer {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  texture: THREE.CanvasTexture;
+  mesh: THREE.Mesh;
+  zOffset: number;
+}
+
+type DogBoxDrawParams = {
+  design: 'cardboard' | 'airmail';
+  mainOpen: number;
+  sideOpen: number;
+  collapse: number;
+  tilt: number;
+  holeY: number;
+  hole: number;
+};
 
 interface PawTrack3D {
   side: -1 | 1;
@@ -1374,7 +1406,6 @@ export class KeyShibaEngine3D {
     enabled: false,
     collarEnabled: false,
     name: '',
-    material: 'silver',
     strap: 'red',
     withBell: true,
     size: 'standard',
@@ -1850,17 +1881,34 @@ export class KeyShibaEngine3D {
   private handoverCoalesceTimer: number | null = null;
   private pendingHandoverFrom: CatSkinConfig | null = null;
   private pendingHandoverTarget: CatSkinConfig | null = null;
-  /** Dog-only 3D shift change: resident trots off left, incoming trots in from right. */
+  /** Dog-only 3D shift-change film: the reference 4-flap cardboard-box swap —
+   *  sink → close → vanish → reappear → open → rise → flatten. */
   private dogFilm: {
     from: CatSkinConfig;
     next: CatSkinConfig;
     startAt: number;
     switched: boolean;
-    barked: boolean;
+    hits: number;
   } | null = null;
   private readonly dogFilmOffset = new THREE.Vector3();
   private dogFilmTilt = 0;
+  private dogFilmYaw = 0;
   private dogFilmSniff = 0;
+  /** 2.5D cardboard-box billboard pair: the BACK layer is the opaque box
+   *  interior (behind the pet), the FRONT layer is the printed box shell with
+   *  the mouth opening punched through (in front of the pet). The pet is
+   *  sandwiched between them, so the opening always shows cardboard behind
+   *  the head — never the desktop background. */
+  private dogBox: {
+    back: DogBoxLayer;
+    front: DogBoxLayer;
+  } | null = null;
+  /** Frozen geometry-cloned stand-in of the resident dog during the shift-change fight. */
+  private dogGhost: THREE.Group | null = null;
+  private dogGhostX = 0;
+  private dogGhostY = 0;
+  private dogGhostTilt = 0;
+  private dogGhostYaw = 0;
   private readonly handleContextRestored = (): void => {
     this.applyChromaKeyState();
     this.wakeRendering();
@@ -4021,6 +4069,11 @@ export class KeyShibaEngine3D {
       return;
     }
     if (this.crownGroup) this.crownGroup.visible = this.crownVisible;
+    const contourLog = resolveCatContour(skin);
+    debugLog(
+      'skin3d',
+      `apply skin=${skin.id} morphology=${contourLog.morphology} ear=${contourLog.earShape} tail=${contourLog.tailShape}/len${contourLog.tailLengthScale} legLen=${contourLog.legLengthScale} bodyLen=${contourLog.bodyLengthScale} snout=${contourLog.snoutLength} blaze=${contourLog.faceBlaze} browDots=${contourLog.eyebrowDots} tuft=${contourLog.muzzleTuft}`,
+    );
     this.applyContourGeometry(skin);
     const p = resolveFurPalette3D(skin, this.renderStyle);
     this.currentPalette = p;
@@ -4355,16 +4408,448 @@ export class KeyShibaEngine3D {
     this.wakeRendering();
   }
 
+  /** Spawn a frozen full clone of the resident dog (geometry AND materials deep-copied,
+   *  so the later setCatSkin recolor/dispose cannot touch it), letting the old dog be
+   *  shown being fought and launched away while the live rig becomes the newcomer. */
+  private spawnDogGhost(): void {
+    this.releaseDogGhost();
+    const cloneMat = (m: THREE.Material | THREE.Material[]): THREE.Material | THREE.Material[] =>
+      Array.isArray(m) ? (m.map((x) => cloneMat(x)) as THREE.Material[]) : m.clone();
+    const ghost = this.catRoot.clone(true);
+    ghost.traverse((o) => {
+      const drawn = o as unknown as {
+        isMesh?: boolean;
+        isSprite?: boolean;
+        isPoints?: boolean;
+        geometry?: THREE.BufferGeometry & { userData: Record<string, unknown> };
+        material?: THREE.Material | THREE.Material[];
+      };
+      if (drawn.isMesh || drawn.isSprite || drawn.isPoints) {
+        if (drawn.geometry) {
+          const g = drawn.geometry.clone();
+          g.userData.dogGhostClone = true;
+          drawn.geometry = g;
+        }
+        if (drawn.material) drawn.material = cloneMat(drawn.material);
+      }
+    });
+    this.catRoot.updateMatrixWorld(true);
+    this.catRoot.matrixWorld.decompose(ghost.position, ghost.quaternion, ghost.scale);
+    this.dogGhost = ghost;
+    this.scene.add(ghost);
+  }
+
+  private releaseDogGhost(): void {
+    const ghost = this.dogGhost;
+    if (!ghost) return;
+    this.dogGhost = null;
+    this.scene.remove(ghost);
+    ghost.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if ((mesh as THREE.Mesh).isMesh && mesh.geometry?.userData?.dogGhostClone) {
+        mesh.geometry.dispose();
+      }
+    });
+  }
+
+  /** The tail / arms / front paws are separate scene-level meshes (they are
+   *  positioned from catRoot.matrixWorld, not parented to it). During the box
+   *  film they would poke out of the side of the cardboard shell, so hide just
+   *  those loose parts and keep the body/head inside the box visible through
+   *  the mouth opening. */
+  private setDogFilmLoosePartsVisible(visible: boolean): void {
+    this.tailLimb.fill.mesh.visible = visible;
+    for (const c of this.tailLimb.caps) c.visible = visible;
+    for (const arm of this.arms) {
+      arm.limb.fill.mesh.visible = visible;
+      for (const c of arm.limb.caps) c.visible = visible;
+      arm.paw.visible = visible;
+    }
+  }
+
+  /** Build the 2.5D cardboard-box billboard: a canvas-drawn, four-flap 2D
+   *  illustration (matching the reference film, not a 3D crate) placed in
+   *  front of the 3D pet. The pet shows through a punched-out silhouette hole. */
+  private spawnDogBox(): void {
+    this.releaseDogBox();
+    const makeLayer = (zOffset: number, renderOrder: number): DogBoxLayer | null => {
+      const canvas = document.createElement('canvas');
+      canvas.width = BOX_CANVAS_W;
+      canvas.height = BOX_CANVAS_H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.minFilter = THREE.LinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.generateMipmaps = false;
+      const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        // Depth-test ON: the keyboard (nearer to the camera) naturally clips
+        // the shell's lower edge, while the pet behind each plane is covered
+        // by the opaque panels instead of sticking out underneath.
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(BOX_WORLD_W, BOX_WORLD_H), material);
+      mesh.renderOrder = renderOrder;
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      return { canvas, ctx, texture, mesh, zOffset };
+    };
+    const back = makeLayer(BOX_BACK_Z_OFFSET, 59);
+    const front = makeLayer(BOX_PLANE_Z_OFFSET, 60);
+    if (!back || !front) {
+      if (back) this.disposeDogBoxLayer(back);
+      if (front) this.disposeDogBoxLayer(front);
+      return;
+    }
+    this.dogBox = { back, front };
+    this.syncDogBoxTransform();
+  }
+
+  /** Keep both billboards locked to one screen-space drawing grid even though
+   *  they sit at different depths (perspective + camera elevation). */
+  private syncDogBoxTransform(): void {
+    const b = this.dogBox;
+    if (!b) return;
+    const dx = this.camera.position.x - this.camAnchor.x;
+    const dy = this.camera.position.y - this.camAnchor.y;
+    const dz = this.camera.position.z - this.camAnchor.z;
+    const dist = Math.max(1, Math.hypot(dx, dy, dz));
+    const el = Math.asin(clamp(dy / dist, -1, 1));
+    for (const layer of [b.back, b.front]) {
+      const relZ = layer.zOffset;
+      const depthScale = Math.max(0.5, (dist - relZ * Math.cos(el)) / dist);
+      layer.mesh.position.set(
+        this.homePos.x,
+        BOX_CENTER_Y + relZ * Math.tan(el),
+        this.homePos.z + relZ,
+      );
+      layer.mesh.scale.setScalar(depthScale);
+    }
+  }
+
+  /** Shared setup for both box billboards: clear the canvas, lock it to the
+   *  screen-space art grid and apply the collapse (flatten + tilt + fade). */
+  private beginDogBoxLayer(
+    layer: DogBoxLayer,
+    p: DogBoxDrawParams,
+  ): CanvasRenderingContext2D | null {
+    const ctx = layer.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+    ctx.setTransform(BOX_CANVAS_W / BOX_ART_W, 0, 0, BOX_CANVAS_H / BOX_ART_H, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - p.collapse);
+    // The box flattens into a tray and vanishes (reference frames 56-58).
+    ctx.translate(320, 470);
+    ctx.rotate(p.tilt);
+    ctx.scale(1, 1 - 0.94 * p.collapse);
+    ctx.translate(-320, -470);
+    return ctx;
+  }
+
+  private finishDogBoxLayer(layer: DogBoxLayer): void {
+    layer.ctx.restore();
+    layer.texture.needsUpdate = true;
+  }
+
+  /** Rear billboard (behind the pet): opaque interior walls, floor and rear
+   *  flap. This is what makes the box mouth read as "inside a box" — the pet
+   *  stands in front of cardboard instead of the desk background. */
+  private drawDogBoxBack(p: DogBoxDrawParams): void {
+    const b = this.dogBox;
+    if (!b) return;
+    const ctx = this.beginDogBoxLayer(b.back, p);
+    if (!ctx) return;
+    const line = '#6d4b2c';
+    const bottom = '#a97442';
+    const back = '#b98854';
+
+    // Opaque interior: walls plus lower walls down to the front-wall seam, so
+    // no desk background can leak through anywhere behind the pet.
+    ctx.fillStyle = bottom;
+    ctx.fillRect(120, 70, 400, 290);
+
+    // Interior floor, in perspective between the four walls.
+    if (p.mainOpen > 0.001) {
+      ctx.save();
+      ctx.globalAlpha *= p.mainOpen;
+      ctx.beginPath();
+      ctx.moveTo(120, 250);
+      ctx.lineTo(520, 250);
+      ctx.lineTo(470, 190);
+      ctx.lineTo(170, 190);
+      ctx.closePath();
+      ctx.fillStyle = bottom;
+      ctx.fill();
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Rear flap, standing up from the floor seam while the lid opens.
+    const backH = 120 * p.mainOpen;
+    if (backH > 1) {
+      ctx.save();
+      ctx.globalAlpha *= p.mainOpen;
+      ctx.fillStyle = back;
+      ctx.fillRect(152, 190 - backH, 336, backH);
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(152, 190 - backH, 336, backH);
+      ctx.fillStyle = '#d8ae7c';
+      ctx.fillRect(152, 190 - backH, 336, 3);
+      ctx.restore();
+    }
+    this.finishDogBoxLayer(b.back);
+  }
+
+  /** Front billboard (in front of the pet): side flaps, closed lid, printed
+   *  front wall, front flap, then the mouth opening punched through. */
+  private drawDogBoxFront(p: DogBoxDrawParams): void {
+    const b = this.dogBox;
+    if (!b) return;
+    const ctx = this.beginDogBoxLayer(b.front, p);
+    if (!ctx) return;
+    const line = '#6d4b2c';
+    const inner = '#c99a5e';
+    const poly = (pts: number[][], fill: string, stroke = line, lw = 2): void => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    };
+    const lerpPoly = (a: number[][], c: number[][], t: number): number[][] =>
+      a.map((v, i) => [v[0] + (c[i][0] - v[0]) * t, v[1] + (c[i][1] - v[1]) * t]);
+
+
+    const leftOpen = [
+      [120, 250],
+      [170, 190],
+      [75, 35],
+      [25, 95],
+    ];
+    const leftFold = [
+      [120, 250],
+      [170, 190],
+      [188, 214],
+      [158, 236],
+    ];
+    const rightOpen = [
+      [520, 250],
+      [470, 190],
+      [565, 35],
+      [615, 95],
+    ];
+    const rightFold = [
+      [520, 250],
+      [470, 190],
+      [452, 214],
+      [482, 236],
+    ];
+    const lp = lerpPoly(leftFold, leftOpen, p.sideOpen);
+    const rp = lerpPoly(rightFold, rightOpen, p.sideOpen);
+    poly(lp, inner);
+    poly(rp, inner);
+    ctx.strokeStyle = '#e3bd8d';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(lp[3][0], lp[3][1]);
+    ctx.lineTo(lp[2][0], lp[2][1]);
+    ctx.moveTo(rp[3][0], rp[3][1]);
+    ctx.lineTo(rp[2][0], rp[2][1]);
+    ctx.stroke();
+
+    const frontTop = 360 - 110 * (1 - p.mainOpen);
+    if (p.mainOpen < 0.999) {
+      // Closed lid: a full opaque panel over the opening (not just a thin
+      // trapezoid), so the shut box hides the pet completely.
+      ctx.save();
+      ctx.globalAlpha *= 1 - p.mainOpen;
+      ctx.fillStyle = p.design === 'airmail' ? '#f2e7cf' : '#e7c48d';
+      ctx.fillRect(120, 70, 400, 180);
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(120, 70, 400, 180);
+      ctx.fillStyle = p.design === 'airmail' ? '#d76b62' : '#f3e6c8';
+      ctx.fillRect(140, 150, 360, 9);
+      ctx.restore();
+    }
+
+    // ---- Front layer: printed front wall + folded front flap ----
+    const drawStripes = (x: number, y: number, w: number, h: number): void => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+      for (let i = -h; i < w + h; i += 15) {
+        ctx.strokeStyle = Math.floor(i / 15) % 2 === 0 ? '#d76b62' : '#5b8db8';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(x + i, y);
+        ctx.lineTo(x + i + h, y + h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(120, frontTop, 400, 512 - frontTop);
+    ctx.clip();
+    ctx.fillStyle = p.design === 'airmail' ? '#f7efdd' : '#e7c48d';
+    ctx.fillRect(120, 250, 400, 262);
+    if (p.design === 'airmail') {
+      drawStripes(120, 250, 18, 220);
+      drawStripes(502, 250, 18, 220);
+      drawStripes(120, 452, 400, 18);
+      // Brown corner protectors
+      for (const [cx, cy] of [
+        [120, 250],
+        [500, 250],
+        [120, 450],
+        [500, 450],
+      ]) {
+        ctx.fillStyle = '#b07f4c';
+        ctx.fillRect(cx, cy, 20, 20);
+        ctx.fillStyle = '#f0cf94';
+        ctx.beginPath();
+        ctx.arc(cx + 10, cy + 10, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Round air-mail stamp
+      ctx.strokeStyle = '#c9bda6';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(215, 405, 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#d76b62';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(190, 405);
+      ctx.lineTo(240, 405);
+      ctx.stroke();
+    } else {
+      // Paw print
+      ctx.fillStyle = '#a97642';
+      ctx.beginPath();
+      ctx.ellipse(190, 420, 20, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (const [tx, ty] of [
+        [172, 402],
+        [190, 396],
+        [208, 402],
+        [220, 412],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(tx, ty, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Shipping label
+    ctx.fillStyle = '#fffdf6';
+    ctx.fillRect(325, 392, 95, 48);
+    ctx.strokeStyle = '#d8cbb0';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(325, 392, 95, 48);
+    ctx.fillStyle = p.design === 'airmail' ? '#d76b62' : '#e0a45a';
+    ctx.fillRect(336, 399, 45, 5);
+    ctx.fillStyle = '#9aa4ad';
+    ctx.fillRect(336, 409, 72, 2);
+    ctx.fillRect(336, 415, 72, 2);
+    ctx.fillStyle = '#4b4b4b';
+    for (let i = 0; i < 12; i++) ctx.fillRect(336 + i * 6, 424, 2 + (i % 3), 10);
+    ctx.restore();
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(120, frontTop);
+    ctx.lineTo(120, 512);
+    ctx.moveTo(520, frontTop);
+    ctx.lineTo(520, 512);
+    ctx.moveTo(120, 470);
+    ctx.lineTo(520, 470);
+    ctx.stroke();
+
+    const flapTop = 360 - 110 * p.mainOpen;
+    if (flapTop < 359) {
+      ctx.fillStyle = inner;
+      ctx.fillRect(120, flapTop, 400, 360 - flapTop);
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(120, flapTop, 400, 360 - flapTop);
+      ctx.fillStyle = '#dcb17b';
+      ctx.fillRect(120, flapTop, 400, 4);
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(120, 360);
+      ctx.lineTo(520, 360);
+      ctx.stroke();
+    }
+
+    // ---- Mouth opening: punched THROUGH every panel (including the front
+    // flap), so the pet's head/shoulders are visible from inside the box while
+    // the printed front wall below y=360 still hides its lower body. ----
+    if (p.hole > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.beginPath();
+      ctx.ellipse(320, p.holeY, 130 * p.hole, 120 * p.hole, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#000';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    this.finishDogBoxLayer(b.front);
+  }
+
+  private disposeDogBoxLayer(layer: DogBoxLayer): void {
+    this.scene.remove(layer.mesh);
+    layer.mesh.geometry.dispose();
+    (layer.mesh.material as THREE.Material).dispose();
+    layer.texture.dispose();
+  }
+
+  private releaseDogBox(): void {
+    const b = this.dogBox;
+    if (!b) return;
+    this.dogBox = null;
+    this.disposeDogBoxLayer(b.back);
+    this.disposeDogBoxLayer(b.front);
+  }
+
   /** Release the 3D dog shift-change film and land on the incoming dog. */
-  private releaseDogHandover(completed: boolean): void {
+  private releaseDogHandover(_completed: boolean): void {
     const film = this.dogFilm;
     if (!film) return;
     this.dogFilm = null;
     this.dogFilmOffset.set(0, 0, 0);
     this.dogFilmTilt = 0;
+    this.dogFilmYaw = 0;
     this.dogFilmSniff = 0;
+    this.releaseDogBox();
+    this.releaseDogGhost();
+    this.setDogFilmLoosePartsVisible(true);
+    this.catShadow.visible = true;
+    this.dogGhostX = 0;
+    this.dogGhostY = 0;
+    this.dogGhostTilt = 0;
+    this.dogGhostYaw = 0;
     void this.desktopStage?.end();
-    if (film.barked && !completed) catAudio.stopHandoverYowl();
+    catAudio.stopDogFight();
     this.setCatSkin(film.next);
     this.resetSeatedRestPose();
     this.lastMouse = -Infinity;
@@ -4372,10 +4857,10 @@ export class KeyShibaEngine3D {
     this.wakeRendering();
   }
 
-  /** Dog shift change: the resident trots off left, the newcomer trots in from
-   *  the right, wags hard, sniffs and exchanges two barks. Reuses the cat
-   *  film's stage expansion / interruption / cancel infrastructure but has its
-   *  own motion timeline and voice (no 2D dog artwork exists in the repo). */
+  /** Dog shift change: the reference four-flap cardboard-box swap (resident
+   *  sinks in, flaps shut, box vanishes, a closed box appears, flaps open, the
+   *  newcomer rises out, box flattens). Reuses the cat film's stage expansion /
+   *  interruption / cancel infrastructure with its own frame-accurate timeline. */
   private launchDogHandover(prevSkin: CatSkinConfig, nextSkin: CatSkinConfig): void {
     if (
       this.disposed ||
@@ -4399,15 +4884,16 @@ export class KeyShibaEngine3D {
       next: nextSkin,
       startAt: this.elapsed,
       switched: false,
-      barked: false,
+      hits: 0,
     };
     this.asleep = false;
     this.idleAct = null;
     this.lastInput = this.elapsed;
+    this.spawnDogBox();
     this.wakeRendering();
   }
 
-  /** Advance the dog film. Returns false when it was released this frame. */
+  /** Advance the reference-film four-flap box swap. Returns false when released. */
   private tickDogHandover(t: number, dt: number): boolean {
     const film = this.dogFilm;
     if (!film) return false;
@@ -4423,26 +4909,165 @@ export class KeyShibaEngine3D {
       return u * u * (3 - 2 * u);
     };
 
-    // A trotting bounce, an accelerated tail wag and a curious sniffing head.
-    this.tailPhase += dt * 11;
-    this.dogFilmSniff = Math.sin(e * 9) * 0.05 - 0.06;
+    // Frame-accurate timeline measured off the reference film (20 fps, frames
+    // 15-58): lift 0.10 → open box appears 0.10 → sink 0.30 → side flaps close
+    // 0.15 → front/back flaps close 0.10 → closed hold 0.35 → vanish 0.10 →
+    // new closed box 0.22 → flaps open 0.14 → empty hold 0.16 → rise 0.40 →
+    // flatten 0.10 → settle. No dropping crate, no hopping, no sliding away.
+    const T_LIFT = 0.10;
+    const T_BOX_IN = 0.10;
+    const T_SINK_END = 0.40;
+    const T_SIDE_CLOSE = 0.55;
+    const T_CLOSE = 0.65;
+    const T_HOLD = 1.00;
+    const T_GAP = 1.10;
+    const T_NEW_HOLD = 1.32;
+    const T_MAIN_OPEN = 1.40;
+    const T_SIDE_OPEN = 1.46;
+    const T_EMPTY = 1.62;
+    const T_RISE_END = 2.02;
+    const T_FLAT = 2.12;
+    // The pet stays PUT (only a tiny dip); it is the cardboard shell that
+    // encloses it. Ever pushing the 3D rig down 0.75 units made the whole dog
+    // lie on the keyboard below the box, which is exactly what the reference
+    // film never does.
+    const HIDE_Y = -0.08;
 
-    if (e < dogHandoverContact) {
-      const p = ease(0, dogHandoverContact, e);
-      this.dogFilmOffset.set(-2.05 * p, Math.abs(Math.sin(e * 13)) * 0.055, 0);
-      this.dogFilmTilt = -0.13 * p;
-    } else {
-      if (!film.switched) {
-        film.switched = true;
-        this.setCatSkin(film.next);
-        this.resetSeatedRestPose();
+    this.tailPhase += dt * 11;
+    this.dogFilmYaw = 0;
+    this.dogFilmTilt = 0;
+    this.dogFilmSniff = 0;
+    this.dogGhostYaw = 0;
+    // Keep every loose limb tucked inside the box for the whole film (a skin
+    // swap mid-film must not resurrect the tail / paws outside the shell).
+    this.setDogFilmLoosePartsVisible(false);
+    this.catShadow.visible = false;
+
+    // One-shot sfx: box in → flaps shut → new box in → flaps open.
+    let stage = 0;
+    if (e >= T_BOX_IN) stage++;
+    if (e >= T_CLOSE) stage++;
+    if (e >= T_GAP) stage++;
+    if (e >= T_SIDE_OPEN) stage++;
+    if (stage !== film.hits) {
+      for (let k = film.hits + 1; k <= stage; k++) {
+        if (k === 1) catAudio.playBoxHop();
+        else if (k === 2) catAudio.playBoxThud();
+        else if (k === 3) catAudio.playBoxHop();
+        else if (k === 4) catAudio.playBoxPop();
       }
-      const p = ease(dogHandoverContact, dogHandoverDuration - 0.45, e);
-      this.dogFilmOffset.set(2.05 * (1 - p), Math.abs(Math.sin(e * 13)) * 0.055 * (1 - p), 0);
-      this.dogFilmTilt = 0.13 * (1 - p);
-      if (!film.barked && e >= dogHandoverContact + 0.55) {
-        film.barked = true;
-        catAudio.playHandoverSquabble('dog', 'dog', 'short');
+      film.hits = stage;
+    }
+
+    // The skin swap happens during the blank gap when no box is on screen.
+    if (e >= T_HOLD && !film.switched) {
+      film.switched = true;
+      this.setCatSkin(film.next);
+      this.resetSeatedRestPose();
+    }
+
+    let mainOpen = 0;
+    let sideOpen = 0;
+    let collapse = 0;
+    let tilt = 0;
+    let visible = false;
+    let offsetY = 0;
+    // The mouth opening shrinks to zero as the resident goes in, and opens
+    // again as the newcomer comes out. While shut, the opaque shell hides the
+    // pet completely (head, body, paws AND the scene-level tail/arms).
+    let hole = 0;
+    // The dog series in the reference film uses the cream air-mail box (both
+    // the outgoing and the incoming box); the brown paw/barcode box belongs to
+    // the cat series, so a dog→dog shift change keeps one design throughout.
+    const design: 'cardboard' | 'airmail' = 'airmail';
+
+    if (e < T_LIFT) {
+      // 1) Resident lifts slightly, no box yet.
+      offsetY = 0.12 * (e / T_LIFT);
+    } else if (e < T_SINK_END) {
+      // 2) Four-flap box pops in fully open around the resident; its head is
+      //    visible through the mouth, then the opening closes over it.
+      visible = true;
+      mainOpen = 1;
+      sideOpen = 1;
+      const u = ease(T_BOX_IN, T_SINK_END, e);
+      offsetY = 0.12 * (1 - u) + HIDE_Y * u;
+      hole = 1 - u;
+    } else if (e < T_SIDE_CLOSE) {
+      // 3) Side flaps fold inward first.
+      visible = true;
+      mainOpen = 1;
+      sideOpen = 1 - ease(T_SINK_END, T_SIDE_CLOSE, e);
+      offsetY = HIDE_Y;
+    } else if (e < T_CLOSE) {
+      // 4) Front/back flaps fold shut.
+      visible = true;
+      mainOpen = 1 - ease(T_SIDE_CLOSE, T_CLOSE, e);
+      sideOpen = 0;
+      offsetY = HIDE_Y;
+    } else if (e < T_HOLD) {
+      // 5) Closed box holds with a tiny tilt.
+      visible = true;
+      tilt = 0.05 * Math.sin(((e - T_CLOSE) / (T_HOLD - T_CLOSE)) * Math.PI * 2);
+      offsetY = HIDE_Y;
+    } else if (e < T_GAP) {
+      // 6) Old box is gone: empty keyboard.
+      offsetY = HIDE_Y;
+    } else if (e < T_NEW_HOLD) {
+      // 7) New closed box appears with a small settling tilt.
+      visible = true;
+      tilt = 0.03 * (1 - ease(T_GAP, T_NEW_HOLD, e));
+      offsetY = HIDE_Y;
+    } else if (e < T_MAIN_OPEN) {
+      // 8) Front/back flaps flip open.
+      visible = true;
+      mainOpen = ease(T_NEW_HOLD, T_MAIN_OPEN, e);
+      offsetY = HIDE_Y;
+    } else if (e < T_SIDE_OPEN) {
+      // 9) Side flaps pop out into the V.
+      visible = true;
+      mainOpen = 1;
+      sideOpen = ease(T_MAIN_OPEN, T_SIDE_OPEN, e);
+      offsetY = HIDE_Y;
+    } else if (e < T_EMPTY) {
+      // 10) Open box, empty, brief hold.
+      visible = true;
+      mainOpen = 1;
+      sideOpen = 1;
+      offsetY = HIDE_Y;
+    } else if (e < T_RISE_END) {
+      // 11) Newcomer rises straight up out of the box: the mouth opens from
+      //     a point to full size, so its head emerges first, then shoulders.
+      visible = true;
+      mainOpen = 1;
+      sideOpen = 1;
+      const u = ease(T_EMPTY, T_RISE_END, e);
+      offsetY = HIDE_Y * (1 - u);
+      hole = u;
+    } else if (e < T_FLAT) {
+      // 12) Box flattens into a tray and fades out.
+      visible = true;
+      mainOpen = 1;
+      sideOpen = 1;
+      hole = 1;
+      collapse = ease(T_RISE_END, T_FLAT, e);
+    } else {
+      // 13) Settled pet, box gone (reference goes straight to idle at 2.15s).
+      hole = 1;
+      offsetY = 0;
+    }
+
+    this.dogFilmOffset.set(0, offsetY, 0);
+    const box = this.dogBox;
+    if (box) {
+      box.back.mesh.visible = visible;
+      box.front.mesh.visible = visible;
+      this.syncDogBoxTransform();
+      if (visible) {
+        const holeY =
+          256 - (HEAD_CY * 0.9 + offsetY - BOX_CENTER_Y) * BOX_PX_PER_WORLD;
+        this.drawDogBoxBack({ design, mainOpen, sideOpen, collapse, tilt, holeY, hole });
+        this.drawDogBoxFront({ design, mainOpen, sideOpen, collapse, tilt, holeY, hole });
       }
     }
     return true;
@@ -4576,8 +5201,8 @@ export class KeyShibaEngine3D {
     g.clearRect(0, 0, canvas.width, canvas.height);
     if (show) {
       const family = getTagFontFamily(this.scarfTagConfig.fontStyle ?? 'rounded');
-      // 绣字线色跟随鱼牌质感调色板（与 2D Scarf2D 一致）
-      const pal = NAME_TAG_MATERIALS[this.scarfTagConfig.material] ?? NAME_TAG_MATERIALS.silver;
+      // 绣字线色使用固定鱼牌调色板（与 2D Scarf2D 一致）
+      const pal = NAME_TAG_PALETTE;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       let px = 42;
@@ -5041,6 +5666,10 @@ export class KeyShibaEngine3D {
   }
 
   public triggerKneadDemo(): void {
+    if (this.morphology === 'dog') {
+      this.startIdleVignette('tail', 1.4);
+      return;
+    }
     this.startIdleVignette('knead', 4.0);
   }
 
@@ -5868,6 +6497,7 @@ export class KeyShibaEngine3D {
   } {
     const previewActive = this.peekPreviewEdge !== 'none';
     const scruffActive = !previewActive && (this.isDragging || this.elapsed < this.scruffDemoUntil || this.scruffAmt > 0.35);
+    const isDog = this.morphology === 'dog';
     const mood = this.privacyMode
       ? '隐私防偷窥 🙈'
       : previewActive
@@ -5897,15 +6527,21 @@ export class KeyShibaEngine3D {
                       : this.idleAct?.kind === 'yawn'
                         ? '打哈欠 🥱'
                         : this.idleAct?.kind === 'stretch'
-                          ? '伸大懒腰 🐱'
+                          ? isDog
+                            ? '伸大懒腰 🐶'
+                            : '伸大懒腰 🐱'
                           : this.idleAct?.kind === 'groom'
-                            ? '舔爪洗脸 🐾'
+                            ? isDog
+                              ? '蹭地挠痒 🐾'
+                              : '舔爪洗脸 🐾'
                             : this.idleAct?.kind === 'knead'
                               ? '键盘踩奶 🍞'
                               : this.elapsed < this.curiousUntil
                                 ? '好奇大圆瞳 ✨'
                                 : this.petting
-                                  ? '被摸头呼噜中 💛'
+                                  ? isDog
+                                    ? '被摸头开心中 🦴'
+                                    : '被摸头呼噜中 💛'
                                   : this.desk.isGamepadActive() && (this.gpInputLive || this.elapsed - this.lastGamepadInput < 3.5)
                                     ? '手柄开黑中 🎮'
                                     : '平静待机 3D 🐾';
@@ -6790,6 +7426,7 @@ export class KeyShibaEngine3D {
         this.catShadow.visible = false;
         this.updateTransientFx(dt, t);
         catAudio.setPurrIntensity(0);
+        catAudio.setDogPetIntensity(0);
         // A contact frame must already have reached the renderer before the call starts.
         if (!film.yowled && previousFilmTime >= castContact && filmTime >= siameseYowl.cueSeconds) {
           film.yowled = true;
@@ -7007,7 +7644,11 @@ export class KeyShibaEngine3D {
       if (this.hadHeartyPet && t - this.petEndedAt > 1.2 && t - this.petEndedAt < 6.0) {
         this.hadHeartyPet = false;
         this.kneadPhase = 0;
-        this.idleAct = { kind: 'knead', t0: t, dur: 3.8, side: 1 };
+        // Dogs wag happily after a hearty pet instead of kneading biscuits.
+        this.idleAct =
+          this.morphology === 'dog'
+            ? { kind: 'tail', t0: t, dur: 1.4, side: 1 }
+            : { kind: 'knead', t0: t, dur: 3.8, side: 1 };
         this.nextIdleAct = t + 5.6;
       } else if (!this.dozeDoneThisIdle && idleSec > dozeStartSec && idleSec < sleepAfterSec - 1.5) {
         this.dozeDoneThisIdle = true;
@@ -7021,7 +7662,10 @@ export class KeyShibaEngine3D {
       } else if (t >= this.nextIdleAct && idleSec > 2.6) {
         const pool: IdleAct3D['kind'][] =
           idleSec > 7.5
-            ? ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
+            ? this.morphology === 'dog'
+              ? // Dogs don't knead biscuits or lick-paw wash their face.
+                ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'tail', 'stretch', 'yawn']
+              : ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
             : ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail'];
         const kind = pool[Math.floor(Math.random() * pool.length)];
         const durMap: Record<IdleAct3D['kind'], number> = {
@@ -7236,8 +7880,23 @@ export class KeyShibaEngine3D {
       this.catRoot.rotation.z = baseRotZ;
     }
     if (this.dogFilm) {
+      // The frozen resident-dog ghost stays pinned to the seat pose (pre-offset
+      // base transform), then follows its own fight / launch trajectory.
+      const ghost = this.dogGhost;
+      if (ghost) {
+        ghost.position.copy(this.catRoot.position);
+        ghost.quaternion.copy(this.catRoot.quaternion);
+        ghost.scale.copy(this.catRoot.scale);
+        ghost.position.x += this.dogGhostX;
+        ghost.position.y += this.dogGhostY;
+        ghost.rotateY(this.dogGhostYaw);
+        ghost.rotateZ(this.dogGhostTilt);
+        ghost.visible = this.dogGhostX > -3.5;
+        ghost.updateMatrixWorld(true);
+      }
       this.catRoot.position.x += this.dogFilmOffset.x;
       this.catRoot.position.y += this.dogFilmOffset.y;
+      this.catRoot.rotation.y += this.dogFilmYaw;
       this.catRoot.rotation.z += this.dogFilmTilt;
       // Tail / arms / paws are attached in later sections via catRoot.matrixWorld.
       this.catRoot.updateMatrixWorld(true);
@@ -7616,19 +8275,37 @@ export class KeyShibaEngine3D {
     const showBlush = this.blushMat.opacity > 0.004;
 
     if (!this.privacyMode && !scruffWanted && !dizzyActive) {
-      if (this.treatPhase === 'licking') {
+      if (this.morphology === 'dog') {
+        // Dogs never purr or knead — petting them gets soft happy barks instead.
+        if (this.treatPhase === 'licking') {
+          catAudio.setDogPetIntensity(0.7);
+        } else if (this.chinAmt > 0.25) {
+          catAudio.setDogPetIntensity(this.chinAmt);
+        } else if (petActive) {
+          catAudio.setDogPetIntensity(0.9);
+        } else {
+          catAudio.setDogPetIntensity(0);
+        }
+        catAudio.setPurrIntensity(0);
+      } else if (this.treatPhase === 'licking') {
         catAudio.setPurrIntensity(0.76, 'normal');
+        catAudio.setDogPetIntensity(0);
       } else if (this.chinAmt > 0.25) {
         catAudio.setPurrIntensity(this.chinAmt, 'chin');
+        catAudio.setDogPetIntensity(0);
       } else if (petActive) {
         catAudio.setPurrIntensity(0.85, 'normal');
+        catAudio.setDogPetIntensity(0);
       } else if (this.kneadAmt > 0.25) {
         catAudio.setPurrIntensity(this.kneadAmt * 0.72, 'knead');
+        catAudio.setDogPetIntensity(0);
       } else {
         catAudio.setPurrIntensity(0);
+        catAudio.setDogPetIntensity(0);
       }
     } else {
       catAudio.setPurrIntensity(0);
+      catAudio.setDogPetIntensity(0);
     }
 
     const pal = this.currentPalette;

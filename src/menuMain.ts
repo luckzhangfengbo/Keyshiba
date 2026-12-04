@@ -5,7 +5,6 @@ import { listen } from '@tauri-apps/api/event';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import {
-  isNameTagMaterial,
   resolveCatNameTagEntry,
   sanitizeTagName,
   type CatNameTagEntry,
@@ -332,7 +331,6 @@ const nameTagSwitch = document.querySelector<HTMLInputElement>('#nametag-enabled
 const nameTagRowEl = document.getElementById('nametag-row') as HTMLDivElement | null;
 const nameTagInputEl = document.getElementById('nametag-input') as HTMLInputElement | null;
 const nameTagClearBtnEl = document.getElementById('nametag-clear-btn') as HTMLButtonElement | null;
-const nameTagMatRowEl = document.getElementById('nametag-mat-row') as HTMLDivElement | null;
 
 const tabFishingLiveDotEl = document.getElementById('tab-fishing-live-dot') as HTMLSpanElement | null;
 const crownRowLabelEl = document.getElementById('crown-row-label') as HTMLSpanElement | null;
@@ -1400,15 +1398,6 @@ function syncUI(): void {
     const displayedVal = nameTagInputEl ? nameTagInputEl.value.trim() : activeTagEntry.name;
     nameTagClearBtnEl.classList.toggle('hidden', displayedVal.length === 0);
   }
-  if (nameTagMatRowEl) {
-    // 围巾质感随围巾行常显（绣字关闭时仍可调质感：影响罗纹/流苏装饰色）
-    nameTagMatRowEl.classList.toggle('hidden', isDafeiyu);
-  }
-  document.querySelectorAll<HTMLButtonElement>('[data-tagmat]').forEach((btn) => {
-    const isActive = btn.dataset.tagmat === activeTagEntry.material;
-    btn.classList.toggle('active', isActive);
-    btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
-  });
 
   const headphoneMode =
     settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
@@ -1691,7 +1680,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-rendermode], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
@@ -1787,27 +1776,6 @@ async function bootstrap(): Promise<void> {
         collarAttr === 'green'
       ) {
         void applySettingsPatch({ collarColor: collarAttr });
-        return;
-      }
-
-      const tagMatAttr = target.dataset.tagmat;
-      if (isNameTagMaterial(tagMatAttr)) {
-        const curId = (settings.catBreed || 'black').trim();
-        if (curId !== 'dafeiyu') {
-          const activeCat = catList.find((c) => c.id === curId) ?? catList[0];
-          const curEntry = resolveCatNameTagEntry(
-            curId,
-            settings.catNameTags,
-            activeCat?.name,
-            activeCat?.builtin !== false,
-          );
-          void applySettingsPatch({
-            catNameTags: {
-              ...(settings.catNameTags ?? {}),
-              [curId]: { ...curEntry, material: tagMatAttr },
-            },
-          });
-        }
         return;
       }
 
@@ -2317,15 +2285,12 @@ async function bootstrap(): Promise<void> {
       settings.collarColor = qCollar;
     }
     const qNameTag = params.get('nametag');
-    const qTagMat = params.get('tagmat');
-    if (qNameTag !== null || isNameTagMaterial(qTagMat)) {
+    if (qNameTag !== null) {
       const targetId = (settings.catBreed || 'black').trim();
-      const baseEntry = resolveCatNameTagEntry(targetId, settings.catNameTags);
-      const nextName = qNameTag !== null ? sanitizeTagName(qNameTag) : baseEntry.name;
-      const nextMat = isNameTagMaterial(qTagMat) ? qTagMat : baseEntry.material;
+      const nextName = sanitizeTagName(qNameTag);
       settings.catNameTags = {
         ...(settings.catNameTags ?? {}),
-        [targetId]: { name: nextName, material: nextMat },
+        [targetId]: { name: nextName },
       };
       if (nextName && settings.collarColor === 'none') {
         settings.collarColor = 'red';

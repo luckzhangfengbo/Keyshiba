@@ -4,6 +4,7 @@ mod bubble_headroom;
 mod cats;
 mod companion_hooks;
 mod config;
+mod debug_log;
 mod game_detect;
 mod gamepad;
 mod handover_stage;
@@ -9990,6 +9991,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             obs::load_local_whale_avatar,
+            debug_log::debug_log_active,
+            debug_log::get_debug_log_path,
+            debug_log::append_debug_log,
             get_settings,
             trackpad_unavailable,
             get_resolved_locale,

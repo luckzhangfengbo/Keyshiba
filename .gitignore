@@ -27,3 +27,8 @@ target/
 # CodeBuddy 本地数据与 Tauri 构建生成物
 .codebuddy/
 src-tauri/gen/schemas/
+
+# 本地调试输出
+.fg_out.txt
+.ks_err.txt
+.ks_out.txt

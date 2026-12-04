@@ -1,4 +1,3 @@
-export type NameTagMaterial = 'silver' | 'gold' | 'rose' | 'cobalt' | 'obsidian' | 'cream' | 'crimson';
 export type NameTagStrap = 'red' | 'blue' | 'caramel' | 'pink' | 'green' | 'black' | 'steelchain' | 'chain';
 export type NameTagSize = 'compact' | 'standard' | 'large';
 export type NameTagFontStyle = 'rounded' | 'pixel' | 'serif' | 'hand';
@@ -7,7 +6,6 @@ export interface CatNameTagConfig {
   enabled: boolean;
   collarEnabled?: boolean;
   name: string;
-  material: NameTagMaterial;
   /** 围巾颜色：固定色（red/blue/pink/green…）或 'none'（跟随角色 accent 配色）。 */
   strap: NameTagStrap | 'none';
   withBell: boolean;
@@ -19,7 +17,6 @@ export interface CatNameTagConfig {
 export interface CatNameTagEntry {
   hidden?: boolean;
   name: string;
-  material: NameTagMaterial;
 }
 
 export type CatNameTagMap = Record<string, CatNameTagEntry>;
@@ -66,7 +63,6 @@ export function isChineseTagLocale(locale?: string | null): boolean {
 export const DEFAULT_CAT_NAME_TAG: CatNameTagConfig = {
   enabled: false,
   name: 'KeyShiba',
-  material: 'silver',
   strap: 'red',
   withBell: true,
   size: 'standard',
@@ -75,8 +71,6 @@ export const DEFAULT_CAT_NAME_TAG: CatNameTagConfig = {
 };
 
 export interface NameTagMaterialPalette {
-  id: NameTagMaterial;
-  label: string;
   baseTop: string;
   baseMid: string;
   baseBottom: string;
@@ -94,140 +88,23 @@ export interface NameTagMaterialPalette {
   grainKind: 'brushed' | 'enamel';
 }
 
-export const NAME_TAG_MATERIALS: Record<NameTagMaterial, NameTagMaterialPalette> = {
-  gold: {
-    id: 'gold',
-    label: '香槟雾金',
-    baseTop: '#fae8b2',
-    baseMid: '#e4c574',
-    baseBottom: '#c6a24b',
-    rimColor: '#b38e36',
-    rimHighlight: '#fff6d6',
-    borderColor: 'rgba(104, 72, 18, 0.40)',
-    textColor: '#120a02',
-    textOutlineColor: 'rgba(255, 248, 224, 0.68)',
-    pawColor: 'rgba(54, 32, 6, 0.74)',
-    ringColor: '#dfb14a',
-    isDarkFace: false,
-    specStrength: 0.36,
-    rimStrength: 0.28,
-    specPower: 34,
-    grainKind: 'brushed',
-  },
-  silver: {
-    id: 'silver',
-    label: '拉丝钛钢银',
-    baseTop: '#f8fbff',
-    baseMid: '#dce4ef',
-    baseBottom: '#bcc6d6',
-    rimColor: '#919db0',
-    rimHighlight: '#ffffff',
-    borderColor: 'rgba(38, 48, 64, 0.42)',
-    textColor: '#090d14',
-    textOutlineColor: 'rgba(255, 255, 255, 0.84)',
-    pawColor: 'rgba(24, 34, 50, 0.72)',
-    ringColor: '#cfd8e4',
-    isDarkFace: false,
-    specStrength: 0.36,
-    rimStrength: 0.28,
-    specPower: 36,
-    grainKind: 'brushed',
-  },
-  rose: {
-    id: 'rose',
-    label: '雾面玫瑰金',
-    baseTop: '#f4d8d2',
-    baseMid: '#ddb2a9',
-    baseBottom: '#bd8d83',
-    rimColor: '#a8776d',
-    rimHighlight: '#fff0ec',
-    borderColor: 'rgba(98, 52, 44, 0.38)',
-    textColor: '#180907',
-    textOutlineColor: 'rgba(255, 242, 238, 0.68)',
-    pawColor: 'rgba(66, 30, 24, 0.74)',
-    ringColor: '#d9a499',
-    isDarkFace: false,
-    specStrength: 0.36,
-    rimStrength: 0.28,
-    specPower: 36,
-    grainKind: 'brushed',
-  },
-  cobalt: {
-    id: 'cobalt',
-    label: '电镀宝石蓝',
-    baseTop: '#3e6ee8',
-    baseMid: '#2349ba',
-    baseBottom: '#15318a',
-    rimColor: '#2950bd',
-    rimHighlight: '#9ec0ff',
-    borderColor: 'rgba(220, 234, 255, 0.48)',
-    textColor: '#ffffff',
-    textOutlineColor: 'rgba(8, 20, 64, 0.85)',
-    pawColor: 'rgba(232, 242, 255, 0.88)',
-    ringColor: '#cfd8e4',
-    isDarkFace: true,
-    specStrength: 0.40,
-    rimStrength: 0.30,
-    specPower: 42,
-    grainKind: 'brushed',
-  },
-  obsidian: {
-    id: 'obsidian',
-    label: '战术黑钛',
-    baseTop: '#2c313b',
-    baseMid: '#1b1f27',
-    baseBottom: '#101319',
-    rimColor: '#565f70',
-    rimHighlight: '#c6d0e0',
-    borderColor: 'rgba(218, 226, 240, 0.56)',
-    textColor: '#f5f8ff',
-    textOutlineColor: 'rgba(0, 0, 0, 0.90)',
-    pawColor: 'rgba(226, 234, 248, 0.84)',
-    ringColor: '#8d98ab',
-    isDarkFace: true,
-    specStrength: 0.34,
-    rimStrength: 0.26,
-    specPower: 42,
-    grainKind: 'brushed',
-  },
-  cream: {
-    id: 'cream',
-    label: '奶油滴胶',
-    baseTop: '#ffffff',
-    baseMid: '#fcf7ec',
-    baseBottom: '#f2e8d4',
-    rimColor: '#d8af54',
-    rimHighlight: '#fff6d8',
-    borderColor: 'rgba(196, 152, 62, 0.68)',
-    textColor: '#120e0b',
-    textOutlineColor: 'rgba(255, 255, 255, 0.88)',
-    pawColor: 'rgba(180, 114, 46, 0.85)',
-    ringColor: '#dfb44c',
-    isDarkFace: false,
-    specStrength: 0.36,
-    rimStrength: 0.24,
-    specPower: 52,
-    grainKind: 'enamel',
-  },
-  crimson: {
-    id: 'crimson',
-    label: '朱砂烤漆',
-    baseTop: '#d63e32',
-    baseMid: '#b5251c',
-    baseBottom: '#881611',
-    rimColor: '#e5bc5c',
-    rimHighlight: '#ffeeb8',
-    borderColor: 'rgba(252, 222, 146, 0.76)',
-    textColor: '#fff8e2',
-    textOutlineColor: 'rgba(64, 8, 6, 0.85)',
-    pawColor: 'rgba(255, 234, 172, 0.88)',
-    ringColor: '#e2b858',
-    isDarkFace: true,
-    specStrength: 0.38,
-    rimStrength: 0.26,
-    specPower: 54,
-    grainKind: 'enamel',
-  },
+/** 鱼牌固定质感：拉丝钛钢银（原「围巾材质」功能已移除，保留单一调色板供 2D/3D 渲染使用）。 */
+export const NAME_TAG_PALETTE: NameTagMaterialPalette = {
+  baseTop: '#f8fbff',
+  baseMid: '#dce4ef',
+  baseBottom: '#bcc6d6',
+  rimColor: '#919db0',
+  rimHighlight: '#ffffff',
+  borderColor: 'rgba(38, 48, 64, 0.42)',
+  textColor: '#090d14',
+  textOutlineColor: 'rgba(255, 255, 255, 0.84)',
+  pawColor: 'rgba(24, 34, 50, 0.72)',
+  ringColor: '#cfd8e4',
+  isDarkFace: false,
+  specStrength: 0.36,
+  rimStrength: 0.28,
+  specPower: 36,
+  grainKind: 'brushed',
 };
 
 export interface NameTagStrapStyle {
@@ -278,23 +155,6 @@ export function sanitizeTagName(raw: string): string {
   return Array.from(trimmed).slice(0, 8).join('');
 }
 
-export function isNameTagMaterial(raw: string | null | undefined): raw is NameTagMaterial {
-  return (
-    raw === 'gold' ||
-    raw === 'silver' ||
-    raw === 'rose' ||
-    raw === 'cobalt' ||
-    raw === 'obsidian' ||
-    raw === 'cream' ||
-    raw === 'crimson'
-  );
-}
-
-export function normalizeNameTagMaterial(raw: string | null | undefined): NameTagMaterial {
-  const norm = raw?.trim().toLowerCase();
-  return isNameTagMaterial(norm) ? norm : 'silver';
-}
-
 export function getDefaultCatTagName(
   catId: string | undefined,
   customCatName?: string,
@@ -322,7 +182,7 @@ export function resolveCatNameTagEntry(
 ): CatNameTagEntry {
   const id = (catId || 'black').trim();
   if (id === 'dafeiyu') {
-    return { name: '', material: 'silver' };
+    return { name: '' };
   }
   const saved =
     catNameTags && Object.prototype.hasOwnProperty.call(catNameTags, id)
@@ -332,12 +192,10 @@ export function resolveCatNameTagEntry(
     return {
       hidden: saved.hidden === true,
       name: sanitizeTagName(saved.name ?? ''),
-      material: normalizeNameTagMaterial(saved.material),
     };
   }
   return {
     name: getDefaultCatTagName(id, customCatName, builtin, locale),
-    material: 'silver',
   };
 }
 
@@ -348,7 +206,6 @@ export function buildNameTagConfigForCat(opts: {
   collarColor: string | undefined;
   catNameTags: CatNameTagMap | undefined;
   overrideName?: string | null;
-  overrideMaterial?: NameTagMaterial | null;
   locale?: string | null;
 }): CatNameTagConfig {
   const id = (opts.catId || 'black').trim();
@@ -364,7 +221,6 @@ export function buildNameTagConfigForCat(opts: {
     opts.overrideName !== undefined && opts.overrideName !== null
       ? sanitizeTagName(opts.overrideName)
       : entry.name;
-  const resolvedMat = opts.overrideMaterial ?? entry.material;
   const collar =
     opts.collarColor === 'red' ||
     opts.collarColor === 'blue' ||
@@ -379,7 +235,6 @@ export function buildNameTagConfigForCat(opts: {
     enabled,
     collarEnabled,
     name: resolvedName,
-    material: resolvedMat,
     strap: collar,
     withBell: true,
     size: 'standard',
@@ -528,7 +383,7 @@ export function drawEngravedTextFitted(
  * Generates a razor-sharp 512×288 Canvas texture for KeyShiba's signature 小鱼干猫牌 (Little Fish Cat Tag).
  */
 export function buildFishTagFaceCanvas(cfg: CatNameTagConfig): HTMLCanvasElement {
-  const pal = NAME_TAG_MATERIALS[cfg.material];
+  const pal = NAME_TAG_PALETTE;
   const name = sanitizeTagName(cfg.name) || 'KeyShiba';
   const W = 512;
   const H = 288;
@@ -591,8 +446,8 @@ export function buildFishTagFaceCanvas(cfg: CatNameTagConfig): HTMLCanvasElement
   return c;
 }
 
-export function buildFishTagBackCanvas(material: NameTagMaterial): HTMLCanvasElement {
-  const pal = NAME_TAG_MATERIALS[material];
+export function buildFishTagBackCanvas(): HTMLCanvasElement {
+  const pal = NAME_TAG_PALETTE;
   const W = 256;
   const H = 144;
   const c = document.createElement('canvas');

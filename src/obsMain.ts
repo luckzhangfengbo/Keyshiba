@@ -17,11 +17,9 @@ import { applyPetInteraction, type PetInteractionEvent } from './petInteraction'
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import {
   buildNameTagConfigForCat,
-  isNameTagMaterial,
   sanitizeTagName,
   type CatNameTagConfig,
   type CatNameTagMap,
-  type NameTagMaterial,
 } from './catNameTag';
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
 import { onLocaleLoaded, setActiveLocale } from './i18n';
@@ -190,10 +188,6 @@ const overrideNameTagRaw = params.get('nametag');
 const overrideNameTag: string | null =
   overrideNameTagRaw !== null ? sanitizeTagName(overrideNameTagRaw) : null;
 const overrideLang: string | null = params.get('lang')?.trim() || null;
-const overrideTagMatRaw = params.get('tagmat')?.trim().toLowerCase() || null;
-const overrideTagMat: NameTagMaterial | null = isNameTagMaterial(overrideTagMatRaw)
-  ? overrideTagMatRaw
-  : null;
 const overrideHeadphoneRaw = params.get('headphones')?.trim().toLowerCase() || null;
 const overrideHeadphones: ObsHeadphoneMode | null =
   overrideHeadphoneRaw === 'auto' || overrideHeadphoneRaw === 'on' || overrideHeadphoneRaw === 'off'
@@ -527,7 +521,6 @@ function applyState(): void {
     collarColor: resolvedTagCollar,
     catNameTags: currentSettings.catNameTags,
     overrideName: overrideNameTag,
-    overrideMaterial: overrideTagMat,
     locale: tagLocale,
   });
 

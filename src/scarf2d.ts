@@ -4,7 +4,7 @@
  * 取代原项目的「项圈 + 铃铛 + 小鱼干名牌」挂饰：
  * - 显隐跟随围巾设置（常驻配饰，大肥鱼除外）；
  * - 颜色跟随围巾设置色（红/蓝/粉/绿），未选色（none）时回退皮肤 accent 色；
- * - 鱼牌质感（config.material）决定绣字线色与罗纹/流苏装饰色；
+ * - 绣字线色与罗纹/流苏装饰色使用固定鱼牌调色板；
  * - 名牌文字（config.name）以绣字形式画在围巾带上；
  * - 围巾可点击（hitTestLogical 命中后由上层切换颜色循环）。
  * 公共 API 保持与旧挂饰类一致，便于上层设置链路平滑过渡。
@@ -12,10 +12,9 @@
 
 import {
   getTagFontFamily,
-  NAME_TAG_MATERIALS,
+  NAME_TAG_PALETTE,
   NAME_TAG_STRAPS,
   type CatNameTagConfig,
-  type NameTagMaterialPalette,
 } from './catNameTag';
 
 function shade(hex: string, factor: number): string {
@@ -33,7 +32,6 @@ export class Scarf2D {
     enabled: false,
     collarEnabled: false,
     name: '',
-    material: 'silver',
     strap: 'red',
     withBell: true,
     size: 'standard',
@@ -96,13 +94,12 @@ export class Scarf2D {
     this.swingAngle += this.swingVel * dt;
   }
 
-  /** 绣字：在围巾带上画自适应宽度的名牌文字（线色跟随鱼牌质感调色板）。 */
+  /** 绣字：在围巾带上画自适应宽度的名牌文字（线色使用固定鱼牌调色板）。 */
   private drawEmbroideredText(
     ctx: CanvasRenderingContext2D,
     text: string,
     cy: number,
     maxWidth: number,
-    pal: NameTagMaterialPalette,
   ): void {
     const display = (text || '').trim();
     if (!display) return;
@@ -115,6 +112,7 @@ export class Scarf2D {
       fontPx = Math.max(4, fontPx - 0.25);
       ctx.font = `700 ${fontPx}px ${family}`;
     }
+    const pal = NAME_TAG_PALETTE;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.strokeStyle = pal.textOutlineColor;
@@ -144,8 +142,7 @@ export class Scarf2D {
         : /^#[0-9a-f]{6}$/i.test(accentColor)
           ? accentColor
           : '#F59E42';
-    // 鱼牌质感：决定绣字线色与罗纹/流苏装饰色
-    const pal = NAME_TAG_MATERIALS[this.config.material];
+    const pal = NAME_TAG_PALETTE;
     const dark = shade(accent, 0.62);
     const light = shade(accent, 1.18);
 
@@ -189,9 +186,9 @@ export class Scarf2D {
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // 1b) 名牌文字：绣在围巾带中央（线色跟随鱼牌质感）
+    // 1b) 名牌文字：绣在围巾带中央（线色使用固定鱼牌调色板）
     if (this.config.enabled && this.config.name) {
-      this.drawEmbroideredText(ctx, this.config.name, dip - 1.5, rx * 1.5, pal);
+      this.drawEmbroideredText(ctx, this.config.name, dip - 1.5, rx * 1.5);
     }
 
     // 2) 针织罗纹：沿弧线短竖线（装饰色跟随鱼牌质感 rim 高光）

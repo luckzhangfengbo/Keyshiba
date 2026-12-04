@@ -11,6 +11,7 @@ import {
 } from './tailKeyTypes';
 import type { KeyShibaEngine, PeekEdge } from './catEngine';
 import { catAudio } from './audio';
+import { debugLog } from './debugLog';
 import {
   AgentCompanionController,
   computeAgentBubbleAnchor,
@@ -20,7 +21,6 @@ import { applyPetInteraction, type PetInteractionEvent } from './petInteraction'
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import {
   buildNameTagConfigForCat,
-  isNameTagMaterial,
   resolveCatNameTagEntry,
   sanitizeTagName,
   type CatNameTagEntry,
@@ -293,7 +293,6 @@ let nameTagSwitch: HTMLInputElement | null = null;
 let nameTagRowEl: HTMLDivElement | null = null;
 let nameTagInputEl: HTMLInputElement | null = null;
 let nameTagClearBtnEl: HTMLButtonElement | null = null;
-let nameTagMatRowEl: HTMLDivElement | null = null;
 let inlineMenuListenersBound = false;
 let bindInlineMenuSliderListeners: (() => void) | null = null;
 let bindInlineMenuActionListeners: (() => void) | null = null;
@@ -322,7 +321,6 @@ async function ensureInlineContextMenuMounted(): Promise<HTMLDivElement | null> 
     nameTagRowEl = document.getElementById('nametag-row') as HTMLDivElement | null;
     nameTagInputEl = document.getElementById('nametag-input') as HTMLInputElement | null;
     nameTagClearBtnEl = document.getElementById('nametag-clear-btn') as HTMLButtonElement | null;
-    nameTagMatRowEl = document.getElementById('nametag-mat-row') as HTMLDivElement | null;
     if (!isWindowsPlatform()) {
       const shortcutBtn = document.getElementById('btn-desktop-shortcut');
       if (shortcutBtn) shortcutBtn.style.display = 'none';
@@ -1647,8 +1645,16 @@ function ensureEngine2D(): Promise<KeyShibaEngine | null> {
   return loading2dPromise;
 }
 
+let lastLoggedWant3d: boolean | null = null;
 function activateRenderEngine(): void {
   const want3d = wants3DNow();
+  if (want3d !== lastLoggedWant3d) {
+    lastLoggedWant3d = want3d;
+    debugLog(
+      'render',
+      `engine ${want3d ? '3D' : '2D'} (renderMode=${settings.renderMode} breed=${settings.catBreed} win7=${isWin7Ulw ? 1 : 0} webglFail=${webgl3dUnavailable ? 1 : 0} tailPicker=${tailPickerOpen ? 1 : 0})`,
+    );
+  }
   if (!want3d) {
     const handoffFrom3d = fishingSnapshot.active && fishingControllerKind === '3d';
     if (handoffFrom3d) {
@@ -1798,6 +1804,7 @@ function activateRenderEngine(): void {
           throw new Error('WebGL context lost immediately after creation');
         }
         engine3d = created;
+        debugLog('render', '3D engine created');
         engine3d.setDisplaySleeping(displaySleeping);
         lastTreatFedCount3d = 0;
         engine3d.onDeepSleep = () => {
@@ -1815,6 +1822,7 @@ function activateRenderEngine(): void {
       })
       .catch((err) => {
         console.warn('[KeyShiba-3D] unavailable, falling back to 2D mode:', err);
+        debugLog('render', `WebGL unavailable, falling back to 2D: ${err instanceof Error ? err.message : String(err)}`);
         webgl3dUnavailable = true;
         active3d = false;
         replaceCanvas3d();
@@ -2146,15 +2154,6 @@ function syncMenuUI(): void {
       const displayedVal = nameTagInputEl ? nameTagInputEl.value.trim() : activeTagEntry.name;
       nameTagClearBtnEl.classList.toggle('hidden', displayedVal.length === 0);
     }
-    if (nameTagMatRowEl) {
-      // 围巾质感随围巾行常显（绣字关闭时仍可调质感：影响罗纹/流苏装饰色）
-      nameTagMatRowEl.classList.toggle('hidden', isDafeiyu);
-    }
-    menuEl.querySelectorAll<HTMLButtonElement>('[data-tagmat]').forEach((btn) => {
-      const isActive = btn.dataset.tagmat === activeTagEntry.material;
-      btn.classList.toggle('active', isActive);
-      btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
-    });
 
     const headphoneMode: HeadphoneMode =
       settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
@@ -4479,7 +4478,7 @@ async function bootstrap(): Promise<void> {
 
   menuEl?.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-scale], [data-breed], [data-rendermode], [data-collar], [data-tagmat], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-lang]',
+      '[data-action], [data-scale], [data-breed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-lang]',
     );
     if (!target) return;
 
@@ -4540,27 +4539,6 @@ async function bootstrap(): Promise<void> {
       collarAttr === 'green'
     ) {
       void applySettingsPatch({ collarColor: collarAttr });
-      return;
-    }
-
-    const tagMatAttr = target.dataset.tagmat;
-    if (isNameTagMaterial(tagMatAttr)) {
-      const curId = (settings.catBreed || 'black').trim();
-      if (curId !== 'dafeiyu') {
-        const activeCat = catList.find((c) => c.id === curId) ?? catList[0];
-        const curEntry = resolveCatNameTagEntry(
-          curId,
-          settings.catNameTags,
-          activeCat?.name,
-          activeCat?.builtin !== false,
-        );
-        void applySettingsPatch({
-          catNameTags: {
-            ...(settings.catNameTags ?? {}),
-            [curId]: { ...curEntry, material: tagMatAttr },
-          },
-        });
-      }
       return;
     }
 

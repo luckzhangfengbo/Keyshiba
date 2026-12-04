@@ -2,7 +2,7 @@
 name = "keyshiba-pet"
 version = "1.0.0"
 description = "Cross-platform desktop cat typing & mouse companion for Windows and macOS"
-authors = ["Kevin Hao"]
+authors = ["橙虚得猿"]
 edition = "2021"
 
 [lib]

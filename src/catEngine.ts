@@ -19,6 +19,7 @@ import {
   type PadPoint,
 } from './trackpad';
 import { catAudio, sampleTailYowlMouth } from './audio';
+import { debugLog } from './debugLog';
 import { t } from './i18n';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
@@ -1618,6 +1619,7 @@ export class KeyShibaEngine {
     const previewActive = this.peekPreviewEdge !== 'none';
     const scruffActive = !previewActive && (this.isDragging || now < this.scruffDemoUntil || this.scruffAmount > 0.35);
     let mood = '平静待机 🐾';
+    const isDog = this.skinMorphology === 'dog';
     if (this.privacyMode) mood = '隐私防偷窥 🙈';
     else if (previewActive) {
       mood = this.peekVisualEdge === 'left' ? '松手贴左边偷看 👀' : '松手贴右边偷看 👀';
@@ -1632,11 +1634,11 @@ export class KeyShibaEngine {
     else if (this.sleepAmount > 0.5) mood = '打瞌睡 Zzz';
     else if (this.idleAct?.kind === 'doze') mood = '点头钓鱼犯困 😵‍💫';
     else if (this.idleAct?.kind === 'yawn') mood = '打哈欠 🥱';
-    else if (this.idleAct?.kind === 'stretch') mood = '伸大懒腰 🐱';
-    else if (this.idleAct?.kind === 'groom') mood = '舔爪洗脸 🐾';
+    else if (this.idleAct?.kind === 'stretch') mood = isDog ? '伸大懒腰 🐶' : '伸大懒腰 🐱';
+    else if (this.idleAct?.kind === 'groom') mood = isDog ? '蹭地挠痒 🐾' : '舔爪洗脸 🐾';
     else if (this.idleAct?.kind === 'knead') mood = '键盘踩奶 🍞';
     else if (now < this.curiousUntil) mood = '好奇大圆瞳 ✨';
-    else if (this.squintAmount > 0.35) mood = '摸头呼噜中 💛';
+    else if (this.squintAmount > 0.35) mood = isDog ? '摸头开心中 🦴' : '摸头呼噜中 💛';
     return { mood, activeIdle: this.idleAct?.kind ?? null, peekEdge: this.peekEdge };
   }
 
@@ -1778,6 +1780,11 @@ export class KeyShibaEngine {
     const resolved = this.resolveAppearance(breedId, skin);
     this.catBreed = resolved.breed;
     this.customSkin = resolved.customSkin;
+    this.skinMorphology = resolved.customSkin ? resolved.customSkin.contour.morphology : 'cat';
+    debugLog(
+      'skin2d',
+      `appearance breed=${breedId} skin=${skin?.id ?? '-'} custom=${resolved.customSkin ? 1 : 0} morphology=${this.skinMorphology} engine=2d`,
+    );
     if (resolved.breed === 'dafeiyu') {
       catAudio.setPurrIntensity(0);
       if (this.treatActive) {
@@ -2135,6 +2142,8 @@ export class KeyShibaEngine {
   private kneadAmount = 0;
   private kneadPhase = 0;
   private hadHeartyPet = false;
+  /** Species sculpt of the active skin: dog skins bark instead of purring and never knead. */
+  private skinMorphology: 'cat' | 'dog' = 'cat';
   private petEndedAt = -10000;
   private yawnDoneThisIdle = false;
   private dozeDoneThisIdle = false;
@@ -3032,6 +3041,10 @@ export class KeyShibaEngine {
 
   /** Interactive demo trigger: rhythmic alternating paw kneading ("键盘踩奶")! */
   public triggerKneadDemo(): void {
+    if (this.skinMorphology === 'dog') {
+      this.startIdleVignette('tail', 1400);
+      return;
+    }
     this.startIdleVignette('knead', 4000);
   }
 
@@ -4256,7 +4269,11 @@ export class KeyShibaEngine {
 
       if (this.hadHeartyPet && now - this.petEndedAt > 1200 && now - this.petEndedAt < 6000) {
         this.hadHeartyPet = false;
-        this.idleAct = { kind: 'knead', t0: now, dur: 3800, side: 1 };
+        this.idleAct =
+          this.skinMorphology === 'dog'
+            ? // Dogs wag happily after a hearty pet instead of kneading biscuits.
+              { kind: 'tail', t0: now, dur: 1400, side: 1 }
+            : { kind: 'knead', t0: now, dur: 3800, side: 1 };
         this.kneadPhase = 0;
         this.nextIdleActAt = now + 5600;
         this.wakeAmbient(now);
@@ -4274,7 +4291,10 @@ export class KeyShibaEngine {
       } else if (now >= this.nextIdleActAt && idleMs > 2600) {
         const pool: IdleFidget['kind'][] =
           idleMs > 7500
-            ? ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
+            ? this.skinMorphology === 'dog'
+              ? // Dogs don't knead biscuits or lick-paw wash their face.
+                ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'tail', 'stretch', 'yawn']
+              : ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
             : ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail'];
         const kind = pool[Math.floor(Math.random() * pool.length)];
         const durMap: Record<IdleFidget['kind'], number> = {
@@ -4553,19 +4573,37 @@ export class KeyShibaEngine {
     const wantPrivacy = this.privacyMode ? 1 : 0;
     this.privacyClose += (wantPrivacy - this.privacyClose) * (1 - Math.exp(-14 * dt));
     if (this.catBreed !== 'dafeiyu' && !this.privacyMode && !scruffWanted && !dizzyActive) {
-      if (this.treatPhase === 'licking') {
+      if (this.skinMorphology === 'dog') {
+        // Dogs never purr or knead — petting them gets soft happy barks instead.
+        if (this.treatPhase === 'licking') {
+          catAudio.setDogPetIntensity(0.7);
+        } else if (this.chinAmount > 0.25) {
+          catAudio.setDogPetIntensity(this.chinAmount);
+        } else if (this.petEnergy > 0.3 && this.squintAmount > 0.25) {
+          catAudio.setDogPetIntensity(this.squintAmount);
+        } else {
+          catAudio.setDogPetIntensity(0);
+        }
+        catAudio.setPurrIntensity(0);
+      } else if (this.treatPhase === 'licking') {
         catAudio.setPurrIntensity(0.76, 'normal');
+        catAudio.setDogPetIntensity(0);
       } else if (this.chinAmount > 0.25) {
         catAudio.setPurrIntensity(this.chinAmount, 'chin');
+        catAudio.setDogPetIntensity(0);
       } else if (this.petEnergy > 0.3 && this.squintAmount > 0.25) {
         catAudio.setPurrIntensity(this.squintAmount, 'normal');
+        catAudio.setDogPetIntensity(0);
       } else if (this.kneadAmount > 0.25) {
         catAudio.setPurrIntensity(this.kneadAmount * 0.72, 'knead');
+        catAudio.setDogPetIntensity(0);
       } else {
         catAudio.setPurrIntensity(0);
+        catAudio.setDogPetIntensity(0);
       }
     } else {
       catAudio.setPurrIntensity(0);
+      catAudio.setDogPetIntensity(0);
     }
 
     // Dynamic ear spring (5.2Hz, damping 0.36): perks up when curious/excited, flattens into airplane ears when cross, droops gently when scruffed, dizzy or yawning!
@@ -6714,8 +6752,9 @@ export class KeyShibaEngine {
     ctx.restore();
   }
 
-  /** Expressive kitten yawn or angry "老吴~" feline "ω"-lipped yowl mouth (both with soft pink tongue & proper cat muzzle!). */
-  private drawYawnOrLickMouth(ctx: CanvasRenderingContext2D, cx: number, rimColor: string): void {
+  /** Expressive kitten yawn or angry "老吴~" feline "ω"-lipped yowl mouth (both with soft pink tongue & proper cat muzzle!). yOffset pushes the whole rig down onto long dog snouts. */
+  private drawYawnOrLickMouth(ctx: CanvasRenderingContext2D, cx: number, rimColor: string, yOffset = 0): void {
+    const oy = yOffset;
     const mouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount);
     if (mouthOpen > 0.04) {
       const y = Math.min(1, mouthOpen);
@@ -6723,7 +6762,7 @@ export class KeyShibaEngine {
       ctx.save();
       if (isYowl) {
         // Expressive feline "ω" upper lip + tapered rounded lower jaw: wide open for "老", pursing into cute "O" for "吴~"
-        const topY = 16.8;
+        const topY = 16.8 + oy;
         const w = (4.4 + y * 5.0) * this.tailYowlWidth;
         const h = 2.0 + y * 10.6;
         ctx.beginPath();
@@ -6759,7 +6798,7 @@ export class KeyShibaEngine {
         return;
       }
 
-      const topY = 17.2; // Strictly below nose bottom (y <= 14.3), drops downward as jaw opens!
+      const topY = 17.2 + oy; // Strictly below nose bottom (y <= 14.3), drops downward as jaw opens!
       const w = 4.2 + y * 5.2;
       const h = 2.0 + y * 11.4;
       ctx.beginPath();
@@ -6810,7 +6849,7 @@ export class KeyShibaEngine {
       ctx.beginPath();
       ctx.ellipse(
         cx + sweepX,
-        (useTreat ? 19.8 : 19.4) + l * (useTreat ? 4.2 : 2.6),
+        (useTreat ? 19.8 : 19.4) + oy + l * (useTreat ? 4.2 : 2.6),
         (useTreat ? 4.4 : 3.6) * l + 1.1,
         (useTreat ? 5.2 : 4.2) * l + 1.0,
         sweepX * 0.04,
@@ -9483,10 +9522,58 @@ export class KeyShibaEngine {
       ctx.restore();
     }
 
+    // Dog muzzle & beard (long-snouted breeds like the schnauzer; cats keep snoutLength = 0)
+    const snoutLen = contour.snoutLength;
+    const snoutDrop = snoutLen * 13.0;
+    const snoutPatchColor = s.snoutColor || s.muzzleTuftColor || s.bellyBibColor;
+    if (snoutPatchColor && snoutLen > 0.02) {
+      // Elongated muzzle: soft patch from below the eye line down past the nose
+      ctx.fillStyle = snoutPatchColor;
+      ctx.beginPath();
+      ctx.ellipse(
+        wShift,
+        11.4 + snoutDrop * 0.52 - 2.2,
+        8.6 + snoutLen * 3.4,
+        6.4 + snoutLen * 10.5,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+    if (s.muzzleTuftColor && contour.muzzleTuft) {
+      // Schnauzer beard: bushy mustache wings + a full rounded beard below the mouth
+      const beardMouthY = 16.6 + contour.mouthOffsetY * 7.0 + snoutDrop;
+      const tuftColor = s.muzzleTuftColor;
+      ctx.fillStyle = tuftColor;
+      ctx.beginPath();
+      // Mustache wings (left & right of the mouth)
+      ctx.ellipse(wShift - 8.0, beardMouthY + 1.4, 6.6, 4.2, -0.14, 0, Math.PI * 2);
+      ctx.ellipse(wShift + 8.0, beardMouthY + 1.4, 6.6, 4.2, 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      // Full beard: layered rounded blobs hanging below the mouth
+      ctx.beginPath();
+      ctx.ellipse(wShift, beardMouthY + 6.4, 10.8, 8.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(wShift, beardMouthY + 11.8, 8.2, 6.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Whisker-bridge across the cheeks to lock the beard silhouette
+      ctx.beginPath();
+      ctx.ellipse(wShift, beardMouthY + 2.2, 14.2, 5.0, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Faint edge to keep the beard readable against the pale muzzle patch
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.10)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(wShift, beardMouthY + 6.4, 10.8, 8.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Nose (supports cat / round / wide / small / none + noseScale + noseOffsetY)
     const customMouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount);
     const customNoseWiggleY = -1.4 * this.boopCrossEye - 1.3 * Math.max(this.yawnAmount, this.tailYowlAmount * 0.85);
-    const noseBaseY = 11.4 + contour.noseOffsetY * 7.0 + customNoseWiggleY;
+    const noseBaseY = 11.4 + contour.noseOffsetY * 7.0 + customNoseWiggleY + snoutDrop;
     const nScale = contour.noseScale;
     if (s.noseColor && contour.noseShape !== 'none') {
       ctx.save();
@@ -9523,7 +9610,7 @@ export class KeyShibaEngine {
     }
 
     // Mouth (supports w / smile / flat / open / blep / none + mouthScale + mouthOffsetY)
-    const mouthBaseY = 16.6 + contour.mouthOffsetY * 7.0;
+    const mouthBaseY = 16.6 + contour.mouthOffsetY * 7.0 + snoutDrop;
     const mScale = contour.mouthScale;
     if (s.mouthColor && contour.mouthShape !== 'none' && customMouthOpen < 0.12) {
       ctx.save();
@@ -9572,7 +9659,7 @@ export class KeyShibaEngine {
       }
       ctx.restore();
     }
-    this.drawYawnOrLickMouth(ctx, wShift, s.mouthColor || s.outlineColor || '#3a232b');
+    this.drawYawnOrLickMouth(ctx, wShift, s.mouthColor || s.outlineColor || '#3a232b', snoutDrop);
 
     // Whiskers (whiskerLength = 0 cleanly hides whiskers for non-cat animals!)
     if (contour.whiskerLength > 0.01) {
