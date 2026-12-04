@@ -32,3 +32,4 @@ src-tauri/gen/schemas/
 .fg_out.txt
 .ks_err.txt
 .ks_out.txt
+release-v1.0.0/
