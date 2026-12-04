@@ -300,6 +300,9 @@ const emotionsSummaryPillEl = document.getElementById('emotions-summary-pill') a
 const treatFedBadgeEl = document.getElementById('treat-fed-badge') as HTMLSpanElement | null;
 const btnOpenTailPickerEl = document.getElementById('btn-open-tail-picker') as HTMLButtonElement | null;
 const langSelectEl = document.getElementById('lang-select') as HTMLSelectElement | null;
+const btnHeaderLangEl = document.getElementById('btn-header-lang') as HTMLButtonElement | null;
+const langQuickPanelEl = document.getElementById('lang-quick-panel') as HTMLDivElement | null;
+const langQuickCurrentEl = document.getElementById('lang-quick-current') as HTMLSpanElement | null;
 const petStatusBannerEl = document.getElementById('pet-status-banner') as HTMLDivElement | null;
 const petStatusTextEl = document.getElementById('pet-status-text') as HTMLSpanElement | null;
 const btnPetStatusRestoreEl = document.getElementById('btn-pet-status-restore') as HTMLButtonElement | null;
@@ -524,7 +527,13 @@ function renderFooterUpdateState(customLabel?: string, ready = false): void {
   }
 }
 
+function setLangQuickPanelOpen(open: boolean): void {
+  langQuickPanelEl?.classList.toggle('hidden', !open);
+  btnHeaderLangEl?.setAttribute('aria-expanded', String(open));
+}
+
 function closeMenu(): void {
+  setLangQuickPanelOpen(false);
   void invoke('close_context_menu');
 }
 
@@ -1308,6 +1317,15 @@ function syncUI(): void {
   if (langSelectEl) {
     langSelectEl.value = langSetting;
   }
+  let activeLangLabel = t('menu.lang_auto');
+  document.querySelectorAll<HTMLButtonElement>('[data-quick-lang]').forEach((btn) => {
+    const isActive = btn.dataset.quickLang === langSetting;
+    btn.classList.toggle('active', isActive);
+    if (isActive) activeLangLabel = btn.textContent?.trim() || activeLangLabel;
+  });
+  if (langQuickCurrentEl) {
+    langQuickCurrentEl.textContent = activeLangLabel;
+  }
 
   const tailMode: TailKeyMode =
     settings.tailKeyMode === 'custom' ||
@@ -2050,6 +2068,34 @@ async function bootstrap(): Promise<void> {
       });
     });
   }
+
+  btnHeaderLangEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setLangQuickPanelOpen(Boolean(langQuickPanelEl?.classList.contains('hidden')));
+  });
+
+  langQuickPanelEl?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-quick-lang]');
+    if (!btn) return;
+    e.stopPropagation();
+    const lang = normalizeLanguageSetting(btn.dataset.quickLang);
+    setLangQuickPanelOpen(false);
+    void initReadyPromise.then(() => {
+      void applySettingsPatch({ language: lang });
+    });
+  });
+
+  window.addEventListener('click', (e) => {
+    if (!langQuickPanelEl || langQuickPanelEl.classList.contains('hidden')) return;
+    const target = e.target;
+    if (
+      target instanceof Node &&
+      (btnHeaderLangEl?.contains(target) || langQuickPanelEl.contains(target))
+    ) {
+      return;
+    }
+    setLangQuickPanelOpen(false);
+  });
 
   document.querySelectorAll<HTMLSelectElement>('[data-obs-eye-anchor-select]').forEach((sel) => {
     sel.addEventListener('change', () => {

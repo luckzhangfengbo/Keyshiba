@@ -36,6 +36,22 @@
         </div>
         <div class="menu-header-actions">
           <button
+            class="header-icon-btn"
+            id="btn-header-lang"
+            type="button"
+            data-i18n-title="menu.lang_short"
+            title="界面语言"
+            aria-label="Language"
+            aria-haspopup="true"
+            aria-expanded="false"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M3 12h18"></path>
+              <path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"></path>
+            </svg>
+          </button>
+          <button
             class="header-icon-btn hidden"
             id="btn-header-admin"
             data-action="restart-admin"
@@ -103,6 +119,26 @@
               <path d="M18 6L6 18M6 6l12 12"></path>
             </svg>
           </button>
+        </div>
+      </div>
+
+      <!-- Quick language switcher: one tap from the header, no need to dig into the System tab -->
+      <div class="lang-quick-panel hidden" id="lang-quick-panel" role="group" aria-label="Language">
+        <div class="lang-quick-head">
+          <span class="lang-quick-title" data-i18n="menu.lang_short">界面语言</span>
+          <span class="lang-quick-current" id="lang-quick-current">跟随系统</span>
+        </div>
+        <div class="lang-quick-grid" id="lang-quick-grid">
+          <button class="lang-quick-btn" data-quick-lang="auto" type="button" data-i18n="menu.lang_auto">跟随系统</button>
+          <button class="lang-quick-btn" data-quick-lang="zh-CN" type="button">简体中文</button>
+          <button class="lang-quick-btn" data-quick-lang="zh-TW" type="button">繁體中文</button>
+          <button class="lang-quick-btn" data-quick-lang="en-US" type="button">English</button>
+          <button class="lang-quick-btn" data-quick-lang="ja-JP" type="button">日本語</button>
+          <button class="lang-quick-btn" data-quick-lang="ko-KR" type="button">한국어</button>
+          <button class="lang-quick-btn" data-quick-lang="es-ES" type="button">Español</button>
+          <button class="lang-quick-btn" data-quick-lang="pt-BR" type="button">Português</button>
+          <button class="lang-quick-btn" data-quick-lang="ru-RU" type="button">Русский</button>
+          <button class="lang-quick-btn" data-quick-lang="de-DE" type="button">Deutsch</button>
         </div>
       </div>
 

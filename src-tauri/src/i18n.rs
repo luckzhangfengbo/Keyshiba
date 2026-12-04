@@ -112,6 +112,62 @@ pub fn resolve_locale_tag(raw: &str) -> &'static str {
     }
 }
 
+/// `C` / `POSIX` are locale-less placeholders, but they are frequently exported
+/// with an encoding suffix (`LANG=C.UTF-8`), which must also be treated as "no language".
+fn is_c_or_posix_locale(raw: &str) -> bool {
+    let base = raw
+        .trim()
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .split('@')
+        .next()
+        .unwrap_or("");
+    base.eq_ignore_ascii_case("C") || base.eq_ignore_ascii_case("POSIX")
+}
+
+/// Map a single POSIX env var value to a shipped locale, or `None` when it carries
+/// no usable language information (empty, unset, `C`, `C.UTF-8`, `POSIX`, ...).
+fn locale_from_env_value(raw: &str) -> Option<&'static str> {
+    if raw.trim().is_empty() || is_c_or_posix_locale(raw) {
+        return None;
+    }
+    Some(resolve_locale_tag(raw))
+}
+
+#[cfg(target_os = "macos")]
+fn macos_defaults_read(key: &str) -> Option<String> {
+    let out = std::process::Command::new("/usr/bin/defaults")
+        .args(["read", "-g", key])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+/// macOS keeps the UI language list in `AppleLanguages` (a plist array such as
+/// `("zh-Hans-CN")`), which is the authoritative source. `AppleLocale` only
+/// describes regional formats and can disagree with the UI language.
+#[cfg(target_os = "macos")]
+fn macos_preferred_locale() -> Option<&'static str> {
+    let raw = macos_defaults_read("AppleLanguages")?;
+    let start = raw.find('"')?;
+    let rest = &raw[start + 1..];
+    let end = rest.find('"')?;
+    let tag = &rest[..end];
+    if tag.trim().is_empty() {
+        return None;
+    }
+    Some(resolve_locale_tag(tag))
+}
+
 /// Detect the operating system UI language without adding any external crates.
 pub fn detect_system_locale() -> &'static str {
     #[cfg(windows)]
@@ -128,25 +184,28 @@ pub fn detect_system_locale() -> &'static str {
         }
     }
 
+    // macOS: the GUI language list wins over shell env vars, because IDE/terminal
+    // launch contexts commonly export `LANG=C.UTF-8` regardless of user language.
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(locale) = macos_preferred_locale() {
+            return locale;
+        }
+    }
+
     for env_key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
         if let Ok(val) = std::env::var(env_key) {
-            if !val.trim().is_empty() && !val.eq_ignore_ascii_case("C") && !val.eq_ignore_ascii_case("POSIX") {
-                return resolve_locale_tag(&val);
+            if let Some(locale) = locale_from_env_value(&val) {
+                return locale;
             }
         }
     }
 
     #[cfg(target_os = "macos")]
     {
-        if let Ok(out) = std::process::Command::new("/usr/bin/defaults")
-            .args(["read", "-g", "AppleLocale"])
-            .output()
-        {
-            if out.status.success() {
-                let tag = String::from_utf8_lossy(&out.stdout);
-                if !tag.trim().is_empty() {
-                    return resolve_locale_tag(&tag);
-                }
+        if let Some(raw) = macos_defaults_read("AppleLocale") {
+            if let Some(locale) = locale_from_env_value(&raw) {
+                return locale;
             }
         }
     }
@@ -232,6 +291,18 @@ mod tests {
             }
         }
         set
+    }
+
+    #[test]
+    fn ignores_locale_less_env_values() {
+        assert_eq!(locale_from_env_value("C"), None);
+        assert_eq!(locale_from_env_value("C.UTF-8"), None);
+        assert_eq!(locale_from_env_value("C.utf8"), None);
+        assert_eq!(locale_from_env_value("POSIX"), None);
+        assert_eq!(locale_from_env_value("  "), None);
+        assert_eq!(locale_from_env_value("en_US.UTF-8"), Some("en-US"));
+        assert_eq!(locale_from_env_value("zh_CN.UTF-8"), Some("zh-CN"));
+        assert_eq!(locale_from_env_value("zh-Hans-CN"), Some("zh-CN"));
     }
 
     #[test]

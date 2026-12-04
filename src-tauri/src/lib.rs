@@ -1366,7 +1366,9 @@ fn schedule_side_menu_idle_destroy(app: AppHandle) {
 
 #[tauri::command]
 fn get_resolved_locale() -> String {
-    i18n::detect_system_locale().to_string()
+    // Honour an explicit language choice; only "auto" falls back to OS detection,
+    // so the UI and the native tray menu always agree on the active locale.
+    i18n::effective_locale(&config::load_settings().language).to_string()
 }
 
 const PERIODIC_WEBVIEW_TRIM_STARTUP_SETTLE_SECS: u64 = 12;
