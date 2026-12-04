@@ -1335,6 +1335,8 @@ export class KeyShibaEngine3D {
   private tailFluffy = false;
   private tailShape: CatTailShape = 'default';
   private tailLengthScale = 1;
+  // 犬类形态下尾巴根部前移进臀部椭球（猫为零向量）；同时作为卷尾/断尾的缩放枢轴
+  private readonly tailRootOffset = new THREE.Vector3();
   private legLengthScale = 1;
   private morphology: 'cat' | 'dog' = 'cat';
   private bodyLengthScale = 1;
@@ -3062,10 +3064,11 @@ export class KeyShibaEngine3D {
     if (this.tailShape === 'curl') {
       const t = smoothstep(0.30, 1.0, w);
       if (t > 0.002) {
+        // 猫卷尾绕背甩过头顶（2.9 rad）；犬只收 ~0.6 rad，沿体侧上卷保持正面可见
+        const th = t * (this.morphology === 'dog' ? 0.6 : 2.9);
         const dx = pt.x - root.x;
         const dy = pt.y - root.y;
         const dz = pt.z - root.z;
-        const th = t * 2.9;
         const cs = Math.cos(th);
         const sn = Math.sin(th);
         pt.x = root.x + dx * cs - dy * sn * 0.85;
@@ -3075,9 +3078,12 @@ export class KeyShibaEngine3D {
     }
   }
 
-  /** Raw-local tail root (posture[0]) blended between rest & sleep poses. */
+  /** Raw-local tail root (posture[0]) blended between rest & sleep poses (+ dog rump offset). */
   private tailShapeRoot(out: THREE.Vector3): THREE.Vector3 {
-    return out.copy(this.tailRestPts[0]).lerp(this.tailSleepPts[0], this.sleepAmt);
+    return out
+      .copy(this.tailRestPts[0])
+      .lerp(this.tailSleepPts[0], this.sleepAmt)
+      .add(this.tailRootOffset);
   }
 
   /** Dog head ellipsoid anchors (catRoot-local, before Z_SCALE baking). */
@@ -3243,6 +3249,13 @@ export class KeyShibaEngine3D {
     this.legLengthScale = contour.legLengthScale;
     this.morphology = contour.morphology;
     this.bodyLengthScale = contour.bodyLengthScale;
+    if (contour.morphology === 'dog') {
+      const bl = contour.bodyLengthScale;
+      const lift = (contour.legLengthScale - 1) * 0.30;
+      this.tailRootOffset.set(-0.46, 0.74 + lift, 0.14 - 0.66 * bl);
+    } else {
+      this.tailRootOffset.set(0, 0, 0);
+    }
     this.snoutStretch = 1 + contour.snoutLength * 0.9;
     this.armThicknessMul = contour.morphology === 'dog' ? 1.18 : 1;
     this.syncHindPawAnchors(contour);
@@ -4337,8 +4350,8 @@ export class KeyShibaEngine3D {
       arm.paw.rotation.set(0, 0, 0);
     }
     for (let i = 0; i < this.tailRestPts.length; i++) {
-      this.tmpTailScratch.copy(this.tailRestPts[i]);
-      this.applyTailShape(this.tmpTailScratch, i / (this.tailRestPts.length - 1), this.tailRestPts[0]);
+      this.tmpTailScratch.copy(this.tailRestPts[i]).add(this.tailRootOffset);
+      this.applyTailShape(this.tmpTailScratch, i / (this.tailRestPts.length - 1), this.tailShapeRoot(this.tmpTailShapeRoot));
       this.attachLocal(this.tmpTailScratch, this.tailCurve.points[i]);
     }
     this.tailLimb.update(
@@ -8442,6 +8455,9 @@ export class KeyShibaEngine3D {
       }
       pt.x += Math.sin(this.tailPhase * 1.5 + i * 0.68) * 0.045 * w * tailSway;
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
+      // 犬类尾根偏移整条刚性平移：保持原设计弧形/长度，仅把根部挪进臀部。
+      // 不可用衰减，否则卷尾绕新尾根的旋转半径被拉大，尾巴会甩到头顶。
+      pt.add(this.tailRootOffset);
       this.applyTailShape(pt, w, tailRoot);
       this.attachLocal(pt, attached);
       loose.copy(pt).add(this.catRoot.position);

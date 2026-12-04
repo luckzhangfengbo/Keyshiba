@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
-const OFFICIAL_API_LATEST: &str = "https://keyshiba.org/releases/latest.json";
 const REPO_API_LATEST: &str = "https://gitee.com/api/v5/repos/zhang_fengbo/keyshiba/releases/latest";
 const REPO_RELEASES_PAGE: &str = "https://gitee.com/zhang_fengbo/keyshiba/releases";
 const FIRST_RUN_MARKER_FILE: &str = ".first-run-pending";
@@ -50,14 +49,6 @@ fn consume_first_run_flag() {
 
 fn user_agent_value() -> String {
     format!("KeyShiba/{} ({})", CURRENT_VERSION, std::env::consts::OS)
-}
-
-fn build_mirror_latest_url(base_url: &str, is_first_run: bool) -> String {
-    if is_first_run {
-        format!("{}?first=1", base_url)
-    } else {
-        base_url.to_string()
-    }
 }
 
 pub fn get_cached_update_info() -> Option<UpdateInfo> {
@@ -620,13 +611,13 @@ mod winhttp_client {
         };
         if sent == 0 {
             let err = unsafe { GetLastError() };
-            return Err(format!("连接 GitHub 检查更新失败，请检查网络或代理 (错误码 {})", err));
+            return Err(format!("连接 Gitee 检查更新失败，请检查网络或代理 (错误码 {})", err));
         }
 
         let received = unsafe { WinHttpReceiveResponse(request.0, null_mut()) };
         if received == 0 {
             let err = unsafe { GetLastError() };
-            return Err(format!("等待 GitHub 响应失败，请检查网络或代理 (错误码 {})", err));
+            return Err(format!("等待 Gitee 响应失败，请检查网络或代理 (错误码 {})", err));
         }
 
         let mut status_code: u32 = 0;
@@ -708,30 +699,14 @@ fn fetch_json_from_url(url: &str, accept: Option<&str>, timeout_ms: i32) -> Resu
 
 #[cfg(windows)]
 fn fetch_latest_release_json() -> Result<String, String> {
-    // Primary: official keyshiba.org CDN mirror (zero GitHub API rate limit, fresh no-cache check)
+    // Primary (and only) source: Gitee Releases API of the official repo
     let is_first = has_pending_first_run();
-    let hdrs = if is_first {
-        Some("Accept: application/json\r\nCache-Control: no-cache\r\nX-KeyShiba-First-Run: 1\r\n")
-    } else {
-        Some("Accept: application/json\r\nCache-Control: no-cache\r\n")
-    };
-    for url in [OFFICIAL_API_LATEST] {
-        let req_url = build_mirror_latest_url(url, is_first);
-        if let Ok(text) = fetch_json_from_url(&req_url, hdrs, 8_000) {
-            if serde_json::from_str::<GhRelease>(&text).is_ok() {
-                if is_first {
-                    consume_first_run_flag();
-                }
-                return Ok(text);
-            }
-        }
+    let hdrs = "Accept: application/json\r\nCache-Control: no-cache\r\n";
+    let text = fetch_json_from_url(REPO_API_LATEST, Some(hdrs), 20_000)?;
+    if is_first {
+        consume_first_run_flag();
     }
-    // Fallback: Gitee Releases API
-    fetch_json_from_url(
-        REPO_API_LATEST,
-        Some("Accept: application/vnd.github+json\r\n"),
-        20_000,
-    )
+    Ok(text)
 }
 
 #[cfg(not(windows))]
@@ -790,21 +765,13 @@ fn fetch_json_from_url(
 
 #[cfg(not(windows))]
 fn fetch_latest_release_json() -> Result<String, String> {
-    // Primary: official keyshiba.org CDN mirror (zero GitHub API rate limit, fresh no-cache check)
+    // Primary (and only) source: Gitee Releases API of the official repo
     let is_first = has_pending_first_run();
-    for url in [OFFICIAL_API_LATEST] {
-        let req_url = build_mirror_latest_url(url, is_first);
-        if let Ok(text) = fetch_json_from_url(&req_url, "Accept: application/json", "5", "9", is_first) {
-            if serde_json::from_str::<GhRelease>(&text).is_ok() {
-                if is_first {
-                    consume_first_run_flag();
-                }
-                return Ok(text);
-            }
-        }
+    let text = fetch_json_from_url(REPO_API_LATEST, "Accept: application/json", "10", "20", false)?;
+    if is_first {
+        consume_first_run_flag();
     }
-    // Fallback: Gitee Releases API
-    fetch_json_from_url(REPO_API_LATEST, "Accept: application/vnd.github+json", "10", "20", false)
+    Ok(text)
 }
 
 pub fn check_latest_update() -> Result<UpdateInfo, String> {
@@ -1124,7 +1091,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         return Err("下载 macOS 更新包失败".to_string());
     }
 
-    // Verify SHA-256 if GitHub Release provided a digest
+    // Verify SHA-256 if the release provided a digest
     if let Some(expected_sha) = info.asset_sha256.as_deref() {
         emit_progress(
             app,
@@ -1359,30 +1326,29 @@ mod tests {
     }
 
     #[test]
-    fn official_mirror_latest_json_parses_assets_and_digest() {
+    fn gitee_release_latest_json_parses_assets_and_digest() {
         let sample = r#"{
             "tag_name": "v9.9.9",
-            "html_url": "https://keyshiba.org/keyshiba/",
             "body": "Performance & UX update",
             "assets": [
                 {
                     "name": "KeyShiba-9.9.9-x64-setup.exe",
-                    "browser_download_url": "https://keyshiba.org/keyshiba/releases/v9.9.9/KeyShiba-9.9.9-x64-setup.exe",
+                    "browser_download_url": "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v9.9.9/KeyShiba-9.9.9-x64-setup.exe",
                     "size": 2250000,
                     "digest": "sha256:05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950"
                 },
                 {
                     "name": "KeyShiba-9.9.9-macos-universal.app.tar.gz",
-                    "browser_download_url": "https://keyshiba.org/keyshiba/releases/v9.9.9/KeyShiba-9.9.9-macos-universal.app.tar.gz",
+                    "browser_download_url": "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v9.9.9/KeyShiba-9.9.9-macos-universal.app.tar.gz",
                     "size": 3100000,
                     "digest": "sha256:05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950"
                 }
             ]
         }"#;
-        let rel: GhRelease = serde_json::from_str(sample).expect("parse mirror json");
+        let rel: GhRelease = serde_json::from_str(sample).expect("parse gitee json");
         assert!(is_newer_version(&rel.tag_name, CURRENT_VERSION));
         let win_asset = select_asset(&rel.assets, "windows-nsis").expect("select win nsis");
-        assert!(win_asset.browser_download_url.starts_with("https://keyshiba.org/"));
+        assert!(win_asset.browser_download_url.starts_with("https://gitee.com/"));
         assert_eq!(
             extract_sha256(&win_asset.digest).as_deref(),
             Some("05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950")
@@ -1396,31 +1362,31 @@ mod tests {
         let assets = vec![
             GhAsset {
                 name: "KeyShiba-v5.1.7-kylin-v10-arm64.deb".to_string(),
-                browser_download_url: "https://keyshiba.org/releases/v5.1.7/KeyShiba-v5.1.7-kylin-v10-arm64.deb".to_string(),
+                browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v5.1.7/KeyShiba-v5.1.7-kylin-v10-arm64.deb".to_string(),
                 size: Some(3200000),
                 digest: None,
             },
             GhAsset {
                 name: "KeyShiba-v5.1.7-kylin-v10-amd64.deb".to_string(),
-                browser_download_url: "https://keyshiba.org/releases/v5.1.7/KeyShiba-v5.1.7-kylin-v10-amd64.deb".to_string(),
+                browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v5.1.7/KeyShiba-v5.1.7-kylin-v10-amd64.deb".to_string(),
                 size: Some(3200000),
                 digest: None,
             },
             GhAsset {
                 name: "KeyShiba-v5.1.7-linux-arm64.deb".to_string(),
-                browser_download_url: "https://keyshiba.org/releases/v5.1.7/KeyShiba-v5.1.7-linux-arm64.deb".to_string(),
+                browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v5.1.7/KeyShiba-v5.1.7-linux-arm64.deb".to_string(),
                 size: Some(3500000),
                 digest: None,
             },
             GhAsset {
                 name: "KeyShiba-v5.1.7-linux-amd64.deb".to_string(),
-                browser_download_url: "https://keyshiba.org/releases/v5.1.7/KeyShiba-v5.1.7-linux-amd64.deb".to_string(),
+                browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v5.1.7/KeyShiba-v5.1.7-linux-amd64.deb".to_string(),
                 size: Some(3500000),
                 digest: None,
             },
             GhAsset {
                 name: "KeyShiba-v5.1.7-uos20-kylin-loongarch64.deb".to_string(),
-                browser_download_url: "https://keyshiba.org/releases/v5.1.7/KeyShiba-v5.1.7-uos20-kylin-loongarch64.deb".to_string(),
+                browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v5.1.7/KeyShiba-v5.1.7-uos20-kylin-loongarch64.deb".to_string(),
                 size: Some(3300000),
                 digest: None,
             },
@@ -1452,13 +1418,13 @@ mod tests {
         let assets = vec![
             GhAsset {
                 name: "KeyShiba-v5.1.3-win7-x64-portable.zip".to_string(),
-                browser_download_url: "https://keyshiba.org/releases/v5.1.3/KeyShiba-v5.1.3-win7-x64-portable.zip".to_string(),
+                browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v5.1.3/KeyShiba-v5.1.3-win7-x64-portable.zip".to_string(),
                 size: Some(187971195),
                 digest: None,
             },
             GhAsset {
                 name: "KeyShiba-v5.1.3-win7-x86-portable.zip".to_string(),
-                browser_download_url: "https://keyshiba.org/releases/v5.1.3/KeyShiba-v5.1.3-win7-x86-portable.zip".to_string(),
+                browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v5.1.3/KeyShiba-v5.1.3-win7-x86-portable.zip".to_string(),
                 size: Some(170000000),
                 digest: None,
             },
@@ -1496,7 +1462,7 @@ mod tests {
     }
 
     #[test]
-    fn http_url_parser_handles_github_endpoints() {
+    fn http_url_parser_handles_gitee_endpoints() {
         let (https, host, port, path) =
             parse_http_url("https://gitee.com/api/v5/repos/zhang_fengbo/keyshiba/releases/latest").unwrap();
         assert!(https);
@@ -1542,22 +1508,14 @@ mod tests {
     }
 
     #[test]
-    fn user_agent_and_first_run_url_are_formatted_cleanly() {
+    fn user_agent_is_formatted_cleanly() {
         let ua = user_agent_value();
         assert!(ua.starts_with(&format!("KeyShiba/{} (", CURRENT_VERSION)));
         assert!(ua.ends_with(')'));
-        assert_eq!(
-            build_mirror_latest_url(OFFICIAL_API_LATEST, false),
-            OFFICIAL_API_LATEST
-        );
-        assert_eq!(
-            build_mirror_latest_url(OFFICIAL_API_LATEST, true),
-            format!("{}?first=1", OFFICIAL_API_LATEST)
-        );
     }
 
     #[test]
-    #[ignore = "requires live internet access to GitHub API"]
+    #[ignore = "requires live internet access to Gitee API"]
     fn live_check_latest_update_uses_native_http() {
         let info = check_latest_update().expect("native WinHTTP release check should succeed");
         assert!(!info.latest_version.is_empty());

@@ -1,52 +1,296 @@
-# KeyShiba 码字柴
+<div align="center">
+  <img src="src-tauri/icons/128x128.png" alt="KeyShiba 码字柴" width="96" height="96" />
 
-> 一只趴在你键盘上陪你码字的桌面柴犬。
+  <h1>KeyShiba 码字柴 — 开源 2D / 3D 桌面打字柴犬 &amp; AI 编程伴侣</h1>
 
-KeyShiba（中文名「码字柴」）是一个开源桌面宠物：透明置顶窗口，
-实时响应你的键盘与鼠标输入——按哪个键，爪子就落在哪个键上。
-提供 2D 矢量手绘与 3D 体积光影两套渲染，内置多只可换班登场的角色，
-支持 OBS 免抠像直播源与 AI 编程伴侣（MCP）。
+  <p>
+    <strong>免费开源的透明置顶桌面宠物 · 按哪个键爪子就落在哪个键上 · 猫狗轮班上岗 · 实时显示 AI Agent 任务进度 · 输密码自动捂眼 · OBS 免抠像直播源</strong><br />
+    <sub>轻量 Rust + Tauri v2 打造 · 2D 矢量手绘 / 3D 体积光影双引擎 · 65 / 98 / 108 / MacBook 四套真实键位 · 一条指令捏出自家毛孩子 · 右键即复制 MCP 配置 · 键盘敲满 500 下出海钓鱼</sub>
+  </p>
 
-## 特性
+  <p>
+    <strong>界面内置 9 种语言</strong>：简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Português (BR) · Русский · Deutsch
+  </p>
 
-- **实时键鼠响应**：按键即动作，鼠标移动、点击、拖拽都有对应反馈
-- **双渲染引擎**：2D 矢量手绘（极简省电）与 3D 真立体（Three.js 体积光影）随时切换
-- **角色换班**：多只猫狗伙伴轮流上岗，换班自带动画与叫声
-- **参数化皮肤**：毛色、花纹、脸型、耳形、瞳形全部由配置驱动，无需额外美术资源
-- **专属绣字与围巾**：给伙伴起名字、换围巾配色，常驻桌面的仪式感
-- **AI 编程伴侣**：内置 MCP server，实时展示 Agent 任务状态
-- **OBS 透明源**：免抠像直接作为直播浏览器源
-- **防反作弊保护**：进游戏一键暂停监听并隐藏
-- **多语言**：简/繁中文、英语、日语、韩语、德语、西班牙语、葡萄牙语、俄语
-- **跨平台**：Windows / macOS / Linux（含麒麟 Deb 包）/ Android
+  <p>
+    <a href="https://gitee.com/zhang_fengbo/keyshiba"><img src="https://img.shields.io/badge/Gitee-zhang_fengbo%2Fkeyshiba-C71D23?style=flat-square" alt="Gitee 仓库" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT License" /></a>
+    <img src="https://img.shields.io/badge/version-1.0.0-orange?style=flat-square" alt="Version 1.0.0" />
+    <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square" alt="Tauri v2" />
+    <img src="https://img.shields.io/badge/Platform-Win%20%7C%20Mac%20%7C%20Linux%20%7C%20Kylin%20%7C%20Android-818cf8?style=flat-square" alt="Cross Platform" />
+    <img src="https://img.shields.io/badge/i18n-9%20languages-a78bfa?style=flat-square" alt="9 languages" />
+  </p>
 
-## 快速开始
+  <p>
+    <a href="#overview"><strong>🎬 一眼看懂</strong></a> &nbsp;·&nbsp;
+    <a href="#fishing"><strong>⛵ 帆船钓鱼</strong></a> &nbsp;·&nbsp;
+    <a href="#mcp"><strong>✦ AI 伴侣 / MCP</strong></a> &nbsp;·&nbsp;
+    <a href="#features"><strong>✨ 核心特性</strong></a> &nbsp;·&nbsp;
+    <a href="#install"><strong>📥 安装</strong></a> &nbsp;·&nbsp;
+    <a href="#obs"><strong>🎥 OBS 源</strong></a> &nbsp;·&nbsp;
+    <a href="#dev"><strong>🛠️ 开发者</strong></a> &nbsp;·&nbsp;
+    <a href="#license"><strong>📄 许可</strong></a>
+  </p>
+</div>
 
-```bash
-npm install
-npm run dev              # 仅前端（浏览器预览）
-npm run tauri:dev        # 桌面应用（开发模式）
-npm run build            # 前端构建
-npm run tauri:build      # 桌面应用打包
+> 🚨 **请只以本仓库与 [Gitee Releases](https://gitee.com/zhang_fengbo/keyshiba/releases) 作为获取渠道**。第三方打包的二进制不可信，安全公告与漏洞上报方式见 [`SECURITY.md`](.github/SECURITY.md)。
+>
+> 💡 **零门槛试玩**：`npm run dev` 直接在浏览器里敲键盘看 2D 版，`npm run tauri:dev` 看桌面 3D 版，不需要下载任何预编译包。
+
+---
+
+<a id="overview"></a>
+
+## 🎬 一眼看懂
+
+桌面上发生什么，取决于你正在做什么：
+
+| 你做的事 | KeyShiba 的反应 |
+| --- | --- |
+| 敲下任意按键 | 爪子落到对应键位，按键气泡 + 音效，左右手独立响应；攒满 **500 次**自动多一根鱼竿 |
+| 移动 / 点击 / 拖拽鼠标 | 视线跟随、爪子扑点、被拎起来会扑腾，松手落回键盘 |
+| 插上手柄 / 用 MacBook 触控板 | 自动切到手柄模式或触控板布局，尾巴也会跟着拍键 |
+| 在 2D / 3D 之间切换 | 矢量手绘 ↔ Three.js 体积光影、毛发着色与立体键盘模型 |
+| 在密码框里输入 | 自动双手捂眼，并暂停按键计数与记录 |
+| 进全屏游戏 / 打开重型 CAD | 自动识别前台应用；一键「暂停监听并隐藏」卸载底层钩子，护航强反作弊网游 |
+| 让 AI 写代码 | 头顶气泡实时显示 `💻 写代码` · `🧠 思考` · `⏳ 等你确认` · `✅ 完工` · `❌ 报错` |
+| 打开 OBS | 添加浏览器源即享原生 Alpha 透明通道，免绿幕抠像 |
+
+> 想立刻验证上面的每一种行为，跑一遍 [开发者指南](#dev) 里的两条 dev 命令即可。
+
+---
+
+<a id="fishing"></a>
+
+## ⛵ 桌面帆船钓鱼 & 鲜鱼猫条
+
+打字本身就是玩法，不需要额外打开一个游戏窗口：
+
+- **打字攒竿出海**：菜单开启「按键攒次数」后，每敲满 **500 次键盘**自动 +1 次抛竿，2D / 3D 两套帆船表现通用，含水花与收线音效。
+- **自动挂机 & 手动控竿双模式**：上班时挂机自动甩竿收鱼，想亲手过瘾可点击 / 空格介入拉竿。
+- **现钓现喂猫条**：钓获直接变成 **金枪鱼 · 鸡肉 · 三文鱼 · 鲣鱼 · 鲜龙虾** 五种口味猫条，喂下去抱爪狂炫。
+- **皇冠幸运加持**：触发皇冠彩蛋一次额外 **+20 次**抛竿。
+- **隐私优先**：密码框输入期间自动暂停计数，密码永远不参与任何玩法统计。
+
+---
+
+<a id="mcp"></a>
+
+## ✦ AI 编程伴侣 & 一键定制你家毛孩子
+
+### 📡 连接 Agent，桌面实时显示任务进度
+
+- **多会话状态气泡**：`working` / `thinking` / `waiting` / `done` / `error` 状态由原生 Hooks 直推桌面，切出 IDE 也不会漏掉「等你批准」和「完工」提醒。
+- **零手动配置接入**：右键菜单 → **复制 MCP 配置** / **复制 Hooks 配置**，粘贴给 `Claude Code` · `Cursor` · `Codex` · `WorkBuddy` · `Windsurf` · `Trae` · `Gemini CLI` · `DeepSeek` · `Qwen` · `豆包工作版` · `Antigravity` · `OpenCode` 即可接通。
+- **双模式 MCP Server**：桌宠运行即自动开启本机 **Streamable HTTP**（默认 `http://127.0.0.1:27420/mcp`），同时支持 **Stdio**（`KeyShiba.exe --mcp`），无需额外安装 Node.js / Python 运行时。
+
+### 📸 一条指令，把自家毛孩子放上桌
+
+不用折腾 JSON 配置文件，不分 Windows / macOS / Linux。复制下面这段发给支持 MCP 的桌面 AI 客户端：
+
+```text
+请看我发给你的这张我家毛孩子的照片，帮我把它定制成一只专属 KeyShiba 桌面宠物并立刻切换上桌：
+1. 本机 KeyShiba 正在运行，已默认开启跨平台本地 MCP 服务（http://127.0.0.1:27420/mcp）；若当前客户端尚未接入 MCP，请直接向该地址发送标准 JSON-RPC 2.0 请求调用工具。
+2. 先调用 get_cat_schema 获取最新皮肤参数；再观察照片里的毛色底色、耳尖与鼻尖、瞳色、虎斑/三花/斑块位置与键盘高亮色。
+3. 调用 upsert_cat（设置 activate: true）保存并自动切换上桌（无需重启）；完成后告诉我名字、ID 与还原细节，方便我继续微调！
 ```
 
-平台专用打包：Windows 用 `build.bat`，macOS / Linux 用 `build.sh`，
-麒麟（Kylin）Deb 包见 `scripts/build-kylin-v10-deb.sh`。
+🐾 **捏完还想微调？** 直接继续对 AI 说 *「把耳朵调粉一点」* / *「左眼改成琥珀色异瞳」* / *「键盘换成 108 键」*，用 `patch_cat` 局部改完立即上屏。纯网页聊天窗无法访问本机 `127.0.0.1`，请使用桌面 AI 客户端。
 
-## 项目结构
+<details>
+<summary>📋 <b>展开查看手动 MCP JSON（HTTP / Stdio）、10 项内置工具与端点清单</b></summary>
+
+<br />
+
+**方式 A：本机 Streamable HTTP（推荐 · 桌宠运行即开启）**
+
+```json
+{
+  "mcpServers": {
+    "keyshiba": {
+      "url": "http://127.0.0.1:27420/mcp"
+    }
+  }
+}
+```
+
+**方式 B：Stdio（所有 MCP 客户端通用）**
+
+```json
+{
+  "mcpServers": {
+    "keyshiba": {
+      "command": "<KeyShiba 可执行文件路径>",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+| 工具名 | 功能说明 |
+| --- | --- |
+| `list_cats` | 列出所有内置与自定义皮肤及当前激活角色 |
+| `get_cat_schema` | 获取完整花纹、斑点坐标与 2D/3D 脸型耳型轮廓规范 |
+| `upsert_cat` | 创建或全量覆盖自定义角色并实时热更新上屏 |
+| `patch_cat` | 局部微调现有角色（支持微调内置皮肤） |
+| `switch_cat` | 按 ID 立即切换桌面当前显示的角色 |
+| `delete_cat` | 删除自定义角色（或重置被覆写的内置皮肤） |
+| `get_settings` / `update_settings` | 读取或修改缩放、不透明度、键盘配列、气泡、音效与穿透锁定等设置 |
+| `set_agent_status` | 同步 AI 编程代理状态（思考 / 编码 / 执行命令 / 待确认 / 出错 / 完工） |
+| `trigger_action` | 触发摸头、开心、生气、打瞌睡等桌面互动动作 |
+
+本机端点：`POST /mcp`（JSON-RPC 2.0）、`POST /hook`（Hooks 事件）、`POST /agent/event`（Agent 状态）、`GET /health`（健康检查）。端口与开关均可在设置中修改；服务只监听回环地址并校验 `Host` / `Origin`，不接受跨站请求。
+
+</details>
+
+---
+
+<a id="features"></a>
+
+## ✨ 核心特性
+
+**🐕 猫狗轮班，不是一张贴图**  
+内置多只猫与多只狗的独立 2D / 3D 形象，换班自带登场动画与叫声；柴犬、柯基、金毛、雪纳瑞与布偶、暹罗、橘猫、三花等各有体型与性格。
+
+**🎨 2D 矢量 / 3D 体积光影双引擎**  
+2D 手绘路线极简省电，3D 路线由 Three.js + 自定义毛发着色器绘制立体毛绒与真实键盘模型，随时切换。
+
+**⌨️ 65 / 98 / 108 / MacBook 四套真实键位**  
+逐键落点表 + 左中右独立分色高亮，Win / Mac 键序分别适配，手柄与触控板也能接管输入。
+
+**🎛️ 参数化皮肤 & 专属绣字**  
+毛色、花纹、脸型、耳形、瞳形、斑点全部由配置驱动，无需额外美术资源；名牌可绣名字，围巾配色随主题变化。
+
+**🙈 系统级隐私与反作弊护航**  
+密码框自动捂眼并停止按键采集；全屏游戏 / 重型 GPU 应用自动识别，托盘或菜单一键「暂停监听并隐藏」，可自定义全局快捷键。
+
+**🎥 OBS 原生透明源**  
+内置 `http://127.0.0.1:27421/obs` Alpha 透明源，免抠像直接作为直播浏览器源，支持「仅 OBS 显示」与视线锚点。
+
+**🌍 9 种界面语言 · 全平台覆盖**  
+简/繁中文、英语、日语、韩语、德语、西班牙语、葡萄牙语（巴西）、俄语随菜单切换；Windows / macOS / Linux / 银河麒麟 V10 / 龙芯 LoongArch64 / Android 均有构建路径。
+
+**🪶 Rust + Tauri v2 轻量常驻**  
+透明无边框置顶窗口、不抢焦点、开机自启与后台更新检查，前端 TypeScript + Vite，原生键鼠捕获在 Rust 侧完成。
+
+---
+
+<a id="obs"></a>
+
+## 🎥 OBS 透明直播源
+
+右键菜单开启「OBS 透明直播源」→ 点 **复制透明源地址** → 在 OBS 里添加浏览器源：
+
+```text
+http://127.0.0.1:27421/obs
+```
+
+- 原生 Alpha 透明通道，**免绿幕、免色度键抠像**。
+- 「仅 OBS 显示（隐藏桌面伙伴）」可让桌面上看不到宠物、直播画面里照常出现。
+- 视线方向可跟画面位置调整：地址后加 `?anchor=bottom-left`（另支持 `bottom-right` / `top-left` / `top-right` / `left` / `right` / `center`）。
+- 桌面互动与心情快捷键均同步到 OBS 画面。
+
+---
+
+<a id="install"></a>
+
+## 📥 安装与获取
+
+发布包（若已发布）见 [Gitee Releases](https://gitee.com/zhang_fengbo/keyshiba/releases)；若暂无对应平台的包，按下表从源码构建即可。
+
+| 平台 | 构建 / 获取方式 | 说明 |
+| --- | --- | --- |
+| 🪟 **Windows 10/11** | `build.bat tauri` | Tauri v2 依赖 WebView2；老系统先装微软官方引导程序 |
+| 🍎 **macOS** | `./build.sh tauri`（正式包）/ `./build.sh fast`（日常快速包） | 首次打开需按系统提示允许辅助功能 / 输入监控等权限 |
+| 🐧 **Linux x64** | `npm run tauri:build` | 需 WebKitGTK 运行时 |
+| 🐉 **银河麒麟 V10 SP1 / UOS** | `scripts/build-kylin-v10-deb.sh [tag] [arch]` | 专用 GTK3 + WebKitGTK-4.0（glibc 2.31）.deb |
+| 🖥️ **龙芯 LoongArch64** | `scripts/build-loongarch64-uos20.sh` | 配套 sysroot 脚本 `scripts/build-loongarch64-abi1-sysroot.py` |
+| 📱 **Android** | `npm run build:android-web` + `android/` 工程 | Web 资源构建入口 `android-web.html` |
+
+<details>
+<summary>❓ <b>展开查看各平台常见问题</b></summary>
+
+<br />
+
+**🪟 Windows：浏览器 / 系统提示文件有风险**  
+自行构建的安装包没有商业签名。请确认文件来自本仓库的 Release 页面后再选择「保留 / 仍要运行」；从任何第三方站点下载的二进制都不可信（见 `SECURITY.md`）。
+
+**🪟 Windows：缺少 WebView2**  
+下载微软官方 `MicrosoftEdgeWebview2Setup.exe` 安装即可，Win11 与多数 Win10 已内置。
+
+**🍎 macOS：无法验证开发者 / 已损坏**  
+对下载得到的 `KeyShiba.app` 执行一次 `xattr -cr <App 路径>` 后重新打开即可解除隔离。随后在「系统设置 → 隐私与安全性」里为 KeyShiba 勾选 **辅助功能** 与 **输入监控**，否则无法捕获全局键鼠。
+
+**🐧 Linux / 麒麟：运行时依赖**  
+`.deb` 依赖 `libwebkit2gtk-4.0-37`、`libgtk-3-0`（推荐 `libayatana-appindicator3-1`）；全局键鼠捕获依赖 X11，Wayland 会话下可能受桌面环境的输入隔离限制。
+
+**🎮 全屏游戏 / 强反作弊网游**  
+开玩前点托盘「暂停监听并隐藏（游戏反作弊护航）」，或在设置里绑定暂停快捷键；恢复时再按一次即可。
+
+**🎥 OBS 里背景不透明 / 宠物位置不对**  
+确认用的是浏览器源而非窗口捕获，并勾选 OBS 的透明背景；用 `?anchor=` 调整视线方向。
+
+</details>
+
+---
+
+<a id="dev"></a>
+
+<details>
+<summary>🛠️ <b>展开查看开发者指南：本地源码构建 &amp; 平台脚本</b></summary>
+
+<br />
+
+前置环境：Node.js 18+、Rust（`cargo`）、各平台 Tauri v2 系统依赖（Windows WebView2 / macOS Xcode CLT / Linux WebKitGTK）。
+
+```bash
+git clone https://gitee.com/zhang_fengbo/keyshiba.git
+cd keyshiba
+npm install
+npm run dev            # 仅前端，浏览器 2D 预览
+npm run tauri:dev      # 桌面应用（热更新调试）
+npm run build          # 前端构建，输出 dist/
+npm run tauri:build    # 桌面应用打包
+```
+
+**常用脚本**
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` / `npm run build` | Vite 开发 / 前端生产构建 |
+| `npm run tauri:dev` / `npm run tauri:build` | Tauri 开发 / 打包 |
+| `npm run tauri:build:fast` | 快速 release（`release-fast` profile，减少打包目标） |
+| `npm run build:linux` | 麒麟 / Linux 前端构建 |
+| `npm run build:android-web` | Android Web 资源构建 |
+| `npm run preview` | 预览已构建的 `dist/` |
+| `build.bat [web\|tauri\|linux\|android]` | Windows 一键构建（缺省 `web`） |
+| `./build.sh [web\|fast\|tauri\|dev\|linux\|android\|clean]` | macOS / Linux 一键构建（缺省 `web`） |
+| `scripts/macos-codesign.sh` | macOS 发布签名脚本 |
+| `scripts/test-*.mjs` | 2D 数学、换班兼容、按键气泡、OBS 视线锚点、Agent 标签等冒烟测试 |
+
+**目录结构**
 
 | 目录 | 内容 |
-|---|---|
-| `src/` | 前端与 2D/3D 渲染引擎 |
-| `src-tauri/` | Rust / Tauri 桌面壳与原生键鼠捕获 |
-| `src-kylin/` | 麒麟 Linux 适配 |
-| `android/` | Android 端 |
-| `locales/` | 多语言文案 |
-| `scripts/` | 构建、图标与测试脚本 |
+| --- | --- |
+| `src/` | 前端与 2D 矢量 / 3D Three.js 渲染引擎、皮肤、换班、钓鱼、MCP 伴侣 UI |
+| `src-tauri/` | Rust / Tauri v2 桌面壳、全局键鼠捕获、MCP / OBS 本地服务、隐私与游戏检测 |
+| `src-kylin/` | 银河麒麟 V10 适配（GTK3 + WebKitGTK-4.0） |
+| `android/` | Android 端工程 |
+| `locales/` | 9 种界面语言文案 |
+| `scripts/` | 构建、图标、签名与冒烟测试脚本 |
+| `.github/SECURITY.md` | 安全公告与漏洞上报 |
 
-## 作者与许可
+</details>
+
+---
+
+<a id="license"></a>
+
+## 📄 开源协议与致谢
 
 作者：**橙虚得猿**
 
-本项目基于 [MIT](LICENSE) 许可开源，包含源自 KuroCat（MIT）的代码，
-第三方版权与许可信息见 [NOTICE.md](NOTICE.md)。
+本项目基于 [MIT License](LICENSE) 开源，完全免费。如果这只桌面柴犬陪你码字、办公或直播时带来过好心情，欢迎在 [Gitee](https://gitee.com/zhang_fengbo/keyshiba) 点一颗 ⭐ 支持持续维护，或通过 [Issue](https://gitee.com/zhang_fengbo/keyshiba/issues) 反馈问题与想法。
+
+- 🙏 **特别致敬 [KuroCat](https://github.com/qianyiai/KuroCat) 及其作者 [@qianyiai](https://github.com/qianyiai)**：感谢这个优秀的开源项目与作者无私的分享——KeyShiba 站在了它的肩膀上。也向 KuroCat 社区的所有贡献者道一声感谢，开源精神因你们而闪光。
+- 安全策略、支持版本与漏洞上报方式见 [`SECURITY.md`](.github/SECURITY.md)。
