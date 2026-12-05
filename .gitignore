@@ -34,4 +34,7 @@ src-tauri/gen/schemas/
 .ks_out.txt
 .ks_dbg_out.txt
 .ks_dbg_err.txt
-release-v1.0.0/
+# 发布 DMG/安装包产物目录（任一版本）
+release-v*/
+# 宣传素材临时标定截图
+promo/_*

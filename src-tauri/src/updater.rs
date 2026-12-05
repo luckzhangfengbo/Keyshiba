@@ -175,6 +175,20 @@ fn detect_install_kind() -> &'static str {
     }
 }
 
+/// macOS 发布包架构匹配：Apple Silicon 认 arm64/aarch64/universal，Intel 认 intel/x86_64/universal。
+/// 用于自动更新选择「当前机器能跑」的安装包，避免给 Intel 用户推 arm64 包（反之亦然）。
+fn macos_asset_arch_match(lower_name: &str, is_arm: bool) -> bool {
+    if is_arm {
+        lower_name.contains("arm64")
+            || lower_name.contains("aarch64")
+            || lower_name.contains("universal")
+    } else {
+        lower_name.contains("intel")
+            || lower_name.contains("x86_64")
+            || lower_name.contains("universal")
+    }
+}
+
 fn select_asset<'a>(assets: &'a [GhAsset], install_kind: &str) -> Option<&'a GhAsset> {
     let want_108 = cfg!(feature = "layout-108");
     match install_kind {
@@ -229,11 +243,27 @@ fn select_asset<'a>(assets: &'a [GhAsset], install_kind: &str) -> Option<&'a GhA
         }),
         "macos-app" => assets
             .iter()
-            .find(|a| a.name.to_ascii_lowercase().ends_with("-macos-universal.app.tar.gz"))
+            .find(|a| {
+                let n = a.name.to_ascii_lowercase();
+                n.ends_with(".app.tar.gz") && n.contains("macos") && macos_asset_arch_match(&n, cfg!(target_arch = "aarch64"))
+            })
             .or_else(|| {
                 assets
                     .iter()
-                    .find(|a| a.name.to_ascii_lowercase().ends_with("-macos-universal.dmg"))
+                    .find(|a| a.name.to_ascii_lowercase().ends_with(".app.tar.gz") && a.name.to_ascii_lowercase().contains("macos"))
+            })
+            .or_else(|| {
+                assets
+                    .iter()
+                    .find(|a| {
+                        let n = a.name.to_ascii_lowercase();
+                        n.ends_with(".dmg") && n.contains("macos") && macos_asset_arch_match(&n, cfg!(target_arch = "aarch64"))
+                    })
+            })
+            .or_else(|| {
+                assets
+                    .iter()
+                    .find(|a| a.name.to_ascii_lowercase().ends_with(".dmg") && a.name.to_ascii_lowercase().contains("macos"))
             }),
         "linux-loongarch64-deb" => assets
             .iter()
@@ -1038,6 +1068,23 @@ fn find_current_macos_app_bundle() -> Option<PathBuf> {
     None
 }
 
+/// 在目录（含一层子目录）里查找 .app 包，用于 DMG 卷内定位
+#[cfg(target_os = "macos")]
+fn find_app_in_dir(dir: &std::path::Path) -> Option<PathBuf> {
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|s| s.to_str()) == Some("app") {
+            return Some(p);
+        }
+        if p.is_dir() && p.extension().and_then(|s| s.to_str()) != Some("app") {
+            if let Some(found) = find_app_in_dir(&p) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
 #[cfg(target_os = "macos")]
 fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String> {
     use std::process::Command;
@@ -1051,7 +1098,9 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         .as_deref()
         .unwrap_or("KeyShiba-macos-universal.app.tar.gz");
 
-    if !asset_name.to_ascii_lowercase().ends_with(".tar.gz") {
+    let is_tar_gz = asset_name.to_ascii_lowercase().ends_with(".tar.gz");
+    let is_dmg = asset_name.to_ascii_lowercase().ends_with(".dmg");
+    if !is_tar_gz && !is_dmg {
         open_url_in_browser(url);
         return Ok(());
     }
@@ -1110,35 +1159,79 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         }
     }
 
+    // 从更新包里取出 .app：tar.gz 直接解压；DMG 挂载后 ditto 拷贝（保留元数据）再卸载
     let extract_dir = temp_dir.join("extracted");
     std::fs::create_dir_all(&extract_dir).map_err(|e| e.to_string())?;
-    let untar = Command::new("/usr/bin/tar")
-        .args([
-            "-xzf",
-            archive_path.to_str().unwrap_or(""),
-            "-C",
-            extract_dir.to_str().unwrap_or(""),
-        ])
-        .output()
-        .map_err(|e| format!("解压失败: {}", e))?;
-    if !untar.status.success() {
-        return Err("解压更新包失败".to_string());
-    }
-
-    // Find extracted .app (KeyShiba.app or KeyShibaPet.app)
-    let new_app = std::fs::read_dir(&extract_dir)
-        .ok()
-        .and_then(|mut it| {
-            it.find_map(|entry| {
-                let p = entry.ok()?.path();
-                if p.extension().and_then(|s| s.to_str()) == Some("app") {
-                    Some(p)
-                } else {
-                    None
-                }
+    let new_app: PathBuf = if is_tar_gz {
+        let untar = Command::new("/usr/bin/tar")
+            .args([
+                "-xzf",
+                archive_path.to_str().unwrap_or(""),
+                "-C",
+                extract_dir.to_str().unwrap_or(""),
+            ])
+            .output()
+            .map_err(|e| format!("解压失败: {}", e))?;
+        if !untar.status.success() {
+            return Err("解压更新包失败".to_string());
+        }
+        std::fs::read_dir(&extract_dir)
+            .ok()
+            .and_then(|mut it| {
+                it.find_map(|entry| {
+                    let p = entry.ok()?.path();
+                    if p.extension().and_then(|s| s.to_str()) == Some("app") {
+                        Some(p)
+                    } else {
+                        None
+                    }
+                })
             })
-        })
-        .ok_or_else(|| "更新包内未找到 .app 程序".to_string())?;
+            .ok_or_else(|| "更新包内未找到 .app 程序".to_string())?
+    } else {
+        let mount_dir = temp_dir.join("mnt");
+        let _ = std::fs::remove_dir_all(&mount_dir);
+        std::fs::create_dir_all(&mount_dir).map_err(|e| e.to_string())?;
+        let attach = Command::new("/usr/bin/hdiutil")
+            .args([
+                "attach",
+                "-nobrowse",
+                "-readonly",
+                "-mountpoint",
+                mount_dir.to_str().unwrap_or(""),
+                archive_path.to_str().unwrap_or(""),
+            ])
+            .output()
+            .map_err(|e| format!("挂载 DMG 失败: {}", e))?;
+        if !attach.status.success() {
+            return Err(format!(
+                "挂载 DMG 失败: {}",
+                String::from_utf8_lossy(&attach.stderr).trim()
+            ));
+        }
+        // 找到卷内的 .app（可能在根目录或 /Applications 子目录）
+        let volume_app = find_app_in_dir(&mount_dir).or_else(|| find_app_in_dir(&mount_dir.join("Applications")))
+            .ok_or_else(|| "DMG 内未找到 .app 程序".to_string())?;
+        let copied = extract_dir.join(volume_app.file_name().unwrap_or_default());
+        let ditto = Command::new("/usr/bin/ditto")
+            .args([
+                "-R",
+                volume_app.to_str().unwrap_or(""),
+                copied.to_str().unwrap_or(""),
+            ])
+            .output()
+            .map_err(|e| format!("拷贝 .app 失败: {}", e))?;
+        let _ = Command::new("/usr/bin/hdiutil")
+            .args(["detach", "-force", mount_dir.to_str().unwrap_or("")])
+            .output();
+        if !ditto.status.success() {
+            return Err(format!(
+                "拷贝 .app 失败: {}",
+                String::from_utf8_lossy(&ditto.stderr).trim()
+            ));
+        }
+        copied
+    };
 
     // Clear quarantine flag so macOS Gatekeeper won't block the freshly updated open-source app
     let _ = Command::new("/usr/bin/xattr")
@@ -1414,8 +1507,7 @@ mod tests {
     }
 
     #[test]
-    fn select_asset_distinguishes_win7_x64_and_x86() {
-        let assets = vec![
+    fn select_asset_distinguishes_win7_x64_and_x86() {        let assets = vec![
             GhAsset {
                 name: "KeyShiba-v5.1.3-win7-x64-portable.zip".to_string(),
                 browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v5.1.3/KeyShiba-v5.1.3-win7-x64-portable.zip".to_string(),
@@ -1437,6 +1529,46 @@ mod tests {
             select_asset(&assets, "windows-win7-x86").map(|a| a.name.as_str()),
             Some("KeyShiba-v5.1.3-win7-x86-portable.zip")
         );
+    }
+
+    #[test]
+    fn macos_asset_arch_match_splits_arm_and_intel() {
+        // Apple Silicon 包名 vs Intel 包名互不误配，universal 两边都认
+        assert!(macos_asset_arch_match("keyshiba-1.0.2-macos-arm64.dmg", true));
+        assert!(macos_asset_arch_match("keyshiba-1.0.2-macos-aarch64.app.tar.gz", true));
+        assert!(macos_asset_arch_match("keyshiba-1.0.2-macos-universal.dmg", true));
+        assert!(!macos_asset_arch_match("keyshiba-1.0.2-macos-intel.dmg", true));
+        assert!(!macos_asset_arch_match("keyshiba-1.0.2-macos-arm64.dmg", false));
+        assert!(macos_asset_arch_match("keyshiba-1.0.2-macos-intel.dmg", false));
+        assert!(macos_asset_arch_match("keyshiba-1.0.2-macos-x86_64.app.tar.gz", false));
+        assert!(macos_asset_arch_match("keyshiba-1.0.2-macos-universal.app.tar.gz", false));
+    }
+
+    #[test]
+    fn select_asset_picks_arch_appropriate_macos_dmg() {
+        let assets = vec![
+            GhAsset {
+                name: "KeyShiba-1.0.2-macos-arm64.dmg".to_string(),
+                browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v1.0.2/KeyShiba-1.0.2-macos-arm64.dmg".to_string(),
+                size: Some(5000000),
+                digest: None,
+            },
+            GhAsset {
+                name: "KeyShiba-1.0.2-macos-intel.dmg".to_string(),
+                browser_download_url: "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v1.0.2/KeyShiba-1.0.2-macos-intel.dmg".to_string(),
+                size: Some(5000000),
+                digest: None,
+            },
+        ];
+        // 在 Apple Silicon 上必须选中 arm64 包（is_arm 由编译目标架构决定）
+        let is_arm = cfg!(target_arch = "aarch64");
+        let picked = select_asset(&assets, "macos-app").map(|a| a.name.clone());
+        let expected = if is_arm {
+            Some("KeyShiba-1.0.2-macos-arm64.dmg".to_string())
+        } else {
+            Some("KeyShiba-1.0.2-macos-intel.dmg".to_string())
+        };
+        assert_eq!(picked, expected);
     }
 
     #[test]
