@@ -1,11 +1,11 @@
 <div align="center">
   <img src="src-tauri/icons/128x128.png" alt="KeyShiba 码字柴" width="96" height="96" />
 
-  <h1>KeyShiba 码字柴 — 开源 2D / 3D 桌面打字柴犬 &amp; AI 编程伴侣</h1>
+  <h1>KeyShiba 码字柴 — 开源 2D / 3D 桌面打字伙伴 &amp; AI 编程伴侣</h1>
 
   <p>
-    <strong>免费开源的透明置顶桌面宠物 · 按哪个键爪子就落在哪个键上 · 猫狗轮班上岗 · 实时显示 AI Agent 任务进度 · 输密码自动捂眼 · OBS 免抠像直播源</strong><br />
-    <sub>轻量 Rust + Tauri v2 打造 · 2D 矢量手绘 / 3D 体积光影双引擎 · 65 / 98 / 108 / MacBook 四套真实键位 · 一条指令捏出自家毛孩子 · 右键即复制 MCP 配置 · 键盘敲满 500 下出海钓鱼</sub>
+    <strong>免费开源的透明置顶桌面宠物 · 按哪个键爪子就落在哪个键上 · 十位伙伴轮班上岗 · 实时显示 AI Agent 任务进度 · 输密码自动捂眼 · OBS 免抠像直播源</strong><br />
+    <sub>轻量 Rust + Tauri v2 打造 · 2D 矢量手绘 / 3D 体积光影双引擎 · 65 / 98 / 108 / MacBook 四套真实键位 · 一条指令捏出自家伙伴 · 右键即复制 MCP 配置 · 键盘敲满 500 下出海钓鱼</sub>
   </p>
 
   <p>
@@ -54,6 +54,7 @@
 | 在密码框里输入 | 自动双手捂眼，并暂停按键计数与记录 |
 | 进全屏游戏 / 打开重型 CAD | 自动识别前台应用；一键「暂停监听并隐藏」卸载底层钩子，护航强反作弊网游 |
 | 让 AI 写代码 | 头顶气泡实时显示 `💻 写代码` · `🧠 思考` · `⏳ 等你确认` · `✅ 完工` · `❌ 报错` |
+| 打开菜单换装 | 十位伙伴换班 + 圣诞套装一键穿戴/一键脱下，键盘、鼠标、桌垫、挂饰、围巾、名牌全套可换 |
 | 打开 OBS | 添加浏览器源即享原生 Alpha 透明通道，免绿幕抠像 |
 
 > 想立刻验证上面的每一种行为，跑一遍 [开发者指南](#dev) 里的两条 dev 命令即可。
@@ -149,8 +150,8 @@
 
 ## ✨ 核心特性
 
-**🐕 猫狗轮班，不是一张贴图**  
-内置多只猫与多只狗的独立 2D / 3D 形象，换班自带登场动画与叫声；柴犬、柯基、金毛、雪纳瑞与布偶、暹罗、橘猫、三花等各有体型与性格。
+**🐾 十位伙伴轮班，不是一张贴图**  
+经典小黑 · 暖奶茶布偶猫 · 大橘猫 · 三花猫 · 奶牛猫 · 暹罗猫 · 精灵伙伴大肥鱼 · 柯基 · 团子熊猫 · 可可熊，每位都有独立 2D / 3D 形象、体型与性格，换班自带登场动画与叫声。
 
 **🎨 2D 矢量 / 3D 体积光影双引擎**  
 2D 手绘路线极简省电，3D 路线由 Three.js + 自定义毛发着色器绘制立体毛绒与真实键盘模型，随时切换。
@@ -160,6 +161,9 @@
 
 **🎛️ 参数化皮肤 & 专属绣字**  
 毛色、花纹、脸型、耳形、瞳形、斑点全部由配置驱动，无需额外美术资源；名牌可绣名字，围巾配色随主题变化。
+
+**👗 换装 & 桌面皮肤**  
+挂饰（含圣诞三件套：圣诞帽 + 小外套 + 红白条纹围巾）、针织围巾多色、3D 项圈名牌；键盘皮肤（经典 / Noel 圣诞等）、礼盒鼠标、圣诞桌垫随主题联动。菜单皮肤 Tab 顶部「🎄 圣诞套装」卡片一键整套穿戴 / 一键脱下（恢复经典键鼠与默认配饰），限时活动期间自动点亮「限时」标。
 
 **🙈 系统级隐私与反作弊护航**  
 密码框自动捂眼并停止按键采集；全屏游戏 / 重型 GPU 应用自动识别，托盘或菜单一键「暂停监听并隐藏」，可自定义全局快捷键。
@@ -189,6 +193,21 @@ http://127.0.0.1:27421/obs
 - 「仅 OBS 显示（隐藏桌面伙伴）」可让桌面上看不到宠物、直播画面里照常出现。
 - 视线方向可跟画面位置调整：地址后加 `?anchor=bottom-left`（另支持 `bottom-right` / `top-left` / `top-right` / `left` / `right` / `center`）。
 - 桌面互动与心情快捷键均同步到 OBS 画面。
+
+**直播源预览参数**（拼在地址后即可，例如 `?breed=corgi&mode=3d&charm=plush-cat-christmas&kbskin=christmas`）：
+
+| 参数 | 取值 | 作用 |
+| --- | --- | --- |
+| `breed` | `black` / `ragdoll` / `orange-tabby` / `calico` / `tuxedo` / `siamese` / `dafeiyu` / `corgi` / `mochi-panda` / `cocoa-bear` | 指定伙伴 |
+| `mode` | `2d` / `3d` / `3d-flat` | 渲染引擎 |
+| `charm` | 挂饰 ID（如 `plush-cat-christmas` / `none`） | 覆盖挂饰 |
+| `collar` | `none` / `red` / `blue` / `pink` / `green` / `christmas` | 覆盖围巾色 |
+| `kbskin` / `mouseskin` | `classic` / `christmas` 等 | 键盘 / 鼠标皮肤 |
+| `bg` | `blue` / `green` / `magenta` 或 `#RRGGBB` | 抠像底色 |
+| `scale` | 0.2 – 2.0 | 整体缩放 |
+| `anchor` | 九宫格视线锚点 | 视线方向 |
+| `layout` / `orient` | `65` / `98` / `108` / `mac` · `cat` / `viewer` | 键盘配列与朝向 |
+| `bubbles` / `live` / `tablet` / `gamepad` / `headphones` / `nametag` / `lang` | `0` / `1` 等各子项开关 | 气泡 / 直播模式 / 数位板 / 手柄 / 耳机 / 绣字 / 界面语言 |
 
 ---
 
@@ -267,6 +286,7 @@ npm run tauri:build    # 桌面应用打包
 | `./build.sh [web\|fast\|tauri\|dev\|linux\|android\|clean]` | macOS / Linux 一键构建（缺省 `web`） |
 | `scripts/macos-codesign.sh` | macOS 发布签名脚本 |
 | `scripts/test-*.mjs` | 2D 数学、换班兼容、按键气泡、OBS 视线锚点、Agent 标签等冒烟测试 |
+| `node scripts/christmas-skin.test.mjs` | 圣诞套装专项回归（两套引擎 / 伙伴一致性 / 菜单联动 / 文案 / 桌面端白名单） |
 
 **目录结构**
 
@@ -278,6 +298,7 @@ npm run tauri:build    # 桌面应用打包
 | `android/` | Android 端工程 |
 | `locales/` | 9 种界面语言文案 |
 | `scripts/` | 构建、图标、签名与冒烟测试脚本 |
+| `promo/` | 宣传素材（如抖音竖屏展示页 `promo/douyin.html`，`npm run dev` 后访问即用） |
 | `.github/SECURITY.md` | 安全公告与漏洞上报 |
 
 </details>
@@ -290,7 +311,7 @@ npm run tauri:build    # 桌面应用打包
 
 作者：**橙虚得猿**
 
-本项目基于 [MIT License](LICENSE) 开源，完全免费。如果这只桌面柴犬陪你码字、办公或直播时带来过好心情，欢迎在 [Gitee](https://gitee.com/zhang_fengbo/keyshiba) 点一颗 ⭐ 支持持续维护，或通过 [Issue](https://gitee.com/zhang_fengbo/keyshiba/issues) 反馈问题与想法。
+本项目基于 [MIT License](LICENSE) 开源，完全免费。如果这只桌面打字伙伴陪你码字、办公或直播时带来过好心情，欢迎在 [Gitee](https://gitee.com/zhang_fengbo/keyshiba) 点一颗 ⭐ 支持持续维护，或通过 [Issue](https://gitee.com/zhang_fengbo/keyshiba/issues) 反馈问题与想法。
 
 - 🙏 **特别致敬 [KuroCat](https://github.com/qianyiai/KuroCat) 及其作者 [@qianyiai](https://github.com/qianyiai)**：感谢这个优秀的开源项目与作者无私的分享——KeyShiba 站在了它的肩膀上。也向 KuroCat 社区的所有贡献者道一声感谢，开源精神因你们而闪光。
 - 安全策略、支持版本与漏洞上报方式见 [`SECURITY.md`](.github/SECURITY.md)。
