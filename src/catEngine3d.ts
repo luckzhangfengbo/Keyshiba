@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  isLightColor,
   resolveCatContour,
   type CatContourResolved,
   type CatEarShape,
@@ -61,6 +62,40 @@ const EYE_MAX_RX = 0.175;
 const EYE_MAX_RY = 0.160;
 const Z_SCALE = 0.82;
 const BODY_H = 1.98;
+
+/** TOY 礼帽标签的 CanvasTexture（白底深字，毛绒挂饰系列）。 */
+function makeToyLabelTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 96;
+  canvas.height = 40;
+  const g = canvas.getContext('2d');
+  if (g) {
+    g.fillStyle = '#f5f2ea';
+    g.fillRect(0, 0, 96, 40);
+    g.fillStyle = '#2c2f36';
+    g.font = 'bold 26px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('TOY', 48, 21);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** 释放毛绒挂饰配件组的几何体与材质（含贴图）。 */
+function disposePlushGroupResources(group: THREE.Group): void {
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (mat instanceof THREE.MeshStandardMaterial && mat.map) mat.map.dispose();
+        mat.dispose();
+      }
+    }
+  });
+}
 const HEAD_CY = 1.56;
 
 /** Reference-film cardboard box: 2D illustration space is 640x512 drawn into a
@@ -1833,6 +1868,7 @@ export class KeyShibaEngine3D {
   private externalRenderHook: ((dt: number) => void) | null = null;
   private crownGroup: THREE.Group | null = null;
   private crownVisible = false;
+  private plushGroup: THREE.Group | null = null;
   private readonly treatPouchTexCache = new Map<TreatFlavor, THREE.CanvasTexture>();
   private readonly treatPureeTexCache = new Map<TreatFlavor, THREE.CanvasTexture>();
   private treatActive = false;
@@ -4080,6 +4116,7 @@ export class KeyShibaEngine3D {
       if (this.treatActive) this.stopTreatMode();
       if (this.crownGroup) this.crownGroup.visible = false;
       this.scarfGroup.visible = false;
+      this.applyPlushAccessories(skin);
       return;
     }
     if (this.crownGroup) this.crownGroup.visible = this.crownVisible;
@@ -4149,6 +4186,7 @@ export class KeyShibaEngine3D {
       e.mat.uniforms.uIs3D.value = this.renderStyle === '3d' ? 1.0 : 0.0;
       e.mat.uniforms.uLimbalAmt.value = p.isDarkFur ? 0.22 : 0.56;
     }
+    this.applyPlushAccessories(skin);
     this.wakeRendering();
   }
 
@@ -6626,6 +6664,143 @@ export class KeyShibaEngine3D {
     if (this.crownGroup) {
       this.crownGroup.visible = visible && this.currentSkin?.id !== 'dafeiyu';
     }
+    this.wakeRendering();
+  }
+
+  /** 毛绒挂饰系列 3D 配件：连帽 / TOY 礼帽 / 心形墨镜 + 常显挂绳登山扣，挂在 headMount 随头部姿态。 */
+  private applyPlushAccessories(skin: CatSkinConfig): void {
+    if (this.plushGroup) {
+      this.headMount.remove(this.plushGroup);
+      disposePlushGroupResources(this.plushGroup);
+      this.plushGroup = null;
+    }
+    const wantsHeadwear =
+      skin.headwear === 'hoodie' || skin.headwear === 'toy-hat' || skin.headwear === 'heart-glasses';
+    if (!wantsHeadwear && !skin.lanyard) {
+      this.wakeRendering();
+      return;
+    }
+    const group = new THREE.Group();
+    const mainCol = skin.headwearColor || '#a7c7e7';
+    const accentCol = skin.headwearAccentColor || '#f7d774';
+    const accent2Col = skin.headwearAccent2Color || '#f59e42';
+    const std = (color: string, rough = 0.78, metal = 0.02) =>
+      new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+
+    if (skin.headwear === 'hoodie') {
+      // 帽体：半球壳罩住头顶（眼线以上），沿 Z 轴压扁与头身比例一致
+      const shell = new THREE.Mesh(
+        new THREE.SphereGeometry(0.64, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        std(mainCol),
+      );
+      shell.scale.set(1.0, 0.86, Z_SCALE);
+      shell.position.set(0, 0.10, 0);
+      group.add(shell);
+      // 帽檐包边
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.052, 10, 32), std(mainCol));
+      rim.rotation.x = Math.PI / 2;
+      rim.scale.set(1, Z_SCALE, 1);
+      rim.position.set(0, 0.05, 0);
+      group.add(rim);
+      if (isLightColor(accentCol)) {
+        // 青蛙凸眼：帽顶两只白色圆眼 + 黑瞳
+        for (const sgn of [-1, 1]) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), std(accentCol, 0.55));
+          eye.position.set(sgn * 0.22, 0.62, 0.06);
+          group.add(eye);
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), std(accent2Col, 0.5));
+          pupil.position.set(sgn * 0.22 + sgn * 0.015, 0.615, 0.16);
+          group.add(pupil);
+        }
+      } else {
+        // 独角兽角：金色小锥角
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.26, 14), std(accentCol, 0.5));
+        horn.position.set(0, 0.72, 0.04);
+        horn.rotation.x = -0.12;
+        group.add(horn);
+        // 侧贴布（次强调色小球贴）
+        const patch = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), std(accent2Col, 0.7));
+        patch.position.set(0.36, 0.36, 0.38);
+        group.add(patch);
+      }
+    } else if (skin.headwear === 'toy-hat') {
+      const hatRoot = new THREE.Group();
+      hatRoot.rotation.z = -0.05;
+      const hatMat = std(mainCol, 0.7);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.20, 0.30, 20), hatMat);
+      cyl.position.set(0, 0.62, 0.02);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.05, 24), hatMat);
+      brim.position.set(0, 0.46, 0.02);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.07, 20), std(accentCol, 0.6));
+      band.position.set(0, 0.505, 0.02);
+      const labelTex = makeToyLabelTexture();
+      const labelMat = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.65 });
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.072), labelMat);
+      label.position.set(0, 0.505, 0.228);
+      hatRoot.add(cyl, brim, band, label);
+      group.add(hatRoot);
+    } else if (skin.headwear === 'heart-glasses') {
+      // 心形墨镜：两只心形挤出镜片盖住眼位（3D 眼心 ±0.232, y 0.105）
+      const r = 0.155;
+      const heartShape = new THREE.Shape();
+      heartShape.moveTo(0, -r * 0.35);
+      heartShape.bezierCurveTo(r * 0.35, -r * 0.95, r * 1.02, -r * 0.85, r, -r * 0.15);
+      heartShape.bezierCurveTo(r * 0.96, r * 0.42, r * 0.36, r * 0.58, 0, r * 0.95);
+      heartShape.bezierCurveTo(-r * 0.36, r * 0.58, -r * 0.96, r * 0.42, -r, -r * 0.15);
+      heartShape.bezierCurveTo(-r * 1.02, -r * 0.85, -r * 0.35, -r * 0.95, 0, -r * 0.35);
+      const lensGeo = new THREE.ExtrudeGeometry(heartShape, {
+        depth: 0.03,
+        bevelEnabled: true,
+        bevelThickness: 0.012,
+        bevelSize: 0.012,
+        bevelSegments: 2,
+      });
+      const lensMat = std(mainCol, 0.35);
+      const frameMat = std(accentCol, 0.45, 0.35);
+      for (const sgn of [-1, 1]) {
+        const lens = new THREE.Mesh(lensGeo, lensMat);
+        lens.position.set(sgn * 0.24 - r * 0.15, 0.14, 0.46);
+        lens.rotation.x = -0.08;
+        lens.rotation.y = sgn * 0.10;
+        group.add(lens);
+        // 镜腿
+        const temple = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.34), frameMat);
+        temple.position.set(sgn * 0.40, 0.20, 0.28);
+        temple.rotation.y = sgn * 0.45;
+        group.add(temple);
+      }
+      // 镜桥
+      const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 10), frameMat);
+      bridge.rotation.z = Math.PI / 2;
+      bridge.position.set(0, 0.24, 0.47);
+      group.add(bridge);
+    }
+
+    if (skin.lanyard) {
+      // 常显挂绳：从脑后垂出的织带 + 金属登山扣（位于 -z 后侧，不遮挡面部与键帽）
+      const ropeMat = std(skin.lanyardColor || '#4a5568', 0.85);
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.06, 0.30, -0.44),
+        new THREE.Vector3(0.26, 0.64, -0.60),
+        new THREE.Vector3(0.20, 0.96, -0.54),
+      ]);
+      const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.030, 8), ropeMat);
+      group.add(rope);
+      const claspMat = new THREE.MeshStandardMaterial({ color: '#c9cdd6', roughness: 0.35, metalness: 0.65 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 18), claspMat);
+      ring.position.set(0.20, 1.04, -0.52);
+      ring.rotation.y = 0.4;
+      group.add(ring);
+      const gate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.02, 0.09, 0.02),
+        new THREE.MeshStandardMaterial({ color: '#8f949e', roughness: 0.4, metalness: 0.6 }),
+      );
+      gate.position.set(0.248, 1.07, -0.52);
+      group.add(gate);
+    }
+
+    this.headMount.add(group);
+    this.plushGroup = group;
     this.wakeRendering();
   }
 

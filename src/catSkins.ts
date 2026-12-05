@@ -17,6 +17,7 @@ export type CatNoseShape = 'cat' | 'round' | 'wide' | 'small' | 'none';
 export type CatMouthShape = 'w' | 'smile' | 'flat' | 'open' | 'blep' | 'none';
 export type CatEyebrowStyle = 'none' | 'soft' | 'thick' | 'angry' | 'worried';
 export type CatTailShape = 'default' | 'curl' | 'plume' | 'stub';
+export type CatHeadwear = 'hoodie' | 'toy-hat' | 'heart-glasses';
 
 export interface CatContourResolved {
   faceShape: CatFaceShape;
@@ -153,6 +154,20 @@ export interface CatSkinConfig {
   /** Cream forehead stripe (corgi / husky style marking). */
   faceBlaze?: boolean;
 
+  // Optional plush-charm accessories (drawn by catEngine 2D & catEngine3d 3D; omitted -> none)
+  /** Head accessory: hoodie hood / toy top hat / heart sunglasses. */
+  headwear?: CatHeadwear;
+  /** Hood or hat main color. */
+  headwearColor?: string;
+  /** Primary accent: unicorn horn, frog-eye whites, hat band, glasses frame. */
+  headwearAccentColor?: string;
+  /** Secondary accent: carrot / hood patch / TOY label / tie stripes. */
+  headwearAccent2Color?: string;
+  /** Always-on plush-charm lanyard hanging behind the head with a metal clasp. */
+  lanyard?: boolean;
+  /** Lanyard strap color. */
+  lanyardColor?: string;
+
   spots?: CatSpot[];
 }
 
@@ -202,6 +217,12 @@ export interface ResolvedSkin {
   armCreaseColor: string | null;
   accentColor: string;
   accentSideColor: string;
+  headwear: CatHeadwear | null;
+  headwearColor: string | null;
+  headwearAccentColor: string | null;
+  headwearAccent2Color: string | null;
+  lanyard: boolean;
+  lanyardColor: string;
   contour: CatContourResolved;
   spots: CatSpot[];
 }
@@ -404,10 +425,131 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
         : (!pawIsLight ? 'rgba(216, 218, 222, 0.62)' : null),
     accentColor: raw.accentColor || '#F59E42',
     accentSideColor: raw.accentSideColor || '#D97A2B',
+    headwear:
+      raw.headwear === 'hoodie' || raw.headwear === 'toy-hat' || raw.headwear === 'heart-glasses'
+        ? raw.headwear
+        : null,
+    headwearColor: raw.headwearColor || null,
+    headwearAccentColor: raw.headwearAccentColor || null,
+    headwearAccent2Color: raw.headwearAccent2Color || null,
+    lanyard: Boolean(raw.lanyard),
+    lanyardColor: raw.lanyardColor || '#4a5568',
     contour: resolveCatContour(raw),
     spots: Array.isArray(raw.spots) ? raw.spots : [],
   };
 }
+
+/**
+ * 毛绒挂饰系列（小黑猫挂饰 1:1 还原）：黑毛绒 + 黄圈大眼 + 粉腮红 + 圆耳短尾 + 常显挂绳/登山扣。
+ * 基底参数共享，仅头饰与配色不同；桌面（DEFAULT_BUILTIN_CATS）与安卓（BUILTIN_WEB_CATS）共用。
+ */
+const PLUSH_CHARM_BASE: Omit<CatSkinConfig, 'id' | 'name'> = {
+  emoji: '🧷',
+  builtin: true,
+  furColor: '#1b191d',
+  furSecondaryColor: '#242227',
+  outlineColor: '#0e0d10',
+  legLineColor: 'rgba(228, 230, 236, 0.5)',
+  pattern: 'solid',
+  earOuterColor: '#1b191d',
+  earInnerColor: '#e8a0b0',
+  tailColor: '#1b191d',
+  tailFluffy: false,
+  tailStripes: false,
+  eyeColorTop: '#f5c542',
+  eyeColorBottom: '#f5c542',
+  pupilColor: '#141116',
+  eyeCatchlight: true,
+  squintColor: '#f5c542',
+  noseColor: '#2a272c',
+  mouthColor: 'rgba(224, 226, 232, 0.75)',
+  blushColor: '#f298a8',
+  blushAlways: true,
+  blushScale: 1.15,
+  whiskerColor: 'rgba(0, 0, 0, 0)',
+  whiskerLength: 0,
+  armColor: '#1b191d',
+  pawColor: '#2e2c31',
+  pawOutlineColor: '#0e0d10',
+  armCreaseColor: 'rgba(226, 228, 234, 0.4)',
+  accentColor: '#f5c542',
+  accentSideColor: '#d19a1e',
+  faceShape: 'round',
+  headWidth: 1.16,
+  earShape: 'round',
+  earScale: 0.82,
+  earSpacing: 1.08,
+  eyeScale: 1.35,
+  pupilShape: 'round',
+  pupilScale: 1.35,
+  bodyChubbiness: 1.2,
+  tailShape: 'stub',
+  tailLengthScale: 0.42,
+  lanyard: true,
+  lanyardColor: '#4a5568',
+};
+
+export const PLUSH_CHARM_CATS: CatSkinConfig[] = [
+  {
+    ...PLUSH_CHARM_BASE,
+    id: 'plush-cat',
+    name: '挂饰·小黑',
+  },
+  {
+    ...PLUSH_CHARM_BASE,
+    id: 'plush-cat-unicorn',
+    name: '挂饰·独角兽',
+    emoji: '🦄',
+    headwear: 'hoodie',
+    headwearColor: '#a7c7e7',
+    headwearAccentColor: '#f7d774',
+    headwearAccent2Color: '#f59e42',
+    lanyardColor: '#7fa8d9',
+  },
+  {
+    ...PLUSH_CHARM_BASE,
+    id: 'plush-cat-pink',
+    name: '挂饰·粉帽',
+    emoji: '🌸',
+    headwear: 'hoodie',
+    headwearColor: '#f3b8c9',
+    headwearAccentColor: '#f7d774',
+    headwearAccent2Color: '#ee8fb0',
+    lanyardColor: '#7fa8d9',
+  },
+  {
+    ...PLUSH_CHARM_BASE,
+    id: 'plush-cat-frog',
+    name: '挂饰·青蛙',
+    emoji: '🐸',
+    headwear: 'hoodie',
+    headwearColor: '#8fbf6a',
+    headwearAccentColor: '#f5f2ea',
+    headwearAccent2Color: '#3a3632',
+    lanyardColor: '#7fae55',
+  },
+  {
+    ...PLUSH_CHARM_BASE,
+    id: 'plush-cat-toy',
+    name: '挂饰·礼帽',
+    emoji: '🎩',
+    headwear: 'toy-hat',
+    headwearColor: '#8a5a3a',
+    headwearAccentColor: '#2c2f36',
+    headwearAccent2Color: '#f5f2ea',
+    lanyardColor: '#2c2f36',
+  },
+  {
+    ...PLUSH_CHARM_BASE,
+    id: 'plush-cat-heart',
+    name: '挂饰·墨镜',
+    emoji: '💗',
+    headwear: 'heart-glasses',
+    headwearColor: '#d64550',
+    headwearAccentColor: '#2c2f36',
+    lanyardColor: '#2c2f36',
+  },
+];
 
 export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
   {
@@ -683,4 +825,7 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     tailShape: 'stub',
     tailLengthScale: 0.35,
   },
+  // 毛绒挂饰系列（小黑猫挂饰 1:1 还原，安卓端 BUILTIN_WEB_CATS 共享）。
+  ...PLUSH_CHARM_CATS,
 ];
+

@@ -241,6 +241,21 @@ pub struct CatSkinConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face_blaze: Option<bool>,
 
+    // Plush-charm accessories (2D & 3D engines): headwear "hoodie" | "toy-hat" | "heart-glasses"
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headwear: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headwear_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headwear_accent_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headwear_accent2_color: Option<String>,
+    // Always-on plush-charm lanyard behind the head with a metal clasp
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lanyard: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lanyard_color: Option<String>,
+
     // Unique pet birthmarks / patches
     #[serde(default)]
     pub spots: Vec<CatSpot>,
@@ -825,7 +840,118 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             tail_length_scale: Some(0.35),
             ..Default::default()
         },
+        // 毛绒挂饰系列（小黑猫挂饰 1:1 还原）：黑毛绒 + 黄圈大眼 + 常显挂绳；仅头饰不同。
+        CatSkinConfig {
+            id: "plush-cat".to_string(),
+            name: "挂饰·小黑".to_string(),
+            ..plush_charm_base()
+        },
+        CatSkinConfig {
+            id: "plush-cat-unicorn".to_string(),
+            name: "挂饰·独角兽".to_string(),
+            emoji: Some("🦄".to_string()),
+            headwear: Some("hoodie".to_string()),
+            headwear_color: Some("#a7c7e7".to_string()),
+            headwear_accent_color: Some("#f7d774".to_string()),
+            headwear_accent2_color: Some("#f59e42".to_string()),
+            lanyard_color: Some("#7fa8d9".to_string()),
+            ..plush_charm_base()
+        },
+        CatSkinConfig {
+            id: "plush-cat-pink".to_string(),
+            name: "挂饰·粉帽".to_string(),
+            emoji: Some("🌸".to_string()),
+            headwear: Some("hoodie".to_string()),
+            headwear_color: Some("#f3b8c9".to_string()),
+            headwear_accent_color: Some("#f7d774".to_string()),
+            headwear_accent2_color: Some("#ee8fb0".to_string()),
+            lanyard_color: Some("#7fa8d9".to_string()),
+            ..plush_charm_base()
+        },
+        CatSkinConfig {
+            id: "plush-cat-frog".to_string(),
+            name: "挂饰·青蛙".to_string(),
+            emoji: Some("🐸".to_string()),
+            headwear: Some("hoodie".to_string()),
+            headwear_color: Some("#8fbf6a".to_string()),
+            headwear_accent_color: Some("#f5f2ea".to_string()),
+            headwear_accent2_color: Some("#3a3632".to_string()),
+            lanyard_color: Some("#7fae55".to_string()),
+            ..plush_charm_base()
+        },
+        CatSkinConfig {
+            id: "plush-cat-toy".to_string(),
+            name: "挂饰·礼帽".to_string(),
+            emoji: Some("🎩".to_string()),
+            headwear: Some("toy-hat".to_string()),
+            headwear_color: Some("#8a5a3a".to_string()),
+            headwear_accent_color: Some("#2c2f36".to_string()),
+            headwear_accent2_color: Some("#f5f2ea".to_string()),
+            lanyard_color: Some("#2c2f36".to_string()),
+            ..plush_charm_base()
+        },
+        CatSkinConfig {
+            id: "plush-cat-heart".to_string(),
+            name: "挂饰·墨镜".to_string(),
+            emoji: Some("💗".to_string()),
+            headwear: Some("heart-glasses".to_string()),
+            headwear_color: Some("#d64550".to_string()),
+            headwear_accent_color: Some("#2c2f36".to_string()),
+            lanyard_color: Some("#2c2f36".to_string()),
+            ..plush_charm_base()
+        },
     ]
+}
+
+/// 毛绒挂饰系列共享基底（黑毛绒 + 黄圈大眼 + 粉腮红 + 圆耳短尾 + 常显挂绳）。
+fn plush_charm_base() -> CatSkinConfig {
+    CatSkinConfig {
+        id: "plush-cat".to_string(),
+        name: "挂饰·小黑".to_string(),
+        emoji: Some("🧷".to_string()),
+        builtin: true,
+        fur_color: "#1b191d".to_string(),
+        fur_secondary_color: Some("#242227".to_string()),
+        outline_color: Some("#0e0d10".to_string()),
+        leg_line_color: Some("rgba(228, 230, 236, 0.5)".to_string()),
+        pattern: Some("solid".to_string()),
+        ear_outer_color: Some("#1b191d".to_string()),
+        ear_inner_color: Some("#e8a0b0".to_string()),
+        tail_color: Some("#1b191d".to_string()),
+        eye_color_top: "#f5c542".to_string(),
+        eye_color_bottom: Some("#f5c542".to_string()),
+        eye_catchlight: Some(true),
+        pupil_color: Some("#141116".to_string()),
+        pupil_shape: Some("round".to_string()),
+        pupil_scale: Some(1.35),
+        eye_scale: Some(1.35),
+        squint_color: Some("#f5c542".to_string()),
+        nose_shape: Some("round".to_string()),
+        nose_color: Some("#2a272c".to_string()),
+        mouth_color: Some("rgba(224, 226, 232, 0.75)".to_string()),
+        blush_always: Some(true),
+        blush_color: Some("#f298a8".to_string()),
+        blush_scale: Some(1.15),
+        whisker_color: Some("rgba(0, 0, 0, 0)".to_string()),
+        whisker_length: Some(0.0),
+        arm_color: Some("#1b191d".to_string()),
+        paw_color: Some("#2e2c31".to_string()),
+        paw_outline_color: Some("#0e0d10".to_string()),
+        arm_crease_color: Some("rgba(226, 228, 234, 0.4)".to_string()),
+        accent_color: Some("#f5c542".to_string()),
+        accent_side_color: Some("#d19a1e".to_string()),
+        face_shape: Some("round".to_string()),
+        head_width: Some(1.16),
+        ear_shape: Some("round".to_string()),
+        ear_scale: Some(0.82),
+        ear_spacing: Some(1.08),
+        body_chubbiness: Some(1.2),
+        tail_shape: Some("stub".to_string()),
+        tail_length_scale: Some(0.42),
+        lanyard: Some(true),
+        lanyard_color: Some("#4a5568".to_string()),
+        ..Default::default()
+    }
 }
 
 pub fn load_custom_cats() -> Vec<CatSkinConfig> {

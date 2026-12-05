@@ -289,7 +289,13 @@
     "golden": "🦮 Golden Retriever",
     "schnauzer": "🐕 Schnauzer",
     "mochi-panda": "🐼 Mochi",
-    "cocoa-bear": "🧸 Cacao"
+    "cocoa-bear": "🧸 Cacao",
+    "plush-cat": "🧷 Colgante peluche",
+    "plush-cat-unicorn": "🦄 Unicornio peluche",
+    "plush-cat-pink": "🌸 Rosa peluche",
+    "plush-cat-frog": "🐸 Rana peluche",
+    "plush-cat-toy": "🎩 Copa peluche",
+    "plush-cat-heart": "💗 Corazón peluche"
   },
   "toast": {
     "checking": "🔍 Buscando actualizaciones...",

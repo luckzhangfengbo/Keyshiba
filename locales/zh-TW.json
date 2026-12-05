@@ -289,7 +289,13 @@
     "golden": "🦮 黃金獵犬",
     "schnauzer": "🐕 雪納瑞",
     "mochi-panda": "🐼 糰子",
-    "cocoa-bear": "🧸 可可"
+    "cocoa-bear": "🧸 可可",
+    "plush-cat": "🧷 掛飾·小黑",
+    "plush-cat-unicorn": "🦄 掛飾·獨角獸",
+    "plush-cat-pink": "🌸 掛飾·粉帽",
+    "plush-cat-frog": "🐸 掛飾·青蛙",
+    "plush-cat-toy": "🎩 掛飾·禮帽",
+    "plush-cat-heart": "💗 掛飾·墨鏡"
   },
   "toast": {
     "checking": "🔍 正在檢查新版本...",

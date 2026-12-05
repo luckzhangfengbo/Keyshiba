@@ -1,4 +1,5 @@
 import type { CatSkinConfig } from './catSkins';
+import { PLUSH_CHARM_CATS } from './catSkins';
 
 export const BUILTIN_WEB_CATS: CatSkinConfig[] = [
   {
@@ -459,4 +460,6 @@ export const BUILTIN_WEB_CATS: CatSkinConfig[] = [
     tailLengthScale: 0.35,
     spots: [],
   },
+  // 毛绒挂饰系列（与桌面端 DEFAULT_BUILTIN_CATS 共享同一份数据）。
+  ...PLUSH_CHARM_CATS.map((cat) => ({ ...cat, spots: cat.spots ?? [] })),
 ];

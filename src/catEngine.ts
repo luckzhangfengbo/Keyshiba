@@ -7,7 +7,15 @@ import {
   formatBubbleForVk,
   resolveKeyByVk,
 } from './keyboardLayout';
-import { resolveKeyboardPalette, resolveMousePalette, type DeskSkinId } from './deskSkins';
+import {
+  resolveKeyboardPalette,
+  resolveMousePalette,
+  resolveDeskSkin,
+  type DeskSkinId,
+  type DeskMousePalette,
+  type DeskMouseShape,
+} from './deskSkins';
+import { paintDeskMatCanvas } from './deskMatMotifs';
 import { paintMacBookLegend } from './macbookLegend';
 import {
   drawClickMark,
@@ -21,7 +29,7 @@ import {
 import { catAudio, sampleTailYowlMouth } from './audio';
 import { debugLog } from './debugLog';
 import { t } from './i18n';
-import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
+import { isLightColor, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 import { GAMEPAD_BTN, type GamepadInputState } from './gamepadTypes';
 import type { PetInteractionEvent, PetTapZone } from './petInteraction';
@@ -312,6 +320,8 @@ export class KeyShibaEngine {
   private gameActive = false;
   private kbCacheCanvas: HTMLCanvasElement | null = null;
   private kbCacheKey = '';
+  private matCacheCanvas: HTMLCanvasElement | null = null;
+  private matCacheKey = '';
   private lastActionAt = 0;
   private lastAmbientAt = 0;
   private deepSleepSinceMs = 0;
@@ -5495,11 +5505,13 @@ export class KeyShibaEngine {
           ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
           ctx.translate(0, peekP * 54);
         }
+        this.drawDeskMat(ctx);
         if (this.tabletActive) {
           this.drawDrawingTablet(ctx);
         } else if (this.mouseVisible) {
           this.drawMiniMouse(ctx);
         }
+        this.drawWristRest(ctx);
         this.drawKeyboard(ctx);
         if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
         ctx.restore();
@@ -7886,6 +7898,21 @@ export class KeyShibaEngine {
     ctx.translate(mx, my);
     ctx.rotate(-0.06);
 
+    const themedShape = resolveDeskSkin(this.mouseSkinId).mouseShape;
+    if (themedShape !== 'oval') {
+      this.drawThemedMouse(
+        ctx,
+        themedShape,
+        mousePal,
+        colors,
+        { l: lPress, r: rPress, m: mPress },
+        rx,
+        ry,
+      );
+      ctx.restore();
+      return;
+    }
+
     // Soft 3D base rim / drop shadow
     ctx.save();
     if (!this.chromaKeyBg) {
@@ -8001,12 +8028,386 @@ export class KeyShibaEngine {
     ctx.restore();
   }
 
+  /** 主题鼠标造型（礼物盒/红包/篮球/复古滚球/饭团/卡带）：与椭圆鼠标共用按压与滚轮交互反馈。 */
+  private drawThemedMouse(
+    ctx: CanvasRenderingContext2D,
+    shape: DeskMouseShape,
+    pal: DeskMousePalette,
+    colors: { left: string; right: string; middle: string },
+    press: { l: number; r: number; m: number },
+    rx: number,
+    ry: number,
+  ): void {
+    const trim = pal.trim ?? pal.button;
+    const trim2 = pal.trim2 ?? pal.wheel;
+    const pMax = Math.max(press.l, press.r);
+    const squash = 1 - pMax * 0.05;
+
+    // 底部投影（与椭圆鼠标一致的 3D 感）
+    ctx.save();
+    if (!this.chromaKeyBg) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 3.5;
+    }
+    ctx.fillStyle = pal.base;
+    ctx.beginPath();
+    ctx.ellipse(0, 1.8, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.scale(1, squash);
+
+    const grad = ctx.createLinearGradient(0, -ry, 0, ry * 0.5);
+    grad.addColorStop(0, pal.palmTop);
+    grad.addColorStop(1, pal.palmBottom);
+
+    let traceBody: (() => void) | null = null;
+    const embeddedWheel = shape === 'retroball' || shape === 'onigiri' || shape === 'basketball';
+
+    switch (shape) {
+      case 'gift': {
+        traceBody = () => this.roundRect(ctx, -17, -21.5, 34, 43, 5);
+        traceBody();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        // 十字丝带
+        ctx.fillStyle = trim;
+        ctx.fillRect(-17, -10.5, 34, 8);
+        ctx.fillRect(-4.6, -21.5, 9.2, 43);
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(-17, -10.5);
+        ctx.lineTo(17, -10.5);
+        ctx.stroke();
+        // 顶部蝴蝶结
+        ctx.fillStyle = trim;
+        ctx.beginPath();
+        ctx.ellipse(-6.2, -24.4, 6.0, 4.1, -0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(6.2, -24.4, 6.0, 4.1, 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = trim2;
+        ctx.beginPath();
+        ctx.ellipse(0, -23.6, 3.1, 2.9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = pal.outline;
+        ctx.lineWidth = 1.5;
+        traceBody();
+        ctx.stroke();
+        break;
+      }
+      case 'hongbao': {
+        traceBody = () => this.roundRect(ctx, -16, -22, 32, 44, 5);
+        traceBody();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        // 金色封口盖
+        ctx.fillStyle = trim;
+        ctx.beginPath();
+        ctx.moveTo(-16, -22);
+        ctx.quadraticCurveTo(0, -6.5, 16, -22);
+        ctx.closePath();
+        ctx.fill();
+        // 封口圆印
+        ctx.fillStyle = trim2;
+        ctx.beginPath();
+        ctx.ellipse(0, -13.5, 4.2, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+        ctx.strokeStyle = pal.outline;
+        ctx.lineWidth = 1.5;
+        traceBody();
+        ctx.stroke();
+        break;
+      }
+      case 'basketball': {
+        traceBody = () => {
+          ctx.beginPath();
+          ctx.ellipse(0, -1.5, 18, 20.5, 0, 0, Math.PI * 2);
+        };
+        traceBody();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        // 球面缝线（裁剪到球内）
+        ctx.save();
+        traceBody();
+        ctx.clip();
+        ctx.strokeStyle = trim;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(0, -22);
+        ctx.lineTo(0, 19);
+        ctx.moveTo(-19, -1.5);
+        ctx.lineTo(19, -1.5);
+        ctx.moveTo(-7, -19);
+        ctx.quadraticCurveTo(-14, -1.5, -7, 16);
+        ctx.moveTo(7, -19);
+        ctx.quadraticCurveTo(14, -1.5, 7, 16);
+        ctx.stroke();
+        ctx.restore();
+        // 蓝色底座环
+        ctx.fillStyle = trim2;
+        ctx.beginPath();
+        ctx.ellipse(0, 20.6, 12, 2.9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = pal.outline;
+        ctx.lineWidth = 1.5;
+        traceBody();
+        ctx.stroke();
+        break;
+      }
+      case 'retroball': {
+        traceBody = () => {
+          ctx.beginPath();
+          ctx.ellipse(0, -2, 17.5, 21, 0, 0, Math.PI * 2);
+        };
+        traceBody();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        // 前脸凹槽 + 复古红滚球
+        ctx.fillStyle = pal.wheelHousing;
+        ctx.beginPath();
+        ctx.ellipse(0, 9, 10.5, 8.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = trim;
+        ctx.beginPath();
+        ctx.ellipse(0, 9, 7.6, 5.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(-2.4, 6.8, 2.6, 1.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = pal.outline;
+        ctx.lineWidth = 1.5;
+        traceBody();
+        ctx.stroke();
+        break;
+      }
+      case 'onigiri': {
+        traceBody = () => {
+          ctx.beginPath();
+          ctx.moveTo(-19, 13);
+          ctx.quadraticCurveTo(-20, 17.5, -14, 17.5);
+          ctx.lineTo(14, 17.5);
+          ctx.quadraticCurveTo(20, 17.5, 19, 13);
+          ctx.quadraticCurveTo(10, -13, 3.5, -19.5);
+          ctx.quadraticCurveTo(0, -23, -3.5, -19.5);
+          ctx.quadraticCurveTo(-10, -13, -19, 13);
+          ctx.closePath();
+        };
+        traceBody();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        // 海苔贴片 + 芝麻
+        ctx.fillStyle = trim;
+        this.roundRect(ctx, -8, -2, 16, 12, 2.2);
+        ctx.fill();
+        ctx.fillStyle = trim2;
+        for (const [sx, sy] of [
+          [-12, -4],
+          [11, -2],
+          [-6, -13],
+          [7, -10],
+        ]) {
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, 1.4, 1.0, 0.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = pal.outline;
+        ctx.lineWidth = 1.5;
+        traceBody();
+        ctx.stroke();
+        break;
+      }
+      case 'cassette': {
+        traceBody = () => this.roundRect(ctx, -19, -13, 38, 26, 3.5);
+        traceBody();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        // 标签窗
+        ctx.fillStyle = trim;
+        this.roundRect(ctx, -13, -9.5, 26, 13, 2.2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        ctx.fillRect(-10, -3.5, 20, 3.2);
+        // 双卷轴
+        for (const reelX of [-7.5, 7.5]) {
+          ctx.fillStyle = trim2;
+          ctx.beginPath();
+          ctx.ellipse(reelX, -3, 3.6, 3.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath();
+          ctx.ellipse(reelX, -3, 1.3, 1.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // 底部带仓梯形
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(-11, 8.5);
+        ctx.lineTo(11, 8.5);
+        ctx.stroke();
+        ctx.strokeStyle = pal.outline;
+        ctx.lineWidth = 1.5;
+        traceBody();
+        ctx.stroke();
+        break;
+      }
+      default:
+        break;
+    }
+
+    // 按压反馈：底部左右两块半透明暗色（与椭圆鼠标的分键板高亮一致）
+    if (press.l > 0.08 && traceBody) {
+      ctx.save();
+      traceBody();
+      ctx.clip();
+      ctx.fillStyle = `rgba(18, 22, 28, ${(0.2 * press.l).toFixed(3)})`;
+      this.roundRect(ctx, 0.5, 1, 16, 17, 3);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (press.r > 0.08 && traceBody) {
+      ctx.save();
+      traceBody();
+      ctx.clip();
+      ctx.fillStyle = `rgba(18, 22, 28, ${(0.2 * press.r).toFixed(3)})`;
+      this.roundRect(ctx, -16.5, 1, 16, 17, 3);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 滚轮反馈：内嵌滚轮的造型直接高亮本体，其余画通用小滚轮
+    if (press.m > 0.12) {
+      ctx.fillStyle = colors.middle;
+      if (shape === 'retroball') {
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.ellipse(0, 9, 7.6, 5.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      } else if (shape === 'onigiri') {
+        ctx.globalAlpha = 0.45;
+        this.roundRect(ctx, -8, -2, 16, 12, 2.2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      } else if (shape === 'basketball') {
+        ctx.beginPath();
+        ctx.ellipse(0, -3, 3.2, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (!embeddedWheel) {
+      ctx.fillStyle = pal.wheelHousing;
+      this.roundRect(ctx, -2.4, 12.2, 4.8, 8.2, 2.2);
+      ctx.fill();
+      ctx.fillStyle = press.m > 0.12 ? colors.middle : pal.wheel;
+      this.roundRect(ctx, -1.6, 13.0 + press.m * 0.8, 3.2, 6.6, 1.6);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * 主题桌垫（键盘+鼠标底下，随皮肤渲染底色/包边/程序化纹样；offscreen 缓存）。
+   */
+  private drawDeskMat(ctx: CanvasRenderingContext2D): void {
+    const skin = resolveDeskSkin(this.keyboardSkinId);
+    if (!skin.mat) {
+      this.matCacheCanvas = null;
+      this.matCacheKey = '';
+      return;
+    }
+    const { uniformScale } = this.getViewportTransform();
+    const cacheScale = Math.min(2, Math.max(1.5, Math.ceil(uniformScale * 2) / 2));
+
+    // 键盘 + 鼠标 + 腕托的联合外扩边界（desk 坐标系）
+    const kbL = this.kbCenterX - this.kbWidth / 2;
+    const kbR = this.kbCenterX + this.kbWidth / 2;
+    const kbT = this.kbCenterY - this.kbHeight / 2;
+    const kbB = this.kbCenterY + this.kbHeight / 2;
+    const mR2 = 26;
+    const mL = this.mouseBaseX - mR2;
+    const mR = this.mouseBaseX + mR2;
+    const mT = this.mouseBaseY - mR2;
+    const mB = this.mouseBaseY + mR2;
+    const wristH = skin.wristRest ? 26 : 0;
+    const margin = 20;
+    const matL = Math.min(kbL, mL) - margin;
+    const matR = Math.max(kbR, mR) + margin;
+    const matT = Math.min(kbT, mT) - margin;
+    const matB = Math.max(kbB, mB) + wristH + margin;
+    const matW = matR - matL;
+    const matH = matB - matT;
+
+    const nextKey = `${this.keyboardSkinId}|${Math.round(matW)}|${Math.round(matH)}|${cacheScale}`;
+    if (!this.matCacheCanvas || this.matCacheKey !== nextKey) {
+      if (!this.matCacheCanvas) this.matCacheCanvas = document.createElement('canvas');
+      this.matCacheCanvas.width = Math.round(matW * cacheScale);
+      this.matCacheCanvas.height = Math.round(matH * cacheScale);
+      const g = this.matCacheCanvas.getContext('2d');
+      if (!g) return;
+      g.clearRect(0, 0, this.matCacheCanvas.width, this.matCacheCanvas.height);
+      g.save();
+      g.scale(cacheScale, cacheScale);
+      paintDeskMatCanvas(g, matW, matH, skin.mat);
+      g.restore();
+      this.matCacheKey = nextKey;
+    }
+
+    ctx.drawImage(
+      this.matCacheCanvas,
+      matL,
+      matT,
+      matW,
+      matH,
+    );
+    ctx.restore();
+  }
+
+  /** 同色腕托：键盘近端前缘的布面圆角长条。 */
+  private drawWristRest(ctx: CanvasRenderingContext2D): void {
+    const skin = resolveDeskSkin(this.keyboardSkinId);
+    const color = skin.wristRest;
+    if (!color) return;
+    const w = this.kbWidth * 0.94;
+    const h = 15;
+    const x = this.kbCenterX - w / 2;
+    const y = this.kbCenterY + this.kbHeight / 2 + 7;
+    ctx.save();
+    if (!this.chromaKeyBg) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 3;
+    }
+    ctx.fillStyle = color;
+    this.roundRect(ctx, x, y, w, h, h / 2);
+    ctx.fill();
+    ctx.restore();
+    // 布面高光
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    this.roundRect(ctx, x + 4, y + 2.5, w - 8, 3.2, 1.6);
+    ctx.fill();
+  }
+
   private drawKeyboard(ctx: CanvasRenderingContext2D): void {
     const layout = getKeyboardLayout(this.keyboardLayout);
     const isCatFacing = this.keyboardOrientation === 'cat';
     const mac = layout.id === 'macbook';
     const finish = resolveKeyboardPalette(this.keyboardSkinId, mac, this.whiteKeyboard);
     const isDenseLayout = this.keyboardLayout === '108' || this.keyboardLayout === '98';
+    // 分体键盘（striker/analog 等 split 皮肤）：底座左右分块 + 缝隙螺旋航空线 + 右侧按键整体位移
+    const split = resolveDeskSkin(this.keyboardSkinId).split;
+    const splitU = split ? Math.floor(layout.totalUnits * 0.62) : -1;
+    const splitGapPx = split ? 13 : 0;
     const padX = 7;
     const padY = 6;
     const innerW = this.kbWidth - padX * 2;
@@ -8046,7 +8447,8 @@ export class KeyShibaEngine {
 
       const rawX = -innerW / 2 + screenUStart * unitW + gap * 0.5;
       const rawW = key.uWidth * unitW - gap;
-      const x = rawX * depthScale;
+      const splitShiftPx = split && screenUStart + key.uWidth * 0.5 > splitU ? splitGapPx : 0;
+      const x = rawX * depthScale + splitShiftPx * depthScale;
       const w = rawW * depthScale;
       const y = -innerH / 2 + screenRowTop * rowH + gap * 0.5 + press * 2.0;
       const h = rSpan * rowH - gap - 0.8;
@@ -8161,6 +8563,54 @@ export class KeyShibaEngine {
     const pickerAccentSide =
       this.catBreed === 'dafeiyu' ? '#2563eb' : this.catBreed === 'ragdoll' ? '#4690d8' : '#D97A2B';
 
+    const splitX = split ? -innerW / 2 + splitU * unitW : 0;
+    // 外壳+托板绘制（split 皮肤：左右两块分体外壳 + 缝隙螺旋航空线）
+    const paintShellPlate = (g: CanvasRenderingContext2D, strokeColor: string | null) => {
+      const edge = strokeColor ?? finish.shellEdge;
+      const lw = strokeColor ? 2.0 : 1.1;
+      const paintOne = () => {
+        g.fillStyle = finish.shell;
+        g.strokeStyle = edge;
+        g.lineWidth = lw;
+        this.trapezoidPath(g, topHalfW, botHalfW, -halfH, halfH, 6.5);
+        g.fill();
+        g.stroke();
+        g.fillStyle = finish.plate;
+        this.trapezoidPath(g, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
+        g.fill();
+      };
+      if (!split) {
+        paintOne();
+        return;
+      }
+      const halfGap = splitGapPx / 2;
+      g.save();
+      g.beginPath();
+      g.rect(-1e4, -1e4, splitX - halfGap + 1e4, 2e4);
+      g.clip();
+      paintOne();
+      g.restore();
+      g.save();
+      g.beginPath();
+      g.rect(splitX + halfGap, -1e4, 2e4, 2e4);
+      g.clip();
+      g.translate(splitGapPx, 0);
+      paintOne();
+      g.restore();
+      g.strokeStyle = split.cableColor;
+      g.lineWidth = 2.6;
+      g.lineCap = 'round';
+      const coilTop = -halfH + 7;
+      const coilBot = halfH - 7;
+      const loops = 8;
+      for (let i = 0; i < loops; i++) {
+        const y = coilTop + ((coilBot - coilTop) * i) / (loops - 1);
+        g.beginPath();
+        g.ellipse(splitX, y, halfGap * 0.72, 4.4, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+    };
+
     if (!this.tailPickerActive) {
       // Cache the entire static keyboard (chassis + Gaussian shadowBlur + all 65/108 unpressed keycaps & legends)
       // on an offscreen canvas so each active frame is just 1 drawImage() + 0-3 pressed keys!
@@ -8197,16 +8647,7 @@ export class KeyShibaEngine {
           cg.fill();
           cg.restore();
 
-          cg.fillStyle = finish.shell;
-          cg.strokeStyle = finish.shellEdge;
-          cg.lineWidth = 1.1;
-          this.trapezoidPath(cg, topHalfW, botHalfW, -halfH, halfH, 6.5);
-          cg.fill();
-          cg.stroke();
-
-          cg.fillStyle = finish.plate;
-          this.trapezoidPath(cg, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
-          cg.fill();
+          paintShellPlate(cg, null);
 
           for (const key of layout.keys) {
             drawSingleKey(cg, key, 0, false, false, pickerAccentTop, pickerAccentSide);
@@ -8239,16 +8680,7 @@ export class KeyShibaEngine {
       ctx.fill();
       ctx.restore();
 
-      ctx.fillStyle = finish.shell;
-      ctx.strokeStyle = pickerAccentTop;
-      ctx.lineWidth = 2.0;
-      this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH, halfH, 6.5);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = finish.plate;
-      this.trapezoidPath(ctx, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
-      ctx.fill();
+      paintShellPlate(ctx, pickerAccentTop);
 
       const selectedTailKeys = this.tailPickerSelection ?? this.tailKeyIdSet;
       for (const key of layout.keys) {
@@ -9034,6 +9466,9 @@ export class KeyShibaEngine {
       if (!s.isDarkBase) ctx.shadowOffsetY = 2;
     }
 
+    // 0) 毛绒挂饰系列：常显挂绳 + 金属登山扣（画在身体之前 → 位于脑后，不遮挡键帽与表情）
+    this.drawPlushLanyard(ctx, hcx, hcy, breath);
+
     // 1) Grounded hind paws always rendered in seated posture (dangle gently when scruffed!)
     ctx.fillStyle = s.pawColor;
     ctx.strokeStyle = s.pawOutlineColor || s.outlineColor || 'transparent';
@@ -9696,9 +10131,222 @@ export class KeyShibaEngine {
     }
 
     this.drawCustomEyes(ctx, s, wShift, -1 + contour.eyeOffsetY * 11.0);
+    this.drawPlushHeadwear(ctx, s, wShift);
     this.drawHeadphonesFront(ctx);
 
     ctx.restore();
+    ctx.restore();
+  }
+
+  /** 毛绒挂饰系列：常显挂绳 + 金属登山扣（脑后，画在身体之前）。 */
+  private drawPlushLanyard(
+    ctx: CanvasRenderingContext2D,
+    hcx: number,
+    hcy: number,
+    breath: number,
+  ): void {
+    const s = this.customSkin;
+    if (!s || !s.lanyard) return;
+    const sway = Math.sin(this.elapsed * 1.5 + breath * 2.4) * 2.4;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.translate(hcx, hcy);
+    ctx.rotate(this.headTilt);
+    // 织带：从头后上方探出并向上垂挂，下段被身体自然遮挡
+    ctx.strokeStyle = s.lanyardColor;
+    ctx.lineWidth = 5.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(7, -34);
+    ctx.quadraticCurveTo(22 + sway, -68, 13 + sway * 1.5, -96);
+    ctx.stroke();
+    // 中缝浅色缝线，读出织带质感
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(7, -34);
+    ctx.quadraticCurveTo(22 + sway, -68, 13 + sway * 1.5, -96);
+    ctx.stroke();
+    // 金属登山扣：椭圆环 + 扣门
+    const claspX = 13 + sway * 1.5;
+    const claspY = -103;
+    ctx.strokeStyle = '#c9cdd6';
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.ellipse(claspX, claspY, 6.5, 8.5, 0.18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#8f949e';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(claspX + 5.5, claspY - 7.5);
+    ctx.lineTo(claspX + 9.2, claspY - 2.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** 毛绒挂饰系列头饰：连帽（独角兽/青蛙/素色）、TOY 礼帽、心形墨镜；头部局部坐标系内、眼睛之后调用。 */
+  private drawPlushHeadwear(
+    ctx: CanvasRenderingContext2D,
+    s: ResolvedSkin,
+    wShift: number,
+  ): void {
+    const hw = s.headwear;
+    if (!hw) return;
+    const main = s.headwearColor || '#a7c7e7';
+    const accent = s.headwearAccentColor || '#f7d774';
+    const accent2 = s.headwearAccent2Color;
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.lineJoin = 'round';
+    if (hw === 'hoodie') {
+      // 帽体：包裹头顶与耳位的厚连帽（内缘停在眼线上方，不遮表情）
+      ctx.fillStyle = main;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.20)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-50, 5);
+      ctx.quadraticCurveTo(-54, -40, -26, -55);
+      ctx.quadraticCurveTo(0, -66, 26, -55);
+      ctx.quadraticCurveTo(54, -40, 50, 5);
+      ctx.quadraticCurveTo(30, -9, 0, -12);
+      ctx.quadraticCurveTo(-30, -9, -50, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 帽檐阴影线
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.13)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-42, -1);
+      ctx.quadraticCurveTo(0, -14, 42, -1);
+      ctx.stroke();
+      // 侧贴布（胡萝卜/爱心等次强调色圆贴 + 缝线）
+      if (accent2 && !isLightColor(accent)) {
+        ctx.fillStyle = accent2;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(30 + wShift * 0.2, -30, 7.5, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (isLightColor(accent)) {
+        // 青蛙凸眼：帽顶两只白色圆眼 + 黑瞳 + 高光
+        for (const sgn of [-1, 1]) {
+          const ex = sgn * 15 + wShift * 0.3;
+          ctx.fillStyle = accent;
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(ex, -62, 9.5, 9.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = accent2 || '#3a3632';
+          ctx.beginPath();
+          ctx.ellipse(ex + wShift * 0.25, -60.5, 4.4, 4.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath();
+          ctx.ellipse(ex - 1.6, -62.5, 1.4, 1.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        // 独角兽角：金色小角 + 螺旋纹
+        ctx.fillStyle = accent;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-7.5, -58);
+        ctx.lineTo(7.5, -58);
+        ctx.lineTo(1.5, -85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.lineWidth = 1.1;
+        for (let i = 0; i < 3; i++) {
+          const y = -64 - i * 6.5;
+          const w = 5.4 - i * 1.4;
+          ctx.beginPath();
+          ctx.moveTo(-w, y);
+          ctx.lineTo(w, y - 1.6);
+          ctx.stroke();
+        }
+      }
+    } else if (hw === 'toy-hat') {
+      ctx.save();
+      ctx.rotate(-0.05);
+      // 帽筒
+      ctx.fillStyle = main;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-16, -76);
+      ctx.lineTo(16, -76);
+      ctx.lineTo(18, -44);
+      ctx.lineTo(-18, -44);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 帽檐
+      ctx.beginPath();
+      ctx.ellipse(0, -44, 31, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 帽带 + TOY 标签
+      ctx.fillStyle = accent;
+      ctx.fillRect(-17.5, -53, 35, 8);
+      ctx.fillStyle = accent2 || '#f5f2ea';
+      ctx.fillRect(-9.5, -52, 19, 6.4);
+      ctx.fillStyle = '#2c2f36';
+      ctx.font = 'bold 6px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('TOY', 0, -48.7);
+      ctx.restore();
+    } else {
+      // 心形墨镜：两只大心形镜片盖住眼位（eyeScale 1.35 → 眼心 ±23、眼径约 20）
+      const r = 22;
+      const cyH = -3;
+      const drawHeart = (cx: number, cy: number) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - r * 0.35);
+        ctx.bezierCurveTo(cx + r * 0.35, cy - r * 0.95, cx + r * 1.02, cy - r * 0.85, cx + r, cy - r * 0.15);
+        ctx.bezierCurveTo(cx + r * 0.96, cy + r * 0.42, cx + r * 0.36, cy + r * 0.58, cx, cy + r * 0.95);
+        ctx.bezierCurveTo(cx - r * 0.36, cy + r * 0.58, cx - r * 0.96, cy + r * 0.42, cx - r, cy - r * 0.15);
+        ctx.bezierCurveTo(cx - r * 1.02, cy - r * 0.85, cx - r * 0.35, cy - r * 0.95, cx, cy - r * 0.35);
+        ctx.closePath();
+      };
+      for (const sgn of [-1, 1]) {
+        const cx = sgn * 22 + wShift * 0.72;
+        drawHeart(cx, cyH);
+        ctx.fillStyle = main;
+        ctx.fill();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        ctx.beginPath();
+        ctx.ellipse(cx - r * 0.38, cyH - r * 0.45, r * 0.18, r * 0.12, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 镜桥 + 镜腿
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-8 + wShift * 0.72, -8);
+      ctx.quadraticCurveTo(wShift * 0.72, -13, 8 + wShift * 0.72, -8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(33 + wShift * 0.72, -6);
+      ctx.lineTo(45 + wShift * 0.5, 0);
+      ctx.moveTo(-33 + wShift * 0.72, -6);
+      ctx.lineTo(-45 + wShift * 0.5, 0);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 

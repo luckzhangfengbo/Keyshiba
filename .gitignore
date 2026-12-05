@@ -32,4 +32,9 @@ src-tauri/gen/schemas/
 .fg_out.txt
 .ks_err.txt
 .ks_out.txt
+.ks_dbg_out.txt
+.ks_dbg_err.txt
 release-v1.0.0/
+
+# 皮肤/挂饰参考图（仅本地参考，不入库）
+images/

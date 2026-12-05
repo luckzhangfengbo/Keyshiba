@@ -289,7 +289,13 @@
     "golden": "🦮 골든리트리버",
     "schnauzer": "🐕 슈나우저",
     "mochi-panda": "🐼 모찌",
-    "cocoa-bear": "🧸 코코아"
+    "cocoa-bear": "🧸 코코아",
+    "plush-cat": "🧷 인형 고양이",
+    "plush-cat-unicorn": "🦄 인형 유니콘",
+    "plush-cat-pink": "🌸 인형 핑크",
+    "plush-cat-frog": "🐸 인형 개구리",
+    "plush-cat-toy": "🎩 인형 실해트",
+    "plush-cat-heart": "💗 인형 하트"
   },
   "toast": {
     "checking": "🔍 업데이트 확인 중...",
