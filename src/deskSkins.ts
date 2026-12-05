@@ -3,10 +3,22 @@
  *
  * - `classic` 完整复刻改动前的绘制配色（macbook 黑/白 finish + 非 mac 灰白键帽 + 白色椭圆鼠标），
  *   `resolveKeyboardPalette(skinId, isMac, white)` 在 classic 时回退 `macbookFinish.ts` 的现有逻辑。
- * - 主题皮肤（圣诞 / 魔幻 / 樱花 / 海洋）单套色板同时适用于 mac 与非 mac 键盘布局，
- *   以及 2D（catEngine）与 3D（catEngine3d + keyboard3d）两条渲染路径。
+ * - 主题皮肤参照键帽圈真实流行套件配色（GMK Noel / 新春红包 / Olivia / Striker / 9009 / Bento / Analog Dreams），
+ *   单套色板同时适用于 mac 与非 mac 键盘布局，以及 2D（catEngine）与 3D（catEngine3d + keyboard3d）两条渲染路径。
+ * - 每款主题自带：专属鼠标造型（mouseShape）、主题桌垫（mat）、可选分体键盘（split）与同色腕托（wristRest）。
  * - 按键按压高亮与鼠标按压色仍取角色 accent（getMouseButtonColors / drawSingleKey 既有行为），不随皮肤变化。
  */
+
+export type DeskMouseShape =
+  | 'oval'
+  | 'gift'
+  | 'hongbao'
+  | 'basketball'
+  | 'retroball'
+  | 'onigiri'
+  | 'cassette';
+
+export type DeskMatMotif = 'snow' | 'clouds' | 'petals' | 'hex' | 'dots' | 'bento' | 'grid';
 
 export interface DeskKeyboardPalette {
   /** 键帽顶面（mac: finish.top / 非 mac: '#f8f8f5'） */
@@ -59,14 +71,39 @@ export interface DeskMousePalette {
   outline: string;
   /** L/R 字符色（原 'rgba(72, 76, 86, 0.56)'） */
   legend: string;
+  /** 主题造型主装饰色（丝带 / 封口 / 缝线 / 海苔等） */
+  trim?: string;
+  /** 主题造型次装饰色（蝴蝶结 / 芝麻 / 标签等） */
+  trim2?: string;
+}
+
+export interface DeskMatPalette {
+  /** 垫底色（analog 支持 baseGradient 渐变） */
+  base: string;
+  baseGradient?: [string, string] | null;
+  /** 包边色 */
+  edge: string;
+  /** 程序化纹样 */
+  motif: DeskMatMotif;
+  motifColors: string[];
 }
 
 export interface DeskSkin {
   id: string;
   /** i18n key，如 menu.skin_christmas */
   nameKey: string;
+  /** i18n key，如 menu.skin_desc_christmas */
+  descKey?: string;
   keyboard: DeskKeyboardPalette;
   mouse: DeskMousePalette;
+  /** 鼠标造型（classic/olivia 为经典椭圆，其余为专属主题造型） */
+  mouseShape: DeskMouseShape;
+  /** 主题桌垫（classic 无桌垫） */
+  mat: DeskMatPalette | null;
+  /** 分体键盘（左右分体 + 缝隙螺旋航空线） */
+  split?: { cableColor: string };
+  /** 同色腕托主色（null = 无腕托） */
+  wristRest?: string | null;
   /** 菜单卡片预览色板（键盘网格 / 鼠标网格各一份） */
   kbPreview: string[];
   mousePreview: string[];
@@ -135,7 +172,16 @@ const CLASSIC_MOUSE: DeskMousePalette = {
   legend: 'rgba(72, 76, 86, 0.56)',
 };
 
-export const DESK_SKIN_ORDER = ['classic', 'christmas', 'magic', 'sakura', 'ocean'] as const;
+export const DESK_SKIN_ORDER = [
+  'classic',
+  'christmas',
+  'cny',
+  'olivia',
+  'striker',
+  'retro',
+  'bento',
+  'analog',
+] as const;
 export type DeskSkinId = (typeof DESK_SKIN_ORDER)[number];
 
 export const deskSkins: Record<DeskSkinId, DeskSkin> = {
@@ -144,152 +190,355 @@ export const deskSkins: Record<DeskSkinId, DeskSkin> = {
     nameKey: 'menu.skin_classic',
     keyboard: CLASSIC_KB_MAC, // 占位；classic 走 resolveKeyboardPalette 分支，不会直接读本条
     mouse: CLASSIC_MOUSE,
+    mouseShape: 'oval',
+    mat: null,
+    wristRest: null,
     kbPreview: ['#27282c', '#f8f8f5', '#d4d6d1', '#24262c'],
     mousePreview: ['#ecece7', '#fafaf7', '#6b6f78', '#2b2d34'],
   },
+
+  // GMK Noel：奶白主键 + 正红修饰 + 深绿强调，配礼物盒鼠标与雪地桌垫
   christmas: {
     id: 'christmas',
     nameKey: 'menu.skin_christmas',
+    descKey: 'menu.skin_desc_christmas',
     keyboard: {
       pressedInk: '#111214',
-      capTop: '#f7f9f4',
-      capSide: '#cfd8cb',
-      capInk: '#1e3a2a',
-      modTop: '#e8f0e6',
-      modSide: '#b9c9b9',
-      orangeTop: '#e05a4e',
-      orangeSide: '#a83a32',
-      plate: '#3a6b4d',
-      shell: '#2f5c42',
-      shellEdge: '#143424',
-      underShadow: '#0d2418',
-      side3d: '#cfd8cb',
-      base3d: '#2f5c42',
-      bezel3d: '#143424',
-      plate3d: '#3a6b4d',
+      capTop: '#f6f1e6',
+      capSide: '#d9d0bd',
+      capInk: '#3e3a33',
+      modTop: '#c43b31',
+      modSide: '#8f2a23',
+      orangeTop: '#2f6b4f',
+      orangeSide: '#1f4c38',
+      plate: '#b6ac97',
+      shell: '#e7dfcd',
+      shellEdge: '#7a725f',
+      underShadow: '#3a362c',
+      side3d: '#d9d0bd',
+      base3d: '#e0d8c5',
+      bezel3d: '#efe8d8',
+      plate3d: '#b6ac97',
     },
     mouse: {
-      base: '#c2988f',
-      palmTop: '#e05248',
-      palmBottom: '#c74036',
-      button: '#f6efe2',
-      seam: 'rgba(70, 20, 16, 0.60)',
-      seamStrong: 'rgba(70, 20, 16, 0.72)',
-      wheelHousing: '#5a1a14',
-      wheel: '#c9b48a',
-      outline: '#6b241d',
-      legend: 'rgba(90, 40, 34, 0.68)',
+      base: '#8f2a23',
+      palmTop: '#d8453c',
+      palmBottom: '#b93730',
+      button: '#f3ead8',
+      seam: 'rgba(90, 31, 26, 0.62)',
+      seamStrong: 'rgba(90, 31, 26, 0.72)',
+      wheelHousing: '#5a1f1a',
+      wheel: '#e8b45c',
+      outline: '#5a1f1a',
+      legend: 'rgba(243, 234, 216, 0.9)',
+      trim: '#f3ead8',
+      trim2: '#2f6b4f',
     },
-    kbPreview: ['#2f5c42', '#f7f9f4', '#e05a4e', '#143424'],
-    mousePreview: ['#e05248', '#f6efe2', '#c9b48a', '#6b241d'],
+    mouseShape: 'gift',
+    mat: {
+      base: '#eef3f6',
+      edge: '#c9d8e2',
+      motif: 'snow',
+      motifColors: ['#ffffff', '#c43b31', '#2f6b4f'],
+    },
+    wristRest: '#c43b31',
+    kbPreview: ['#e7dfcd', '#f6f1e6', '#c43b31', '#2f6b4f'],
+    mousePreview: ['#d8453c', '#f3ead8', '#e8b45c', '#5a1f1a'],
   },
-  magic: {
-    id: 'magic',
-    nameKey: 'menu.skin_magic',
+
+  // 新春红包：米金白主键 + 正红修饰 + 金色强调，配红包鼠标与红金云纹桌垫
+  cny: {
+    id: 'cny',
+    nameKey: 'menu.skin_cny',
+    descKey: 'menu.skin_desc_cny',
     keyboard: {
       pressedInk: '#111214',
-      capTop: '#e8e2ff',
-      capSide: '#b7a8e8',
-      capInk: '#33235e',
-      modTop: '#d5c8f5',
-      modSide: '#a394d6',
-      orangeTop: '#f2b64e',
-      orangeSide: '#c98f2e',
-      plate: '#4a3a78',
-      shell: '#2c2150',
-      shellEdge: '#0f0a22',
-      underShadow: '#0a0718',
-      side3d: '#b7a8e8',
-      base3d: '#2c2150',
-      bezel3d: '#0f0a22',
-      plate3d: '#4a3a78',
+      capTop: '#f7ead6',
+      capSide: '#e0cfae',
+      capInk: '#7a2a20',
+      modTop: '#c8342a',
+      modSide: '#94241d',
+      orangeTop: '#d9a13c',
+      orangeSide: '#a97a24',
+      plate: '#c9b48a',
+      shell: '#b03a2e',
+      shellEdge: '#6b1f18',
+      underShadow: '#3a1410',
+      side3d: '#e0cfae',
+      base3d: '#b03a2e',
+      bezel3d: '#d24a3c',
+      plate3d: '#c9b48a',
     },
     mouse: {
-      base: '#9a8cc4',
-      palmTop: '#8f7ae0',
-      palmBottom: '#7a63cc',
-      button: '#f0eaff',
-      seam: 'rgba(40, 25, 80, 0.60)',
-      seamStrong: 'rgba(40, 25, 80, 0.72)',
-      wheelHousing: '#2c2050',
-      wheel: '#f2c14e',
-      outline: '#2c2050',
-      legend: 'rgba(240, 235, 255, 0.80)',
+      base: '#94241d',
+      palmTop: '#cf3a2e',
+      palmBottom: '#a92a20',
+      button: '#f2d488',
+      seam: 'rgba(107, 31, 24, 0.62)',
+      seamStrong: 'rgba(107, 31, 24, 0.72)',
+      wheelHousing: '#6b1f18',
+      wheel: '#e8b45c',
+      outline: '#6b1f18',
+      legend: 'rgba(242, 212, 136, 0.9)',
+      trim: '#e8b45c',
+      trim2: '#f7ead6',
     },
-    kbPreview: ['#2c2150', '#e8e2ff', '#f2b64e', '#0f0a22'],
-    mousePreview: ['#8f7ae0', '#f0eaff', '#f2c14e', '#2c2050'],
+    mouseShape: 'hongbao',
+    mat: {
+      base: '#c22f26',
+      edge: '#8f2a23',
+      motif: 'clouds',
+      motifColors: ['#e8b45c', '#f2d488', '#f7ead6'],
+    },
+    wristRest: '#d9a13c',
+    kbPreview: ['#b03a2e', '#f7ead6', '#d9a13c', '#6b1f18'],
+    mousePreview: ['#cf3a2e', '#f2d488', '#e8b45c', '#6b1f18'],
   },
-  sakura: {
-    id: 'sakura',
-    nameKey: 'menu.skin_sakura',
+
+  // GMK Olivia：奶油白主键 + 灰粉修饰 + 深灰强调，经典椭圆鼠标 + 樱花瓣桌垫
+  olivia: {
+    id: 'olivia',
+    nameKey: 'menu.skin_olivia',
+    descKey: 'menu.skin_desc_olivia',
     keyboard: {
       pressedInk: '#111214',
-      capTop: '#fff8fa',
-      capSide: '#f2cdd8',
-      capInk: '#8a4a5e',
-      modTop: '#fbe9ee',
-      modSide: '#e5bcc9',
-      orangeTop: '#f2a2b4',
-      orangeSide: '#c9768c',
-      plate: '#e8b7c4',
-      shell: '#f3d7de',
-      shellEdge: '#c98ea0',
-      underShadow: '#8a5a68',
-      side3d: '#f2cdd8',
-      base3d: '#f3d7de',
-      bezel3d: '#c98ea0',
-      plate3d: '#e8b7c4',
+      capTop: '#e1dbd1',
+      capSide: '#b9b0a2',
+      capInk: '#7d6e6a',
+      modTop: '#e3a6a1',
+      modSide: '#c48580',
+      orangeTop: '#393b3b',
+      orangeSide: '#222424',
+      plate: '#c9c1b4',
+      shell: '#d8d2c8',
+      shellEdge: '#8f8578',
+      underShadow: '#4a4440',
+      side3d: '#b9b0a2',
+      base3d: '#cfc8bc',
+      bezel3d: '#e5dfd4',
+      plate3d: '#c9c1b4',
     },
     mouse: {
-      base: '#e8bfc9',
-      palmTop: '#fbe4ea',
-      palmBottom: '#f6cdd8',
-      button: '#fffafb',
-      seam: 'rgba(160, 90, 110, 0.55)',
-      seamStrong: 'rgba(160, 90, 110, 0.68)',
-      wheelHousing: '#a8607a',
-      wheel: '#f2a2b4',
-      outline: '#a8607a',
-      legend: 'rgba(150, 70, 90, 0.72)',
+      base: '#c4bbae',
+      palmTop: '#f2ece2',
+      palmBottom: '#e4dbcf',
+      button: '#faf5ec',
+      seam: 'rgba(143, 133, 120, 0.56)',
+      seamStrong: 'rgba(143, 133, 120, 0.66)',
+      wheelHousing: '#8f8578',
+      wheel: '#e3a6a1',
+      outline: '#8f8578',
+      legend: 'rgba(125, 110, 106, 0.72)',
     },
-    kbPreview: ['#f3d7de', '#fff8fa', '#f2a2b4', '#c98ea0'],
-    mousePreview: ['#fbe4ea', '#fffafb', '#f2a2b4', '#a8607a'],
+    mouseShape: 'oval',
+    mat: {
+      base: '#efe9df',
+      edge: '#d9cfc2',
+      motif: 'petals',
+      motifColors: ['#e3a6a1', '#f0c6c2', '#cb3d6e'],
+    },
+    wristRest: '#e3a6a1',
+    kbPreview: ['#d8d2c8', '#e1dbd1', '#e3a6a1', '#8f8578'],
+    mousePreview: ['#f2ece2', '#faf5ec', '#e3a6a1', '#8f8578'],
   },
-  ocean: {
-    id: 'ocean',
-    nameKey: 'menu.skin_ocean',
+
+  // GMK Striker：暖白主键 + 武士蓝修饰 + 靛青强调，篮球鼠标 + 蓝色六边形桌垫 + 分体键盘
+  striker: {
+    id: 'striker',
+    nameKey: 'menu.skin_striker',
+    descKey: 'menu.skin_desc_striker',
     keyboard: {
       pressedInk: '#111214',
-      capTop: '#eef7fa',
-      capSide: '#b9d9e4',
-      capInk: '#164a5e',
-      modTop: '#d8ecf3',
-      modSide: '#9cc3d2',
-      orangeTop: '#f2b64e',
-      orangeSide: '#c98f2e',
-      plate: '#2e7a96',
-      shell: '#1e5a74',
-      shellEdge: '#0e3040',
-      underShadow: '#0a2230',
-      side3d: '#b9d9e4',
-      base3d: '#1e5a74',
-      bezel3d: '#0e3040',
-      plate3d: '#2e7a96',
+      capTop: '#f7f2ea',
+      capSide: '#cfc8ba',
+      capInk: '#39393b',
+      modTop: '#1f4e8c',
+      modSide: '#153866',
+      orangeTop: '#1a2f5e',
+      orangeSide: '#12203f',
+      plate: '#8fa3bd',
+      shell: '#dcd8cc',
+      shellEdge: '#8a867a',
+      underShadow: '#39393b',
+      side3d: '#cfc8ba',
+      base3d: '#d3cfc3',
+      bezel3d: '#e9e5da',
+      plate3d: '#8fa3bd',
     },
     mouse: {
-      base: '#6aa8c0',
-      palmTop: '#3e94b8',
-      palmBottom: '#2e7a96',
-      button: '#eaf6fa',
-      seam: 'rgba(10, 50, 70, 0.60)',
-      seamStrong: 'rgba(10, 50, 70, 0.72)',
-      wheelHousing: '#0e3040',
-      wheel: '#7fe0d4',
-      outline: '#0e3040',
-      legend: 'rgba(240, 250, 253, 0.80)',
+      base: '#153866',
+      palmTop: '#e8862c',
+      palmBottom: '#c96a1a',
+      button: '#f2d488',
+      seam: 'rgba(43, 36, 31, 0.7)',
+      seamStrong: 'rgba(43, 36, 31, 0.8)',
+      wheelHousing: '#153866',
+      wheel: '#f2efe8',
+      outline: '#5a3a1a',
+      legend: 'rgba(247, 242, 234, 0.85)',
+      trim: '#2b241f',
+      trim2: '#1f4e8c',
     },
-    kbPreview: ['#1e5a74', '#eef7fa', '#7fe0d4', '#0e3040'],
-    mousePreview: ['#3e94b8', '#eaf6fa', '#7fe0d4', '#0e3040'],
+    mouseShape: 'basketball',
+    mat: {
+      base: '#f2efe8',
+      edge: '#1f4e8c',
+      motif: 'hex',
+      motifColors: ['#1f4e8c', '#4a76ad', '#9db8d6'],
+    },
+    split: { cableColor: '#1f4e8c' },
+    wristRest: '#1f4e8c',
+    kbPreview: ['#dcd8cc', '#f7f2ea', '#1f4e8c', '#12203f'],
+    mousePreview: ['#e8862c', '#2b241f', '#1f4e8c', '#f2efe8'],
+  },
+
+  // GMK 9009：米白主键 + 米灰修饰 + 珊瑚粉强调，复古滚球鼠标 + 双色圆点桌垫
+  retro: {
+    id: 'retro',
+    nameKey: 'menu.skin_retro',
+    descKey: 'menu.skin_desc_retro',
+    keyboard: {
+      pressedInk: '#111214',
+      capTop: '#d8d2c3',
+      capSide: '#a29a88',
+      capInk: '#4a463c',
+      modTop: '#aca693',
+      modSide: '#847e6d',
+      orangeTop: '#c87e74',
+      orangeSide: '#9a5a52',
+      plate: '#c4bca9',
+      shell: '#cfc8b8',
+      shellEdge: '#7d7666',
+      underShadow: '#3c392f',
+      side3d: '#a29a88',
+      base3d: '#bfb8a6',
+      bezel3d: '#ddd6c5',
+      plate3d: '#c4bca9',
+    },
+    mouse: {
+      base: '#a29a88',
+      palmTop: '#e5dfcf',
+      palmBottom: '#d3ccba',
+      button: '#eee8d8',
+      seam: 'rgba(74, 70, 60, 0.55)',
+      seamStrong: 'rgba(74, 70, 60, 0.65)',
+      wheelHousing: '#847e6d',
+      wheel: '#c87e74',
+      outline: '#5a5546',
+      legend: 'rgba(74, 70, 60, 0.72)',
+      trim: '#b8452e',
+      trim2: '#eee8d8',
+    },
+    mouseShape: 'retroball',
+    mat: {
+      base: '#e9e2d2',
+      edge: '#aca693',
+      motif: 'dots',
+      motifColors: ['#c87e74', '#768e72', '#aca693'],
+    },
+    wristRest: '#aca693',
+    kbPreview: ['#cfc8b8', '#d8d2c3', '#c87e74', '#7d7666'],
+    mousePreview: ['#e5dfcf', '#eee8d8', '#b8452e', '#5a5546'],
+  },
+
+  // GMK Bento：暖奶白主键（橙字）+ 蓝绿修饰 + 红色强调，三角饭团鼠标 + 便当格纹桌垫
+  bento: {
+    id: 'bento',
+    nameKey: 'menu.skin_bento',
+    descKey: 'menu.skin_desc_bento',
+    keyboard: {
+      pressedInk: '#fff8ef',
+      capTop: '#eee2d0',
+      capSide: '#c2b49c',
+      capInk: '#e0862c',
+      modTop: '#2a6e6e',
+      modSide: '#1c4f4f',
+      orangeTop: '#d0453a',
+      orangeSide: '#9a2f27',
+      plate: '#7fa89c',
+      shell: '#e6d9c4',
+      shellEdge: '#8a7a5e',
+      underShadow: '#3a3226',
+      side3d: '#c2b49c',
+      base3d: '#dfd2bc',
+      bezel3d: '#f0e5d2',
+      plate3d: '#7fa89c',
+    },
+    mouse: {
+      base: '#c2b49c',
+      palmTop: '#fbf7ee',
+      palmBottom: '#f0e8d8',
+      button: '#fbf7ee',
+      seam: 'rgba(43, 43, 40, 0.45)',
+      seamStrong: 'rgba(43, 43, 40, 0.6)',
+      wheelHousing: '#2a6e6e',
+      wheel: '#e0862c',
+      outline: '#4a463c',
+      legend: 'rgba(43, 43, 40, 0.72)',
+      trim: '#2b2b28',
+      trim2: '#e0862c',
+    },
+    mouseShape: 'onigiri',
+    mat: {
+      base: '#f5efe2',
+      edge: '#2a6e6e',
+      motif: 'bento',
+      motifColors: ['#2a6e6e', '#d0453a', '#e0862c'],
+    },
+    wristRest: '#2a6e6e',
+    kbPreview: ['#e6d9c4', '#eee2d0', '#2a6e6e', '#d0453a'],
+    mousePreview: ['#fbf7ee', '#2b2b28', '#e0862c', '#4a463c'],
+  },
+
+  // GMK Analog Dreams：奶白主键（紫字）+ 粉青修饰 + 粉红强调，卡带鼠标 + 蒸汽波渐变桌垫 + 分体键盘
+  analog: {
+    id: 'analog',
+    nameKey: 'menu.skin_analog',
+    descKey: 'menu.skin_desc_analog',
+    keyboard: {
+      pressedInk: '#111214',
+      capTop: '#d8d2c3',
+      capSide: '#a8a294',
+      capInk: '#5d437e',
+      modTop: '#7ac0c8',
+      modSide: '#5a9ba2',
+      orangeTop: '#e58aa0',
+      orangeSide: '#b56478',
+      plate: '#d3b8c2',
+      shell: '#d8d0e0',
+      shellEdge: '#7a6a8a',
+      underShadow: '#2e2438',
+      side3d: '#a8a294',
+      base3d: '#c5bccb',
+      bezel3d: '#e2dae6',
+      plate3d: '#d3b8c2',
+    },
+    mouse: {
+      base: '#a8a294',
+      palmTop: '#e3dccc',
+      palmBottom: '#cfc6b6',
+      button: '#efe9da',
+      seam: 'rgba(93, 67, 126, 0.55)',
+      seamStrong: 'rgba(93, 67, 126, 0.65)',
+      wheelHousing: '#5d437e',
+      wheel: '#e58aa0',
+      outline: '#4a3a58',
+      legend: 'rgba(93, 67, 126, 0.75)',
+      trim: '#e58aa0',
+      trim2: '#5d437e',
+    },
+    mouseShape: 'cassette',
+    mat: {
+      base: '#7ac0c8',
+      baseGradient: ['#7ac0c8', '#e58aa0'],
+      edge: '#5d437e',
+      motif: 'grid',
+      motifColors: ['#5d437e', '#e58aa0', 'rgba(255, 255, 255, 0.75)'],
+    },
+    split: { cableColor: '#5d437e' },
+    wristRest: null,
+    kbPreview: ['#d8d0e0', '#d8d2c3', '#7ac0c8', '#e58aa0'],
+    mousePreview: ['#e3dccc', '#efe9da', '#e58aa0', '#5d437e'],
   },
 };
 
@@ -312,4 +561,9 @@ export function resolveKeyboardPalette(skinId: string, isMac: boolean, white: bo
 
 export function resolveMousePalette(skinId: string): DeskMousePalette {
   return deskSkins[normalizeDeskSkinId(skinId)].mouse;
+}
+
+/** 整套皮肤数据解析（含鼠标造型/桌垫/分体/腕托），未知 id 回退 classic。 */
+export function resolveDeskSkin(skinId: string): DeskSkin {
+  return deskSkins[normalizeDeskSkinId(skinId)];
 }

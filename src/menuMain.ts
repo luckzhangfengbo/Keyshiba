@@ -1,5 +1,5 @@
 import './style.css';
-import { syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
+import { drawSkinThumbs, syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
 import { normalizeDeskSkinId } from './deskSkins';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -1305,6 +1305,7 @@ function syncUI(): void {
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   syncDeskOptions(settings, isMacPlatform(), padUnavailable);
   syncDeskSkinOptions(settings);
+  drawSkinThumbs();
   document.querySelectorAll<HTMLButtonElement>('[data-kblayout]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.kblayout === kbLayout);
   });

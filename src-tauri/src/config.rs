@@ -542,7 +542,9 @@ pub fn default_mouse_skin() -> String {
 
 pub fn normalize_desk_skin(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "christmas" | "magic" | "sakura" | "ocean" => raw.trim().to_ascii_lowercase(),
+        "christmas" | "cny" | "olivia" | "striker" | "retro" | "bento" | "analog" => {
+            raw.trim().to_ascii_lowercase()
+        }
         _ => "classic".to_string(),
     }
 }

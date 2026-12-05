@@ -1,5 +1,14 @@
 import * as THREE from 'three';
-import { resolveKeyboardPalette, resolveMousePalette, type DeskSkinId } from './deskSkins';
+import {
+  deskSkins,
+  resolveKeyboardPalette,
+  resolveMousePalette,
+  resolveDeskSkin,
+  type DeskSkin,
+  type DeskMouseShape,
+  type DeskSkinId,
+} from './deskSkins';
+import { paintDeskMatCanvas } from './deskMatMotifs';
 import { paintMacBookLegend } from './macbookLegend';
 import {
   drawClickMark,
@@ -848,6 +857,13 @@ export class KeyboardAndMouse3D {
   private readonly mouseOffset = new THREE.Vector3();
   private readonly mouseTarget = new THREE.Vector3();
   private readonly mouseFollow = new Spring3D(new THREE.Vector3(), 5.5, 0.78);
+  // 主题鼠标造型（oval 之外的 6 种）；ovalCore 收纳经典椭圆鼠标的可切换部件
+  private readonly ovalCore = new THREE.Group();
+  private readonly altShapes = new Map<DeskMouseShape, THREE.Group>();
+  private deskMatMesh: THREE.Mesh | null = null;
+  private deskWristMesh: THREE.Mesh | null = null;
+  private splitCableMesh: THREE.Mesh | null = null;
+  private readonly splitCableMat = new THREE.MeshBasicMaterial({ color: '#555966' });
   private leftPress = 0;
   private rightPress = 0;
   private wheelGlow = 0;
@@ -1125,19 +1141,11 @@ export class KeyboardAndMouse3D {
     lblR.position.set(-MW * 0.42, onTop(-MW * 0.42, ML * 0.48) + 0.009, ML * 0.48);
     lblR.renderOrder = 8;
 
-    this.mouseShape.add(
-      mouseShadow,
-      baseSkirt,
-      dome,
-      leftBtn,
-      rightBtn,
-      seamsMesh,
-      wheel,
-      lblL,
-      lblR,
-    );
+    this.ovalCore.add(dome, leftBtn, rightBtn, seamsMesh, wheel, lblL, lblR);
+    this.mouseShape.add(mouseShadow, baseSkirt, this.ovalCore);
     this.mouseShape.userData.leftBtn = leftBtn;
     this.mouseShape.userData.rightBtn = rightBtn;
+    this.buildThemedMouseShapes();
 
     // Optional macOS Magic Trackpad (tapered aluminum wedge + glass surface + touch dots + click ripple)
     const padW = this.padWidth;
@@ -1916,6 +1924,202 @@ export class KeyboardAndMouse3D {
     this.tabletPadDirty = false;
   }
 
+  /** 顶→底双色顶点渐变（主题鼠标造型的塑料感与 chassis 一致）。 */
+  private tintGeoVertical(geo: THREE.BufferGeometry, top: string, bottom: string): void {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const span = Math.max(1e-4, maxY - minY);
+    const cT = new THREE.Color(top);
+    const cB = new THREE.Color(bottom);
+    const c = new THREE.Color();
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      c.copy(cB).lerp(cT, (pos.getY(i) - minY) / span);
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  }
+
+  /** 构建全部主题鼠标造型（一次性，常驻显隐切换，避免换肤重建开销）。 */
+  private buildThemedMouseShapes(): void {
+    const tintedSlab = (
+      w: number,
+      d: number,
+      h: number,
+      r: number,
+      top: string,
+      bottom: string,
+    ): THREE.Mesh => {
+      const geo = makeRoundedSlabGeo(w, d, h, r, 0);
+      this.tintGeoVertical(geo, top, bottom);
+      return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    };
+    const addShape = (id: DeskMouseShape, build: (grp: THREE.Group) => void) => {
+      const grp = new THREE.Group();
+      grp.visible = false;
+      build(grp);
+      this.altShapes.set(id, grp);
+      this.mouseShape.add(grp);
+    };
+
+    // 圣诞礼物盒：盒身 + 十字丝带 + 顶部蝴蝶结
+    addShape('gift', (grp) => {
+      const mp = deskSkins.christmas.mouse;
+      grp.add(tintedSlab(0.155, 0.205, 0.105, 0.028, mp.palmTop, mp.palmBottom));
+      const ribbon = (w: number, d: number): THREE.Mesh => {
+        const geo = new THREE.BoxGeometry(w, 0.107, d);
+        return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: mp.trim ?? '#f3ead8' }));
+      };
+      grp.add(ribbon(0.04, 0.207), ribbon(0.157, 0.066));
+      const loopGeo = new THREE.SphereGeometry(0.028, 12, 10);
+      const loopMat = new THREE.MeshBasicMaterial({ color: mp.trim ?? '#f3ead8' });
+      const knotMat = new THREE.MeshBasicMaterial({ color: mp.trim2 ?? '#2f6b4f' });
+      const l1 = new THREE.Mesh(loopGeo, loopMat);
+      l1.scale.set(1.25, 0.6, 0.8);
+      l1.position.set(-0.036, 0.126, -0.07);
+      l1.rotation.z = 0.3;
+      const l2 = new THREE.Mesh(loopGeo, loopMat);
+      l2.scale.copy(l1.scale);
+      l2.position.set(0.036, 0.126, -0.07);
+      l2.rotation.z = -0.3;
+      const knot = new THREE.Mesh(loopGeo, knotMat);
+      knot.scale.set(0.6, 0.5, 0.55);
+      knot.position.set(0, 0.13, -0.07);
+      grp.add(l1, l2, knot);
+    });
+
+    // 新春红包：红包身 + 金色封口盖 + 圆印
+    addShape('hongbao', (grp) => {
+      const mp = deskSkins.cny.mouse;
+      grp.add(tintedSlab(0.15, 0.2, 0.095, 0.03, mp.palmTop, mp.palmBottom));
+      const flapGeo = makeRoundedSlabGeo(0.152, 0.08, 0.016, 0.024, 0);
+      const flap = new THREE.Mesh(flapGeo, new THREE.MeshBasicMaterial({ color: mp.trim ?? '#e8b45c' }));
+      flap.position.set(0, 0.086, 0.052);
+      flap.rotation.x = -0.55;
+      const sealGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.014, 20);
+      const seal = new THREE.Mesh(sealGeo, new THREE.MeshBasicMaterial({ color: mp.trim2 ?? '#f7ead6' }));
+      seal.position.set(0, 0.1, -0.015);
+      grp.add(flap, seal);
+    });
+
+    // 蓝武士篮球：橙色球体 + 黑缝线 + 蓝色底座环
+    addShape('basketball', (grp) => {
+      const mp = deskSkins.striker.mouse;
+      const sph = new THREE.SphereGeometry(0.085, 26, 18);
+      this.tintGeoVertical(sph, '#f09a4a', mp.palmBottom);
+      const ball = new THREE.Mesh(sph, new THREE.MeshBasicMaterial({ vertexColors: true }));
+      ball.position.y = 0.082;
+      const seamMat = new THREE.MeshBasicMaterial({ color: mp.trim ?? '#2b241f' });
+      const seamR = 0.0853;
+      const mkSeam = (): THREE.Mesh => {
+        const g = new THREE.TorusGeometry(seamR, 0.0038, 8, 48);
+        return new THREE.Mesh(g, seamMat);
+      };
+      const eq = mkSeam();
+      eq.rotation.x = Math.PI / 2;
+      eq.position.y = 0.082;
+      const m1 = mkSeam();
+      m1.position.y = 0.082;
+      const m2 = mkSeam();
+      m2.rotation.y = Math.PI / 2;
+      m2.position.y = 0.082;
+      const base = mkSeam();
+      base.geometry.dispose();
+      const baseGeo = new THREE.TorusGeometry(0.072, 0.0075, 8, 32);
+      const baseRing = new THREE.Mesh(baseGeo, new THREE.MeshBasicMaterial({ color: mp.trim2 ?? '#1f4e8c' }));
+      baseRing.rotation.x = Math.PI / 2;
+      baseRing.scale.set(1, 1, 0.45);
+      baseRing.position.y = 0.012;
+      grp.add(ball, eq, m1, m2, baseRing);
+    });
+
+    // 复古滚球：蛋形壳体 + 前脸红滚球
+    addShape('retroball', (grp) => {
+      const mp = deskSkins.retro.mouse;
+      const domeGeo = new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+      this.tintGeoVertical(domeGeo, mp.palmTop, mp.palmBottom);
+      const domeM = new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+      domeM.scale.set(0.082, 0.095, 0.105);
+      domeM.position.y = 0.012;
+      const ballGeo = new THREE.SphereGeometry(0.034, 18, 14);
+      const ball = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: mp.trim ?? '#b8452e' }));
+      ball.position.set(0, 0.034, 0.082);
+      const rimGeo = new THREE.TorusGeometry(0.037, 0.0055, 8, 26);
+      const rim = new THREE.Mesh(rimGeo, new THREE.MeshBasicMaterial({ color: mp.wheelHousing }));
+      rim.position.set(0, 0.035, 0.082);
+      rim.rotation.x = 1.15;
+      grp.add(domeM, ball, rim);
+    });
+
+    // 便当饭团：圆角三角饭团 + 海苔 + 芝麻
+    addShape('onigiri', (grp) => {
+      const mp = deskSkins.bento.mouse;
+      const s = new THREE.Shape();
+      s.moveTo(-0.088, 0.09);
+      s.quadraticCurveTo(-0.095, 0.105, -0.068, 0.105);
+      s.lineTo(0.068, 0.105);
+      s.quadraticCurveTo(0.095, 0.105, 0.088, 0.09);
+      s.quadraticCurveTo(0.03, -0.06, 0.012, -0.115);
+      s.quadraticCurveTo(0, -0.128, -0.012, -0.115);
+      s.quadraticCurveTo(-0.03, -0.06, -0.088, 0.09);
+      s.closePath();
+      const geo = new THREE.ExtrudeGeometry(s, {
+        depth: 0.07,
+        bevelEnabled: true,
+        bevelThickness: 0.012,
+        bevelSize: 0.012,
+        bevelSegments: 3,
+      });
+      geo.rotateX(Math.PI / 2);
+      geo.translate(0, 0.07, 0);
+      this.tintGeoVertical(geo, mp.palmTop, mp.palmBottom);
+      const rice = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+      const nori = tintedSlab(0.078, 0.052, 0.014, 0.008, '#2b2b28', '#1c1c1a');
+      nori.position.set(0, 0.062, 0.055);
+      const sesameMat = new THREE.MeshBasicMaterial({ color: mp.trim2 ?? '#e0862c' });
+      const sesameGeo = new THREE.SphereGeometry(0.0045, 8, 6);
+      for (const [sx, sy, sz] of [
+        [-0.05, 0.098, 0.02],
+        [0.048, 0.1, 0.01],
+        [-0.02, 0.1, -0.06],
+        [0.026, 0.096, -0.03],
+      ] as const) {
+        const ses = new THREE.Mesh(sesameGeo, sesameMat);
+        ses.position.set(sx, sy, sz);
+        grp.add(ses);
+      }
+      grp.add(rice, nori);
+    });
+
+    // 蒸汽波卡带：扁盒 + 标签窗 + 双卷轴
+    addShape('cassette', (grp) => {
+      const mp = deskSkins.analog.mouse;
+      grp.add(tintedSlab(0.185, 0.24, 0.075, 0.016, mp.palmTop, mp.palmBottom));
+      const label = tintedSlab(0.13, 0.095, 0.012, 0.008, mp.trim ?? '#e58aa0', mp.trim ?? '#e58aa0');
+      label.position.set(0, 0.076, -0.012);
+      grp.add(label);
+      const reelGeo = new THREE.CylinderGeometry(0.019, 0.019, 0.016, 18);
+      const hubGeo = new THREE.CylinderGeometry(0.0065, 0.0065, 0.017, 10);
+      const reelMat = new THREE.MeshBasicMaterial({ color: mp.trim2 ?? '#5d437e' });
+      const hubMat = new THREE.MeshBasicMaterial({ color: '#f5f2ea' });
+      for (const rx of [-0.038, 0.038]) {
+        const reel = new THREE.Mesh(reelGeo, reelMat);
+        reel.position.set(rx, 0.08, -0.012);
+        const hub = new THREE.Mesh(hubGeo, hubMat);
+        hub.position.copy(reel.position);
+        grp.add(reel, hub);
+      }
+    });
+  }
+
   public setAccentColors(primaryHex: string, rightHex: string): void {
     this.hitColor.set(primaryHex);
     this.rightBtnColor.set(rightHex);
@@ -1952,6 +2156,12 @@ export class KeyboardAndMouse3D {
     this.mouseSeamMat.color.set(this.mouseSkinId === 'classic' ? '#8e9099' : pal.seam);
     this.wheelBaseColor.set(this.mouseSkinId === 'classic' ? '#555966' : pal.wheel);
     this.wheelMat.color.copy(this.wheelBaseColor);
+    // 切换鼠标造型：oval 显示经典部件，其余显示对应主题造型
+    const shape = resolveDeskSkin(this.mouseSkinId).mouseShape;
+    this.ovalCore.visible = shape === 'oval';
+    for (const [id, grp] of this.altShapes) {
+      grp.visible = id === shape;
+    }
   }
 
   public setTrackpad(enabled: boolean): void {
@@ -2021,6 +2231,12 @@ export class KeyboardAndMouse3D {
     const CAP = U * (mac ? 0.92 : 0.87);
     const W = layout.totalUnits * U + 0.14;
     const D = layout.totalRows * U + 0.14;
+    // 分体键盘（split 皮肤）：底座左右分块 + 缝隙螺旋航空线 + 右侧按键整体位移
+    const skin = resolveDeskSkin(this.keyboardSkinId);
+    const split = skin.split;
+    const gapG = split ? 0.055 : 0;
+    const splitU = split ? Math.floor(layout.totalUnits * 0.62) : -1;
+    const splitX = split ? (splitU - layout.totalUnits * 0.5) * U : 0;
     this.boardWidth = W;
     this.boardH = mac ? 0.042 : 0.112;
     this.capH = mac ? 0.016 : layoutId === '108' ? 0.048 : layoutId === '98' ? 0.052 : 0.056;
@@ -2050,29 +2266,77 @@ export class KeyboardAndMouse3D {
     this.boardDisposables.push(kbShadowGeo);
 
     // Merge baseChassis + topBezel + plate into 1 single vertex-colored draw call!
-    const baseGeo = makeRoundedSlabGeo(W, D, this.boardH, 0.068, 0);
-    const bezelGeo = makeRoundedSlabGeo(W - 0.014, D - 0.014, 0.014, 0.060, this.boardH - 0.008);
-    const plateGeo = makeRoundedSlabGeo(W - 0.062, D - 0.062, 0.008, 0.044, this.boardH + 0.004);
-    const chassisGeo = mergeStaticGeometries([
-      { geo: baseGeo, color: pal.base3d },
-      { geo: bezelGeo, color: pal.bezel3d },
-      { geo: plateGeo, color: pal.plate3d },
-    ]);
+    let chassisGeo: THREE.BufferGeometry;
+    if (split) {
+      const mkHalfGeos = (hw: number, cx: number) => {
+        const b = makeRoundedSlabGeo(hw, D, this.boardH, 0.068, 0);
+        b.translate(cx, 0, 0);
+        const z = makeRoundedSlabGeo(hw - 0.014, D - 0.014, 0.014, 0.06, this.boardH - 0.008);
+        z.translate(cx, 0, 0);
+        const p = makeRoundedSlabGeo(hw - 0.062, D - 0.062, 0.008, 0.044, this.boardH + 0.004);
+        p.translate(cx, 0, 0);
+        return [
+          { geo: b, color: pal.base3d },
+          { geo: z, color: pal.bezel3d },
+          { geo: p, color: pal.plate3d },
+        ];
+      };
+      const leftW = splitX + W / 2 - gapG / 2;
+      const rightW = W / 2 - splitX - gapG / 2;
+      chassisGeo = mergeStaticGeometries([
+        ...mkHalfGeos(leftW, -W / 2 + leftW / 2),
+        ...mkHalfGeos(rightW, splitX + gapG / 2 + rightW / 2 + gapG),
+      ]);
+    } else {
+      const baseGeo = makeRoundedSlabGeo(W, D, this.boardH, 0.068, 0);
+      const bezelGeo = makeRoundedSlabGeo(W - 0.014, D - 0.014, 0.014, 0.06, this.boardH - 0.008);
+      const plateGeo = makeRoundedSlabGeo(W - 0.062, D - 0.062, 0.008, 0.044, this.boardH + 0.004);
+      chassisGeo = mergeStaticGeometries([
+        { geo: baseGeo, color: pal.base3d },
+        { geo: bezelGeo, color: pal.bezel3d },
+        { geo: plateGeo, color: pal.plate3d },
+      ]);
+      baseGeo.dispose();
+      bezelGeo.dispose();
+      plateGeo.dispose();
+    }
     if (mac) {
       // Bake a broad anodized-aluminum highlight into the shared chassis vertex colors.
       const position = chassisGeo.attributes.position;
       const color = chassisGeo.attributes.color;
       for (let i = 0; i < color.count; i++) {
-        const light = 0.94 + (0.20 * position.getX(i)) / W - (0.15 * position.getZ(i)) / D;
+        const light = 0.94 + (0.2 * position.getX(i)) / W - (0.15 * position.getZ(i)) / D;
         color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
       }
     }
-    baseGeo.dispose();
-    bezelGeo.dispose();
-    plateGeo.dispose();
     const chassisMesh = new THREE.Mesh(chassisGeo, this.chassisMat);
     this.boardDisposables.push(chassisGeo);
     this.boardGroup.add(kbShadow, chassisMesh);
+
+    // 分体缝隙内的螺旋航空线（CatmullRom + Tube）
+    if (split) {
+      const pts: THREE.Vector3[] = [];
+      const segs = 16;
+      const zTop = -D / 2 + 0.03;
+      const zBot = D / 2 - 0.03;
+      for (let i = 0; i < segs; i++) {
+        const t = i / (segs - 1);
+        pts.push(
+          new THREE.Vector3(
+            splitX + Math.cos(t * Math.PI * 7) * 0.0075,
+            0.045 + Math.sin(t * Math.PI * 5) * 0.02,
+            zTop + (zBot - zTop) * t,
+          ),
+        );
+      }
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 72, 0.0085, 8, false);
+      this.splitCableMat.color.set(split.cableColor);
+      this.splitCableMesh = new THREE.Mesh(tube, this.splitCableMat);
+      this.boardDisposables.push(tube);
+      this.boardGroup.add(this.splitCableMesh);
+    } else {
+      this.splitCableMesh = null;
+    }
 
     // Single Texture Atlas + 2 InstancedMeshes for ALL keycaps (2 draw calls total!)
     const keyCount = layout.keys.length;
@@ -2108,7 +2372,8 @@ export class KeyboardAndMouse3D {
       const screenU = isCatFacing ? layout.totalUnits - uCenter : uCenter;
       const screenR = isCatFacing ? layout.totalRows - rCenter : rCenter;
 
-      const x = (screenU - layout.totalUnits * 0.5) * U;
+      const x =
+        (screenU - layout.totalUnits * 0.5) * U + (split && screenU > splitU ? gapG : 0);
       const z = (screenR - layout.totalRows * 0.5) * U;
       const scaleX = Math.max(0.06, spec.uWidth * U - (U - CAP));
       const scaleY = this.capH;
@@ -2179,8 +2444,57 @@ export class KeyboardAndMouse3D {
     this.privacyPlate.visible = false;
     this.boardGroup.add(this.privacyPlate);
 
+    this.refreshDeskMatAndWrist(skin, W + gapG, D);
     this.deskGroup.updateMatrixWorld(false);
     this.boardGroup.updateMatrixWorld(false);
+  }
+
+  /** 主题桌垫（CanvasTexture 平面）+ 同色腕托，随皮肤与布局尺寸重建。 */
+  private refreshDeskMatAndWrist(skin: DeskSkin, boardW: number, D: number): void {
+    if (this.deskMatMesh) {
+      this.deskMatMesh.removeFromParent();
+      this.deskMatMesh = null;
+    }
+    if (this.deskWristMesh) {
+      this.deskWristMesh.removeFromParent();
+      this.deskWristMesh = null;
+    }
+    if (skin.mat) {
+      const left = this.mouseHome.x - 0.3;
+      const right = this.boardGroup.position.x + boardW / 2 + 0.2;
+      const zNear = this.boardGroup.position.z + D / 2 + 0.32;
+      const zFar = this.boardGroup.position.z - D / 2 - 0.18;
+      const matW = right - left;
+      const matD = zNear - zFar;
+      const cw = 640;
+      const ch = Math.max(64, Math.round((cw * matD) / matW));
+      const cv = document.createElement('canvas');
+      cv.width = cw;
+      cv.height = ch;
+      const g = cv.getContext('2d');
+      if (g) {
+        paintDeskMatCanvas(g, cw, ch, skin.mat);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const geo = new THREE.PlaneGeometry(matW, matD);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set((left + right) / 2, 0.001, (zNear + zFar) / 2);
+        mesh.renderOrder = 1;
+        this.deskGroup.add(mesh);
+        this.deskMatMesh = mesh;
+        this.boardDisposables.push(geo, tex, mat);
+      }
+    }
+    if (skin.wristRest) {
+      const geo = makeRoundedSlabGeo(boardW * 0.94, 0.075, 0.034, 0.032, 0);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: skin.wristRest }));
+      mesh.position.set(0, 0, D / 2 + 0.055);
+      this.boardGroup.add(mesh);
+      this.deskWristMesh = mesh;
+      this.boardDisposables.push(geo);
+    }
   }
 
   public getLayoutId(): KeyboardLayoutId {
@@ -2653,6 +2967,20 @@ export class KeyboardAndMouse3D {
     this.chassisMat.dispose();
     this.tabletPadTex.dispose();
     this.kbShadowMat.dispose();
+    this.splitCableMat.dispose();
+    for (const grp of this.altShapes.values()) {
+      grp.traverse((obj: THREE.Object3D) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const mat = mesh.material;
+        if (Array.isArray(mat)) {
+          for (const m of mat) m.dispose();
+        } else if (mat) {
+          mat.dispose();
+        }
+      });
+    }
+    this.altShapes.clear();
     disposeKeyboardCaches();
   }
 }
