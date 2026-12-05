@@ -2165,10 +2165,15 @@ export class KeyboardAndMouse3D {
   }
 
   public setTrackpad(enabled: boolean): void {
+    const changed = this.pad.enabled !== enabled;
     this.pad.setEnabled(enabled);
     this.padGroup.visible = enabled;
     this.mouseShape.visible = !enabled;
     if (!enabled) this.padDots.count = 0;
+    // 桌垫覆盖范围随触控板出现/收起变化；状态未变时无需重复重建（设置会频繁下发）
+    if (changed) {
+      this.rebuildBoard(this.layoutId, this.orientation, this.whiteKeyboard, true);
+    }
   }
 
   public setContacts(points: readonly PadPoint[]): void {
@@ -2182,10 +2187,16 @@ export class KeyboardAndMouse3D {
     this.padDots.instanceMatrix.needsUpdate = true;
   }
 
-  public rebuildBoard(layoutId: KeyboardLayoutId, orientation: KeyboardOrientation, white = false): void {
+  public rebuildBoard(
+    layoutId: KeyboardLayoutId,
+    orientation: KeyboardOrientation,
+    white = false,
+    force = false,
+  ): void {
     white = white && layoutId === 'macbook';
     // Skip redundant rebuild if nothing changed and meshes already exist
     if (
+      !force &&
       this.sideInstanced &&
       this.layoutId === layoutId &&
       this.orientation === orientation &&
@@ -2234,7 +2245,7 @@ export class KeyboardAndMouse3D {
     // 分体键盘（split 皮肤）：底座左右分块 + 缝隙螺旋航空线 + 右侧按键整体位移
     const skin = resolveDeskSkin(this.keyboardSkinId);
     const split = skin.split;
-    const gapG = split ? 0.055 : 0;
+    const gapG = split ? 0.14 : 0;
     const splitU = split ? Math.floor(layout.totalUnits * 0.62) : -1;
     const splitX = split ? (splitU - layout.totalUnits * 0.5) * U : 0;
     this.boardWidth = W;
@@ -2258,8 +2269,8 @@ export class KeyboardAndMouse3D {
     );
     this.tabletGroup.position.copy(this.tabletHome);
 
-    // Soft grounded desk shadow under keyboard
-    const kbShadowGeo = new THREE.PlaneGeometry(W * 1.18, D * 1.38);
+    // Soft grounded desk shadow under keyboard（略大于键盘即可，过大反而撑爆桌垫取景）
+    const kbShadowGeo = new THREE.PlaneGeometry(W * 1.04, D * 1.06);
     const kbShadow = new THREE.Mesh(kbShadowGeo, this.kbShadowMat);
     kbShadow.rotation.x = -Math.PI / 2;
     kbShadow.position.set(0, 0.002, 0.025);
@@ -2460,10 +2471,33 @@ export class KeyboardAndMouse3D {
       this.deskWristMesh = null;
     }
     if (skin.mat) {
-      const left = this.mouseHome.x - 0.3;
-      const right = this.boardGroup.position.x + boardW / 2 + 0.2;
-      const zNear = this.boardGroup.position.z + D / 2 + 0.32;
-      const zFar = this.boardGroup.position.z - D / 2 - 0.18;
+      // 桌垫必须完整包住键盘、鼠标和触控板：触控板在键盘左侧，旧边界只按
+      // 鼠标位置估算，开启触控板时触控板会悬空在桌垫外。这里按触控板与
+      // 鼠标的真实包围盒计入四周余量（触控板关闭时不预留其位置，避免桌垫
+      // 无谓变宽）。右缘余量收紧到 0.20，避免桌垫描边被画面边缘切断。
+      this.padGroup.updateMatrixWorld(false);
+      const padBox = new THREE.Box3().setFromObject(this.padGroup);
+      if (this.pad.enabled) {
+        // 触控板随 mouseGroup 在帧循环里被挪到 padHome，重建瞬间 mouseGroup
+        // 还停在 mouseHome；包围盒按目标位置平移，桌垫才能盖住真实触控板位置
+        padBox.translate(new THREE.Vector3().copy(this.padHome).sub(this.mouseGroup.position));
+      }
+      const mouseBox = new THREE.Box3().setFromObject(this.mouseShape);
+      const padL = this.pad.enabled ? padBox.min.x - 0.10 : Infinity;
+      const padFar = this.pad.enabled ? padBox.min.z - 0.15 : Infinity;
+      const padNear = this.pad.enabled ? padBox.max.z + 0.15 : -Infinity;
+      const left = Math.min(this.mouseHome.x - 0.36, padL);
+      const right = this.boardGroup.position.x + boardW / 2 + 0.20;
+      const zNear = Math.max(
+        this.boardGroup.position.z + D / 2 + 0.32,
+        padNear,
+        mouseBox.max.z + 0.26,
+      );
+      const zFar = Math.min(
+        this.boardGroup.position.z - D / 2 - 0.26,
+        padFar,
+        mouseBox.min.z - 0.26,
+      );
       const matW = right - left;
       const matD = zNear - zFar;
       const cw = 640;
@@ -2488,9 +2522,12 @@ export class KeyboardAndMouse3D {
       }
     }
     if (skin.wristRest) {
-      const geo = makeRoundedSlabGeo(boardW * 0.94, 0.075, 0.034, 0.032, 0);
+      // 分体皮肤右半块整体右移，腕托同步右移半个间隙并加宽到与键帽两端对齐
+      const gap = skin.split ? 0.14 : 0;
+      const wristW = boardW * (gap ? 1 : 0.94);
+      const geo = makeRoundedSlabGeo(wristW, 0.075, 0.034, 0.032, 0);
       const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: skin.wristRest }));
-      mesh.position.set(0, 0, D / 2 + 0.055);
+      mesh.position.set(gap / 2, 0, D / 2 + 0.055);
       this.boardGroup.add(mesh);
       this.deskWristMesh = mesh;
       this.boardDisposables.push(geo);

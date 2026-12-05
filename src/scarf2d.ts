@@ -208,6 +208,31 @@ export class Scarf2D {
       ctx.restore();
     }
 
+    // 2b) 圣诞红白条纹：沿围巾弧线画几道白色织纹（仅 strap === 'christmas'）
+    if (this.config.strap === 'christmas') {
+      const bez = (t: number, off: number): [number, number] => {
+        const mt = 1 - t;
+        const x = mt * mt * -rx + t * t * rx;
+        const y = mt * mt * off + 2 * mt * t * (dip + 5 + off) + t * t * off;
+        return [x, y];
+      };
+      ctx.save();
+      ctx.strokeStyle = 'rgba(252, 246, 235, 0.92)';
+      ctx.lineWidth = 5.2;
+      ctx.lineCap = 'butt';
+      for (const c of [0.1, 0.28, 0.46, 0.64, 0.82]) {
+        ctx.beginPath();
+        const steps = 6;
+        for (let i = 0; i <= steps; i++) {
+          const [px, py] = bez(c + (i / steps) * 0.06, -0.4);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // 3) 垂下的一角（随头部惯性摆动）+ 流苏
     ctx.save();
     ctx.translate(rx * 0.52, dip + 2);

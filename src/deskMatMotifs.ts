@@ -104,7 +104,9 @@ export function paintDeskMatCanvas(g: CanvasRenderingContext2D, w: number, h: nu
   } else {
     g.fillStyle = mat.base;
   }
-  roundRectPath(g, 0, 0, w, h, 14);
+  // 内缩 2px：4px 包边描边原本一半落在画布外，看起来像桌垫边缘缺了一条边
+  const edgeInset = 2;
+  roundRectPath(g, edgeInset, edgeInset, w - edgeInset * 2, h - edgeInset * 2, 14);
   g.fill();
   g.strokeStyle = mat.edge;
   g.lineWidth = 4;

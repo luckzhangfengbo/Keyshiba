@@ -286,6 +286,7 @@
                 <button class="collar-swatch swatch-blue" data-collar="blue" data-i18n-title="menu.collar_blue" title="蓝" aria-label="Blue" type="button"></button>
                 <button class="collar-swatch swatch-pink" data-collar="pink" data-i18n-title="menu.collar_pink" title="粉" aria-label="Pink" type="button"></button>
                 <button class="collar-swatch swatch-green" data-collar="green" data-i18n-title="menu.collar_green" title="绿" aria-label="Green" type="button"></button>
+                <button class="collar-swatch swatch-christmas" data-collar="christmas" data-i18n-title="menu.collar_christmas" title="圣诞红条纹" aria-label="Christmas" type="button"></button>
               </div>
             </div>
 
@@ -934,10 +935,39 @@
             <span class="panel-intro-paw">🎨</span>
           </div>
 
-          <section class="menu-card" id="kb-skin-card">
-            <div class="card-head">
-              <span class="card-title" data-i18n="menu.section_kb_skins">⌨️ 键盘皮肤</span>
+          <!-- 节日套装：一键穿戴（挂饰+围巾+键盘+鼠标），限时高亮 -->
+          <section class="menu-card christmas-set-card" id="christmas-set-card">
+            <div class="christmas-set-head">
+              <span class="christmas-set-emoji" aria-hidden="true">🎄</span>
+              <span class="card-title-group">
+                <span class="card-title" data-i18n="menu.christmas_set">圣诞套装 · 冬日礼物局</span>
+                <span class="christmas-set-limited hidden" id="christmas-set-limited" data-i18n="menu.christmas_set_limited">限时</span>
+              </span>
             </div>
+            <p class="christmas-set-desc" data-i18n="menu.christmas_set_desc">圣诞帽 + 小外套 + 红白条纹围巾，配 Noel 键帽、礼物盒鼠标与雪花桌垫，一键全套换装。</p>
+            <button class="christmas-set-btn" id="btn-christmas-set" data-christmas-set="apply" type="button" data-i18n="menu.christmas_set_apply">一键穿戴</button>
+          </section>
+
+          <section class="menu-card collapsible-section is-collapsed" id="kb-skin-card" data-collapse-card="kb-skins">
+            <button
+              class="card-head section-collapse-head"
+              data-collapse-toggle="kb-skins"
+              type="button"
+              aria-expanded="false"
+              data-i18n-title="menu.section_toggle_title"
+              title="展开 / 折叠"
+            >
+              <span class="card-title-group">
+                <span class="card-title" data-i18n="menu.section_kb_skins">⌨️ 键盘皮肤</span>
+                <span class="section-summary-pill" id="kb-skins-summary-pill"></span>
+              </span>
+              <span class="card-head-right">
+                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6"></path>
+                </svg>
+              </span>
+            </button>
+            <div class="section-collapse-body">
             <div class="skin-grid" id="kb-skin-grid">
               <button class="skin-card active" data-kbskin="classic" type="button" aria-pressed="true">
                 <canvas class="skin-thumb" data-thumb-skin="classic" width="150" height="58" aria-hidden="true"></canvas>
@@ -972,12 +1002,29 @@
                 <span class="skin-card-name" data-i18n="menu.skin_analog">模拟梦境</span>
               </button>
             </div>
+            </div>
           </section>
 
-          <section class="menu-card" id="mouse-skin-card">
-            <div class="card-head">
-              <span class="card-title" data-i18n="menu.section_mouse_skins">🖱️ 鼠标皮肤</span>
-            </div>
+          <section class="menu-card collapsible-section is-collapsed" id="mouse-skin-card" data-collapse-card="mouse-skins">
+            <button
+              class="card-head section-collapse-head"
+              data-collapse-toggle="mouse-skins"
+              type="button"
+              aria-expanded="false"
+              data-i18n-title="menu.section_toggle_title"
+              title="展开 / 折叠"
+            >
+              <span class="card-title-group">
+                <span class="card-title" data-i18n="menu.section_mouse_skins">🖱️ 鼠标皮肤</span>
+                <span class="section-summary-pill" id="mouse-skins-summary-pill"></span>
+              </span>
+              <span class="card-head-right">
+                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6"></path>
+                </svg>
+              </span>
+            </button>
+            <div class="section-collapse-body">
             <div class="skin-grid" id="mouse-skin-grid">
               <button class="skin-card active" data-mouseskin="classic" type="button" aria-pressed="true">
                 <canvas class="skin-thumb" data-thumb-skin="classic" width="150" height="58" aria-hidden="true"></canvas>
@@ -1011,6 +1058,31 @@
                 <canvas class="skin-thumb" data-thumb-skin="analog" width="150" height="58" aria-hidden="true"></canvas>
                 <span class="skin-card-name" data-i18n="menu.skin_analog">模拟梦境</span>
               </button>
+            </div>
+            </div>
+          </section>
+
+          <section class="menu-card collapsible-section is-collapsed" id="charm-card" data-collapse-card="charms">
+            <button
+              class="card-head section-collapse-head"
+              data-collapse-toggle="charms"
+              type="button"
+              aria-expanded="false"
+              data-i18n-title="menu.section_toggle_title"
+              title="展开 / 折叠"
+            >
+              <span class="card-title-group">
+                <span class="card-title" data-i18n="menu.section_charms">🧷 挂饰</span>
+                <span class="section-summary-pill" id="charms-summary-pill"></span>
+              </span>
+              <span class="card-head-right">
+                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6"></path>
+                </svg>
+              </span>
+            </button>
+            <div class="section-collapse-body">
+            <div class="skin-grid charm-grid" id="charm-grid"></div>
             </div>
           </section>
         </div>

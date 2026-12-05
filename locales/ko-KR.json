@@ -78,6 +78,7 @@
     "collar_blue": "파랑",
     "collar_pink": "분홍",
     "collar_green": "초록",
+    "collar_christmas": "크리스마스",
     "headphone_label": "게이밍 헤드셋",
     "headphone_off": "끄기",
     "headphone_auto": "🎮 게임 자동",
@@ -270,7 +271,28 @@
     "skin_desc_striker": "백색과 남색 키캡, 농구공 마우스, 분할 키보드",
     "skin_desc_retro": "GMK 9009 베이지와 코랄, 볼 마우스, 도트 데스크매트",
     "skin_desc_bento": "크림과 청록 벤토 색감, 삼각김밥 마우스, 칸막이 데스크매트",
-    "skin_desc_analog": "시티팝 그라데이션, 카세트 마우스, 분할 키보드"
+    "skin_desc_analog": "시티팝 그라데이션, 카세트 마우스, 분할 키보드",
+    "christmas_set": "🎄 크리스마스 세트 · 겨울 선물 책상",
+    "christmas_set_desc": "산타 모자 + 스웨터 + 빨강·흰 줄무늬 스카프, Noel 키캡·선물상자 마우스·눈 데스크매트까지 한 번에 착용.",
+    "christmas_set_apply": "한 번에 착용",
+    "christmas_set_active": "✓ 착용 중",
+    "christmas_set_remove": "한 번에 벗기",
+    "christmas_set_limited": "한정",
+    "section_charms": "🧷 참",
+    "charm_none": "없음",
+    "charm_desc_none": "참을 달지 않음",
+    "charm_sky": "스카이블루",
+    "charm_desc_sky": "하늘색 코드 · 블루 카라비너 · 직물 태그",
+    "charm_ink": "잉크 블랙",
+    "charm_desc_ink": "검정 코드 · 매트 블랙 클립 · 직물 태그",
+    "charm_forest": "포레스트 그린",
+    "charm_desc_forest": "초록 코드 · 그린 카라비너 · 직물 태그",
+    "charm_slate": "슬레이트",
+    "charm_desc_slate": "회청색 코드 · 실버 클립 · 직물 태그",
+    "charm_blossom": "사쿠라 핑크",
+    "charm_desc_blossom": "핑크 코드 · 핑크 카라비너 · 직물 태그",
+    "charm_honey": "허니 오렌지",
+    "charm_desc_honey": "오렌지 코드 · 오렌지 클립 · 직물 태그"
   },
   "privacy": {
     "keys_hidden": "🔒 비밀번호 입력 중 · 키 숨김",
@@ -295,7 +317,8 @@
     "plush-cat-pink": "🌸 인형 핑크",
     "plush-cat-frog": "🐸 인형 개구리",
     "plush-cat-toy": "🎩 인형 실해트",
-    "plush-cat-heart": "💗 인형 하트"
+    "plush-cat-heart": "💗 인형 하트",
+    "plush-cat-christmas": "🎄 인형 크리스마스"
   },
   "toast": {
     "checking": "🔍 업데이트 확인 중...",

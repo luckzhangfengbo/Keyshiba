@@ -312,6 +312,8 @@ pub fn normalize_collar_color(raw: &str) -> String {
         "blue" => "blue".to_string(),
         "pink" => "pink".to_string(),
         "green" => "green".to_string(),
+        // 圣诞套装：红白条纹围巾（与前端 CollarColorId / NAME_TAG_STRAPS 一致）
+        "christmas" => "christmas".to_string(),
         _ => "none".to_string(),
     }
 }
@@ -332,10 +334,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "calico" => "花卷",
             "tuxedo" => "奥利奥",
             "siamese" => "煤球",
-            "shiba-inu" => "柴柴",
             "corgi" => "短腿",
-            "golden" => "金金",
-            "schnauzer" => "小雪",
             "mochi-panda" => "团子",
             "cocoa-bear" => "可可",
             _ => "",
@@ -348,10 +347,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "calico" => "Mochi",
             "tuxedo" => "Oreo",
             "siamese" => "Mocha",
-            "shiba-inu" => "Shiba",
             "corgi" => "Corky",
-            "golden" => "Goldie",
-            "schnauzer" => "Pepper",
             "mochi-panda" => "Dango",
             "cocoa-bear" => "Cocoa",
             _ => "",
@@ -540,6 +536,23 @@ pub fn default_mouse_skin() -> String {
     "classic".to_string()
 }
 
+pub fn default_charm() -> String {
+    "none".to_string()
+}
+
+pub fn normalize_charm(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "plush-cat-unicorn" | "plush-cat-pink" | "plush-cat-frog" | "plush-cat-toy"
+        | "plush-cat-christmas" => raw.trim().to_ascii_lowercase(),
+        // 旧版「颜色挂饰」配置平滑迁移（目标已下架的旧值归入 none）
+        "sky" => "plush-cat-unicorn".to_string(),
+        "ink" => "plush-cat-toy".to_string(),
+        "forest" => "plush-cat-frog".to_string(),
+        "blossom" => "plush-cat-pink".to_string(),
+        _ => "none".to_string(),
+    }
+}
+
 pub fn normalize_desk_skin(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
         "christmas" | "cny" | "olivia" | "striker" | "retro" | "bento" | "analog" => {
@@ -696,6 +709,8 @@ pub struct AppSettings {
     pub keyboard_skin: String,
     #[serde(default = "default_mouse_skin")]
     pub mouse_skin: String,
+    #[serde(default = "default_charm")]
+    pub charm: String,
     #[serde(default = "default_keyboard_orientation")]
     pub keyboard_orientation: String,
     #[serde(default = "default_privacy_password_guard")]
@@ -781,6 +796,7 @@ impl Default for AppSettings {
             white_keyboard: false,
             keyboard_skin: default_keyboard_skin(),
             mouse_skin: default_mouse_skin(),
+            charm: default_charm(),
             keyboard_orientation: default_keyboard_orientation(),
             privacy_password_guard: default_privacy_password_guard(),
             tail_key_mode: default_tail_key_mode(),
@@ -857,6 +873,7 @@ pub fn load_settings() -> AppSettings {
             parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
             parsed.keyboard_skin = normalize_desk_skin(&parsed.keyboard_skin);
             parsed.mouse_skin = normalize_desk_skin(&parsed.mouse_skin);
+            parsed.charm = normalize_charm(&parsed.charm);
             parsed.tail_key_mode = normalize_tail_key_mode(&parsed.tail_key_mode);
             parsed.tail_key_ids = normalize_tail_key_ids(&parsed.tail_key_ids);
             parsed.render_mode = normalize_render_mode(&parsed.render_mode);

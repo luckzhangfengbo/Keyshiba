@@ -78,6 +78,7 @@
     "collar_blue": "蓝",
     "collar_pink": "粉",
     "collar_green": "绿",
+    "collar_christmas": "圣诞",
     "headphone_label": "耳机造型",
     "headphone_off": "关闭",
     "headphone_auto": "🎮 游戏自动",
@@ -270,7 +271,28 @@
     "skin_desc_striker": "武士蓝白键帽 · 篮球鼠标 · 分体键盘",
     "skin_desc_retro": "GMK 9009 米白珊瑚粉 · 滚球鼠标 · 圆点桌垫",
     "skin_desc_bento": "暖奶白蓝绿便当配色 · 三角饭团鼠标 · 格纹桌垫",
-    "skin_desc_analog": "蒸汽波粉青渐变 · 卡带鼠标 · 分体键盘"
+    "skin_desc_analog": "蒸汽波粉青渐变 · 卡带鼠标 · 分体键盘",
+    "christmas_set": "🎄 圣诞套装 · 冬日礼物局",
+    "christmas_set_desc": "圣诞帽 + 小外套 + 红白条纹围巾，配 Noel 键帽、礼物盒鼠标与雪花桌垫，一键全套换装。",
+    "christmas_set_apply": "一键穿戴",
+    "christmas_set_active": "✓ 已穿戴",
+    "christmas_set_remove": "一键脱下",
+    "christmas_set_limited": "限时",
+    "section_charms": "🧷 挂饰",
+    "charm_none": "无挂饰",
+    "charm_desc_none": "不佩戴挂饰",
+    "charm_sky": "晴空蓝",
+    "charm_desc_sky": "天蓝挂绳 · 蓝色登山扣 · 织带吊牌",
+    "charm_ink": "墨黑",
+    "charm_desc_ink": "黑色挂绳 · 哑光黑扣 · 织带吊牌",
+    "charm_forest": "森绿",
+    "charm_desc_forest": "草绿挂绳 · 绿色登山扣 · 织带吊牌",
+    "charm_slate": "岩灰",
+    "charm_desc_slate": "灰蓝挂绳 · 银色登山扣 · 织带吊牌",
+    "charm_blossom": "樱粉",
+    "charm_desc_blossom": "樱粉挂绳 · 粉色登山扣 · 织带吊牌",
+    "charm_honey": "蜜橙",
+    "charm_desc_honey": "蜜橙挂绳 · 橙色登山扣 · 织带吊牌"
   },
   "privacy": {
     "keys_hidden": "🔒 密码输入中 · 已隐藏按键",
@@ -295,7 +317,8 @@
     "plush-cat-pink": "🌸 挂饰·粉帽",
     "plush-cat-frog": "🐸 挂饰·青蛙",
     "plush-cat-toy": "🎩 挂饰·礼帽",
-    "plush-cat-heart": "💗 挂饰·墨镜"
+    "plush-cat-heart": "💗 挂饰·墨镜",
+    "plush-cat-christmas": "🎄 挂饰·圣诞"
   },
   "toast": {
     "checking": "🔍 正在检查新版本...",

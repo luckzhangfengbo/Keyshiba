@@ -78,6 +78,7 @@
     "collar_blue": "藍",
     "collar_pink": "粉",
     "collar_green": "綠",
+    "collar_christmas": "聖誕",
     "headphone_label": "電競耳機",
     "headphone_off": "關閉",
     "headphone_auto": "🎮 遊戲自動",
@@ -270,7 +271,28 @@
     "skin_desc_striker": "武士藍白鍵帽 · 籃球滑鼠 · 分體鍵盤",
     "skin_desc_retro": "GMK 9009 米白珊瑚粉 · 滾球滑鼠 · 圓點桌墊",
     "skin_desc_bento": "暖奶白藍綠便當配色 · 三角飯糰滑鼠 · 格紋桌墊",
-    "skin_desc_analog": "蒸汽波粉青漸變 · 卡帶滑鼠 · 分體鍵盤"
+    "skin_desc_analog": "蒸汽波粉青漸變 · 卡帶滑鼠 · 分體鍵盤",
+    "christmas_set": "🎄 聖誕套裝 · 冬日禮物局",
+    "christmas_set_desc": "聖誕帽 + 小外套 + 紅白條紋圍巾，配 Noel 鍵帽、禮物盒滑鼠與雪花桌墊，一鍵全套換裝。",
+    "christmas_set_apply": "一鍵穿戴",
+    "christmas_set_active": "✓ 已穿戴",
+    "christmas_set_remove": "一鍵脫下",
+    "christmas_set_limited": "限時",
+    "section_charms": "🧷 掛飾",
+    "charm_none": "無掛飾",
+    "charm_desc_none": "不佩戴掛飾",
+    "charm_sky": "晴空藍",
+    "charm_desc_sky": "天藍掛繩 · 藍色登山扣 · 織帶吊牌",
+    "charm_ink": "墨黑",
+    "charm_desc_ink": "黑色掛繩 · 霧面黑扣 · 織帶吊牌",
+    "charm_forest": "森綠",
+    "charm_desc_forest": "草綠掛繩 · 綠色登山扣 · 織帶吊牌",
+    "charm_slate": "岩灰",
+    "charm_desc_slate": "灰藍掛繩 · 銀色登山扣 · 織帶吊牌",
+    "charm_blossom": "櫻粉",
+    "charm_desc_blossom": "櫻粉掛繩 · 粉色登山扣 · 織帶吊牌",
+    "charm_honey": "蜜橙",
+    "charm_desc_honey": "蜜橙掛繩 · 橙色登山扣 · 織帶吊牌"
   },
   "privacy": {
     "keys_hidden": "🔒 密碼輸入中 · 已隱藏按鍵",
@@ -295,7 +317,8 @@
     "plush-cat-pink": "🌸 掛飾·粉帽",
     "plush-cat-frog": "🐸 掛飾·青蛙",
     "plush-cat-toy": "🎩 掛飾·禮帽",
-    "plush-cat-heart": "💗 掛飾·墨鏡"
+    "plush-cat-heart": "💗 掛飾·墨鏡",
+    "plush-cat-christmas": "🎄 掛飾·聖誕"
   },
   "toast": {
     "checking": "🔍 正在檢查新版本...",

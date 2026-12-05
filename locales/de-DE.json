@@ -78,6 +78,7 @@
     "collar_blue": "Blau",
     "collar_pink": "Rosa",
     "collar_green": "Grün",
+    "collar_christmas": "Weihnachten",
     "headphone_label": "Gaming-Headset",
     "headphone_off": "Aus",
     "headphone_auto": "🎮 Auto",
@@ -270,7 +271,28 @@
     "skin_desc_striker": "Weiß & Samurai-Blau, Basketball-Maus, geteilte Tastatur",
     "skin_desc_retro": "GMK 9009 Beige & Koralle, Rollkugel-Maus, Punkte-Deskmat",
     "skin_desc_bento": "Creme & Petrol, Onigiri-Maus, Bento-Deskmat",
-    "skin_desc_analog": "Vaporwave-Verlauf, Kassetten-Maus, geteilte Tastatur"
+    "skin_desc_analog": "Vaporwave-Verlauf, Kassetten-Maus, geteilte Tastatur",
+    "christmas_set": "🎄 Weihnachtsset · Winter-Geschenke",
+    "christmas_set_desc": "Weihnachtsmütze + Pullover + rot-weiß gestreifter Schal, Noel-Tastenkappen, Geschenkbox-Maus und Schneedecke — alles auf einen Klick.",
+    "christmas_set_apply": "Alles anziehen",
+    "christmas_set_active": "✓ Angezogen",
+    "christmas_set_remove": "Set ausziehen",
+    "christmas_set_limited": "Limitiert",
+    "section_charms": "🧷 Anhänger",
+    "charm_none": "Keiner",
+    "charm_desc_none": "Ohne Anhänger",
+    "charm_sky": "Himmelblau",
+    "charm_desc_sky": "Blaue Schnur · blauer Karabiner · gewebtes Etikett",
+    "charm_ink": "Tintenschwarz",
+    "charm_desc_ink": "Schwarze Schnur · mattschwarzer Verschluss · gewebtes Etikett",
+    "charm_forest": "Waldgrün",
+    "charm_desc_forest": "Grüne Schnur · grüner Karabiner · gewebtes Etikett",
+    "charm_slate": "Schiefer",
+    "charm_desc_slate": "Schiefergraue Schnur · silberner Verschluss · gewebtes Etikett",
+    "charm_blossom": "Sakura-Rosa",
+    "charm_desc_blossom": "Rosa Schnur · rosa Karabiner · gewebtes Etikett",
+    "charm_honey": "Honigorange",
+    "charm_desc_honey": "Orange Schnur · oranger Verschluss · gewebtes Etikett"
   },
   "privacy": {
     "keys_hidden": "🔒 Passwort · Tasten verborgen",
@@ -295,7 +317,8 @@
     "plush-cat-pink": "🌸 Plüsch-Rosa",
     "plush-cat-frog": "🐸 Plüsch-Frosch",
     "plush-cat-toy": "🎩 Plüsch-Zylinder",
-    "plush-cat-heart": "💗 Plüsch-Herzbrille"
+    "plush-cat-heart": "💗 Plüsch-Herzbrille",
+    "plush-cat-christmas": "🎄 Plüsch-Weihnachten"
   },
   "toast": {
     "checking": "🔍 Suche nach Updates...",

@@ -17,7 +17,7 @@ export type CatNoseShape = 'cat' | 'round' | 'wide' | 'small' | 'none';
 export type CatMouthShape = 'w' | 'smile' | 'flat' | 'open' | 'blep' | 'none';
 export type CatEyebrowStyle = 'none' | 'soft' | 'thick' | 'angry' | 'worried';
 export type CatTailShape = 'default' | 'curl' | 'plume' | 'stub';
-export type CatHeadwear = 'hoodie' | 'toy-hat' | 'heart-glasses';
+export type CatHeadwear = 'hoodie' | 'toy-hat' | 'heart-glasses' | 'santa-set';
 
 export interface CatContourResolved {
   faceShape: CatFaceShape;
@@ -426,7 +426,10 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     accentColor: raw.accentColor || '#F59E42',
     accentSideColor: raw.accentSideColor || '#D97A2B',
     headwear:
-      raw.headwear === 'hoodie' || raw.headwear === 'toy-hat' || raw.headwear === 'heart-glasses'
+      raw.headwear === 'hoodie' ||
+      raw.headwear === 'toy-hat' ||
+      raw.headwear === 'heart-glasses' ||
+      raw.headwear === 'santa-set'
         ? raw.headwear
         : null,
     headwearColor: raw.headwearColor || null,
@@ -492,11 +495,6 @@ const PLUSH_CHARM_BASE: Omit<CatSkinConfig, 'id' | 'name'> = {
 export const PLUSH_CHARM_CATS: CatSkinConfig[] = [
   {
     ...PLUSH_CHARM_BASE,
-    id: 'plush-cat',
-    name: '挂饰·小黑',
-  },
-  {
-    ...PLUSH_CHARM_BASE,
     id: 'plush-cat-unicorn',
     name: '挂饰·独角兽',
     emoji: '🦄',
@@ -540,14 +538,17 @@ export const PLUSH_CHARM_CATS: CatSkinConfig[] = [
     lanyardColor: '#2c2f36',
   },
   {
+    // 圣诞三件套：红色圣诞帽 + 白绒边小外套 + 红白条纹围巾（围巾由 collarColor='christmas' 驱动）。
+    // 帽/衣用 headwear 渲染；不挂挂绳（围巾取代挂绳的位置）。
     ...PLUSH_CHARM_BASE,
-    id: 'plush-cat-heart',
-    name: '挂饰·墨镜',
-    emoji: '💗',
-    headwear: 'heart-glasses',
-    headwearColor: '#d64550',
-    headwearAccentColor: '#2c2f36',
-    lanyardColor: '#2c2f36',
+    id: 'plush-cat-christmas',
+    name: '挂饰·圣诞',
+    emoji: '🎄',
+    headwear: 'santa-set',
+    headwearColor: '#c43b31',
+    headwearAccentColor: '#f6f1e6',
+    headwearAccent2Color: '#e8b45c',
+    lanyard: false,
   },
 ];
 
@@ -581,46 +582,6 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     eyeColorTop: '#2563eb',
     accentColor: '#5cc8ff',
     accentSideColor: '#2563eb',
-  },
-  {
-    id: 'shiba-inu',
-    name: '柴犬',
-    emoji: '🐕',
-    builtin: true,
-    furColor: '#e2a45c',
-    outlineColor: '#7a5226',
-    pattern: 'tuxedo',
-    bellyBibColor: '#f7f1e0',
-    earOuterColor: '#d18f42',
-    earInnerColor: '#f0a9a0',
-    tailColor: '#e2a45c',
-    tailTipColor: '#f7f1e0',
-    tailFluffy: true,
-    eyeColorTop: '#5a3d22',
-    pupilShape: 'round',
-    noseShape: 'wide',
-    noseScale: 0.78,
-    noseColor: '#3c2b22',
-    mouthShape: 'smile',
-    whiskerColor: 'rgba(0, 0, 0, 0)',
-    whiskerLength: 0,
-    armColor: '#e2a45c',
-    pawColor: '#f7f1e0',
-    accentColor: '#f0b45a',
-    accentSideColor: '#c07f2c',
-    faceShape: 'fox',
-    earShape: 'tall',
-    earScale: 0.86,
-    earTilt: 0.04,
-    morphology: 'dog',
-    bodyLengthScale: 1.0,
-    snoutLength: 0.34,
-    snoutColor: '#f7f1e0',
-    tailShape: 'curl',
-    tailLengthScale: 0.80,
-    eyebrowDots: true,
-    eyebrowDotColor: '#f7f1e0',
-    bodyChubbiness: 1.02,
   },
   {
     id: 'corgi',
@@ -666,87 +627,6 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     legLengthScale: 0.62,
     faceBlaze: true,
     bodyChubbiness: 1.25,
-  },
-  {
-    id: 'golden',
-    name: '金毛',
-    emoji: '🦮',
-    builtin: true,
-    furColor: '#e6c184',
-    outlineColor: '#a5813f',
-    pattern: 'solid',
-    earOuterColor: '#d0a25c',
-    earInnerColor: '#d9b98a',
-    tailColor: '#e6c184',
-    tailFluffy: true,
-    eyeColorTop: '#5c4630',
-    pupilShape: 'round',
-    noseShape: 'wide',
-    noseScale: 0.85,
-    noseColor: '#33261c',
-    mouthShape: 'blep',
-    whiskerColor: 'rgba(0, 0, 0, 0)',
-    whiskerLength: 0,
-    armColor: '#e6c184',
-    pawColor: '#f5e9d2',
-    accentColor: '#eecb8e',
-    accentSideColor: '#bd944e',
-    faceShape: 'oval',
-    earShape: 'floppy',
-    earScale: 1.0,
-    earTilt: 0.02,
-    morphology: 'dog',
-    bodyLengthScale: 1.12,
-    snoutLength: 0.52,
-    snoutColor: '#f5e9d2',
-    tailShape: 'plume',
-    tailLengthScale: 1.05,
-    bodyChubbiness: 1.05,
-  },
-  {
-    id: 'schnauzer',
-    name: '雪纳瑞',
-    emoji: '🐕',
-    builtin: true,
-    furColor: '#4f5057',
-    outlineColor: '#2e2f34',
-    pattern: 'tuxedo',
-    bellyBibColor: '#d9d7d0',
-    earOuterColor: '#3f4046',
-    earInnerColor: '#43444a',
-    tailColor: '#4f5057',
-    tailTipColor: '#4f5057',
-    eyeColorTop: '#4d3d28',
-    pupilShape: 'round',
-    noseShape: 'wide',
-    noseScale: 0.80,
-    noseColor: '#211e1b',
-    mouthShape: 'smile',
-    whiskerColor: 'rgba(0, 0, 0, 0)',
-    whiskerLength: 0,
-    armColor: '#4f5057',
-    pawColor: '#d9d7d0',
-    accentColor: '#8f9098',
-    accentSideColor: '#3f4046',
-    faceShape: 'square',
-    headWidth: 1.05,
-    earShape: 'folded',
-    earScale: 0.68,
-    earSpacing: 0.88,
-    earTilt: 0.08,
-    eyebrowStyle: 'thick',
-    eyebrowColor: '#f2f0ea',
-    eyebrowDots: true,
-    eyebrowDotColor: '#f2f0ea',
-    morphology: 'dog',
-    bodyLengthScale: 0.94,
-    snoutLength: 0.42,
-    snoutColor: '#e8e6df',
-    muzzleTuft: true,
-    muzzleTuftColor: '#f2f0ea',
-    tailShape: 'stub',
-    tailLengthScale: 0.65,
-    legLengthScale: 0.92,
   },
   // 原创 CC0 角色：圆滚滚奶白熊猫「团子」。参数化矢量绘制，不含任何第三方素材。
   {
@@ -826,6 +706,6 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     tailLengthScale: 0.35,
   },
   // 毛绒挂饰系列（小黑猫挂饰 1:1 还原，安卓端 BUILTIN_WEB_CATS 共享）。
-  ...PLUSH_CHARM_CATS,
+  // 毛绒挂饰系列已从「伙伴图鉴」移出，改由「皮肤 → 挂饰」分区承载（见 charmSkins.ts）。
 ];
 

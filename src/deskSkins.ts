@@ -237,7 +237,7 @@ export const deskSkins: Record<DeskSkinId, DeskSkin> = {
     mouseShape: 'gift',
     mat: {
       base: '#eef3f6',
-      edge: '#c9d8e2',
+      edge: '#c43b31',
       motif: 'snow',
       motifColors: ['#ffffff', '#c43b31', '#2f6b4f'],
     },

@@ -19,7 +19,8 @@ import {
   type AgentCompanionEvent,
 } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
-import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
+import { DEFAULT_BUILTIN_CATS, PLUSH_CHARM_CATS, type CatSkinConfig } from './catSkins';
+import { normalizeCharmId } from './charmSkins';
 import {
   buildNameTagConfigForCat,
   resolveCatNameTagEntry,
@@ -97,6 +98,7 @@ interface AppSettings {
   whiteKeyboard?: boolean;
   keyboardSkin?: string;
   mouseSkin?: string;
+  charm?: string;
   keyboardOrientation: KeyboardOrientation;
   privacyPasswordGuard: boolean;
   tailKeyMode: TailKeyMode;
@@ -238,6 +240,7 @@ let settings: AppSettings = {
   whiteKeyboard: false,
   keyboardSkin: 'classic',
   mouseSkin: 'classic',
+  charm: 'none',
   keyboardOrientation: 'cat',
   privacyPasswordGuard: true,
   tailKeyMode: 'smart',
@@ -261,6 +264,29 @@ let settings: AppSettings = {
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
+
+/** 挂饰叠加：把挂饰的头饰/挂绳合并到当前伙伴外观，任何伙伴（猫/狗）都可佩戴，settings.catBreed 保持不变。 */
+function displayCatForSettings(
+  cat: CatSkinConfig | undefined,
+  charm: string | undefined,
+): CatSkinConfig | undefined {
+  if (!cat) return cat;
+  const charmId = normalizeCharmId(charm);
+  if (charmId === 'none') return cat;
+  const plush = PLUSH_CHARM_CATS.find((c) => c.id === charmId);
+  if (!plush) return cat;
+  const overlay: Partial<CatSkinConfig> = {
+    lanyard: plush.lanyard,
+    lanyardColor: plush.lanyardColor,
+  };
+  if (plush.headwear) {
+    overlay.headwear = plush.headwear;
+    overlay.headwearColor = plush.headwearColor;
+    overlay.headwearAccentColor = plush.headwearAccentColor;
+    overlay.headwearAccent2Color = plush.headwearAccent2Color;
+  }
+  return { ...cat, ...overlay };
+}
 
 const canvas = document.getElementById('pet-canvas') as HTMLCanvasElement;
 let canvas3d = document.getElementById('pet-canvas-3d') as HTMLCanvasElement;
@@ -380,6 +406,7 @@ const stageHost: HandoverStageHost | undefined = isTauriRuntime
     : undefined;
 let appliedCatId: string | null = null;
 let appliedCatSkin: CatSkinConfig | null = null;
+let appliedCharmId: string | null = null;
 
 function setAllPeekEdge(edge: PeekEdge): void {
   currentPeekEdge = edge;
@@ -1473,6 +1500,7 @@ function wants3DNow(): boolean {
 function syncEngine3DState(): void {
   if (!engine3d) return;
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  const displayCat = displayCatForSettings(activeCat, settings.charm);
   const kbLayout: KeyboardLayoutId = normalizeKeyboardLayout(settings.keyboardLayout);
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   const tailMode: TailKeyMode =
@@ -1486,14 +1514,15 @@ function syncEngine3DState(): void {
     settings.collarColor === 'red' ||
     settings.collarColor === 'blue' ||
     settings.collarColor === 'pink' ||
-    settings.collarColor === 'green'
+    settings.collarColor === 'green' ||
+    settings.collarColor === 'christmas'
       ? settings.collarColor
       : 'none';
 
   engine3d.showKeyBubbles = settings.showKeyBubbles;
   engine3d.setRenderStyle('3d');
-  if (activeCat && !engine3d.isHandoverActive()) {
-    engine3d.setCatSkin(activeCat);
+  if (displayCat && !engine3d.isHandoverActive()) {
+    engine3d.setCatSkin(displayCat);
   }
   engine3d.setCollar(activeCat?.id === 'dafeiyu' ? 'none' : collar);
   engine3d.setNameTag(
@@ -1527,6 +1556,7 @@ function syncEngine3DState(): void {
 function syncEngine2DState(): void {
   if (!engine) return;
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  const displayCat = displayCatForSettings(activeCat, settings.charm);
   const nextCatId = activeCat?.id || 'black';
   const kbLayout: KeyboardLayoutId = normalizeKeyboardLayout(settings.keyboardLayout);
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
@@ -1541,7 +1571,8 @@ function syncEngine2DState(): void {
     settings.collarColor === 'red' ||
     settings.collarColor === 'blue' ||
     settings.collarColor === 'pink' ||
-    settings.collarColor === 'green'
+    settings.collarColor === 'green' ||
+    settings.collarColor === 'christmas'
       ? settings.collarColor
       : 'none';
   const eyeGazeMode: 'screen' | 'window' = settings.eyeGazeMode === 'window' ? 'window' : 'screen';
@@ -1549,7 +1580,7 @@ function syncEngine2DState(): void {
 
   engine.syncPrivacyLabel();
   engine.showKeyBubbles = settings.showKeyBubbles;
-  engine.setCatAppearance(nextCatId, activeCat);
+  engine.setCatAppearance(displayCat?.id ?? nextCatId, displayCat);
   engine.setHeadphones(shouldWearHeadphonesNow());
   engine.setNameTag(
     buildNameTagConfigForCat({
@@ -2032,11 +2063,13 @@ function syncMenuUI(): void {
       : 'smart';
   const tailIds = Array.isArray(settings.tailKeyIds) ? settings.tailKeyIds : [...DEFAULT_TAIL_KEY_IDS];
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  const displayCat = displayCatForSettings(activeCat, settings.charm);
   const collarColor: CollarColorId =
     settings.collarColor === 'red' ||
     settings.collarColor === 'blue' ||
     settings.collarColor === 'pink' ||
-    settings.collarColor === 'green'
+    settings.collarColor === 'green' ||
+    settings.collarColor === 'christmas'
       ? settings.collarColor
       : 'none';
   const isDafeiyu = settings.catBreed === 'dafeiyu';
@@ -2231,9 +2264,12 @@ function syncMenuUI(): void {
     engine.showKeyBubbles = settings.showKeyBubbles;
   }
   const nextCatId = activeCat?.id || 'black';
+  // 挂饰叠加参与 3D 外观变化判定，保证选中/取消挂饰时立即生效
+  const displayId = displayCat?.id || nextCatId;
   const prevCatId = appliedCatId;
   const prevCatSkin = appliedCatSkin;
-  const breedChanged = prevCatId !== null && prevCatId !== nextCatId;
+  const charmChanged = appliedCharmId !== null && appliedCharmId !== (settings.charm ?? 'none');
+  const breedChanged = (prevCatId !== null && prevCatId !== nextCatId) || charmChanged;
   const draggingNow =
     canvas.classList.contains('pet-dragging') || canvas3d.classList.contains('pet-dragging');
   const peekingNow =
@@ -2250,21 +2286,23 @@ function syncMenuUI(): void {
     !draggingNow &&
     !peekingNow;
 
-  engine?.setCatAppearance(nextCatId, activeCat);
+  engine?.setCatAppearance(displayId, displayCat);
   if (!allowHandover || !wants3DNow()) {
     engine3d?.cancelHandover();
+    if (breedChanged && displayCat && engine3d) engine3d.setCatSkin(displayCat);
   } else if (
     breedChanged &&
     active3d &&
     engine3d &&
     !engine3d.isContextLost() &&
     prevCatId !== 'dafeiyu' &&
-    activeCat
+    displayCat
   ) {
-    engine3d.transitionToSkin(activeCat, prevCatSkin ?? undefined);
+    engine3d.transitionToSkin(displayCat, prevCatSkin ?? undefined);
   }
-  appliedCatId = nextCatId;
-  appliedCatSkin = activeCat ? { ...activeCat } : null;
+  appliedCatId = displayId;
+  appliedCatSkin = displayCat ? { ...displayCat } : null;
+  appliedCharmId = settings.charm ?? 'none';
 
   engine?.setHeadphones(shouldWearHeadphonesNow());
   engine?.setNameTag(
@@ -3311,7 +3349,7 @@ async function bootstrap(): Promise<void> {
     if (hitTag) {
       // 点击围巾：循环切换颜色 红→蓝→粉→绿→红…（开/关走菜单围巾设置，关状态下点不到围巾）
       if (!privacyActive) {
-        const order: Array<Exclude<CollarColorId, 'none'>> = ['red', 'blue', 'pink', 'green'];
+        const order: Array<Exclude<CollarColorId, 'none'>> = ['red', 'blue', 'pink', 'green', 'christmas'];
         const cur = (settings.collarColor ?? 'none') as CollarColorId;
         const idx = order.indexOf(cur as Exclude<CollarColorId, 'none'>);
         const next = order[(idx + 1) % order.length] ?? 'red';
@@ -4390,7 +4428,8 @@ async function bootstrap(): Promise<void> {
         settings.collarColor === 'red' ||
         settings.collarColor === 'blue' ||
         settings.collarColor === 'pink' ||
-        settings.collarColor === 'green'
+        settings.collarColor === 'green' ||
+        settings.collarColor === 'christmas'
           ? settings.collarColor
           : 'none';
       const patch: Partial<AppSettings> = {
@@ -4550,7 +4589,8 @@ async function bootstrap(): Promise<void> {
       collarAttr === 'red' ||
       collarAttr === 'blue' ||
       collarAttr === 'pink' ||
-      collarAttr === 'green'
+      collarAttr === 'green' ||
+      collarAttr === 'christmas'
     ) {
       void applySettingsPatch({ collarColor: collarAttr });
       return;

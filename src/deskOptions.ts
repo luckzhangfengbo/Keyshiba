@@ -198,29 +198,44 @@ export function drawSkinThumbs(): void {
     }
 
     const pal = skin.keyboard;
-    // 迷你键盘（左侧，3 行键帽）
+    // 迷你键盘（左侧，3 行键帽；分体皮肤画左右两块 + 航空线）
     const kbX = w * 0.07;
     const kbY = h * 0.2;
     const kbW = w * 0.56;
     const kbH = h * 0.62;
-    roundRectPath(g, kbX, kbY, kbW, kbH, 4);
-    g.fillStyle = pal.shell;
-    g.fill();
-    g.strokeStyle = pal.shellEdge;
-    g.lineWidth = 1;
-    g.stroke();
-    const rows = 3;
-    const cols = 8;
-    const capW = (kbW - 6) / cols;
-    const capH = (kbH - 6) / rows;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const accent = r === 0 && c === 0 ? 'orange' : c >= 6 && r > 0 ? 'mod' : 'base';
-        g.fillStyle =
-          accent === 'orange' ? pal.orangeTop : accent === 'mod' ? pal.modTop : pal.capTop;
-        roundRectPath(g, kbX + 3 + c * capW + 0.6, kbY + 3 + r * capH + 0.6, capW - 1.2, capH - 1.4, 1.4);
-        g.fill();
+    const drawBoard = (bx: number, bw: number): void => {
+      roundRectPath(g, bx, kbY, bw, kbH, 4);
+      g.fillStyle = pal.shell;
+      g.fill();
+      g.strokeStyle = pal.shellEdge;
+      g.lineWidth = 1;
+      g.stroke();
+      const rows = 3;
+      const cols = 8;
+      const capW = (bw - 6) / cols;
+      const capH = (kbH - 6) / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const accent = r === 0 && c === 0 ? 'orange' : c >= 6 && r > 0 ? 'mod' : 'base';
+          g.fillStyle =
+            accent === 'orange' ? pal.orangeTop : accent === 'mod' ? pal.modTop : pal.capTop;
+          roundRectPath(g, bx + 3 + c * capW + 0.6, kbY + 3 + r * capH + 0.6, capW - 1.2, capH - 1.4, 1.4);
+          g.fill();
+        }
       }
+    };
+    if (skin.split) {
+      const splitGap = 6;
+      const splitX = kbX + kbW * 0.58;
+      drawBoard(kbX, splitX - splitGap / 2 - kbX);
+      drawBoard(splitX + splitGap / 2, kbX + kbW - (splitX + splitGap / 2));
+      g.strokeStyle = skin.split.cableColor;
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.ellipse(splitX, kbY + kbH * 0.5, splitGap * 0.85, 3.6, 0, 0, Math.PI * 2);
+      g.stroke();
+    } else {
+      drawBoard(kbX, kbW);
     }
 
     // 迷你主题鼠标（右侧）

@@ -1129,6 +1129,75 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   flex-shrink: 0;
 }
 
+/* 节日套装一键穿戴卡片（皮肤 Tab 顶部） */
+.menu-card.christmas-set-card {
+  gap: 5px;
+  padding: 8px 10px;
+  background:
+    radial-gradient(120% 150% at 85% -20%, rgba(196, 59, 49, 0.22), transparent 60%),
+    radial-gradient(120% 150% at 0% 120%, rgba(47, 107, 79, 0.20), transparent 55%),
+    rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(196, 59, 49, 0.38);
+}
+
+.christmas-set-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.christmas-set-emoji {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.christmas-set-limited {
+  font-size: 8.5px;
+  line-height: 1;
+  padding: 2.5px 6px;
+  border-radius: 999px;
+  color: #ffe9b8;
+  background: linear-gradient(120deg, #c43b31, #8f2a23);
+  border: 1px solid rgba(232, 180, 92, 0.55);
+}
+
+.christmas-set-limited.hidden {
+  display: none;
+}
+
+.christmas-set-desc {
+  margin: 0;
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: rgba(78, 52, 43, 0.72);
+}
+
+.christmas-set-btn {
+  appearance: none;
+  border: 1px solid rgba(232, 180, 92, 0.6);
+  border-radius: 8px;
+  padding: 5.5px 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff4dd;
+  background: linear-gradient(120deg, #c43b31, #a53028);
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.1s ease;
+}
+
+.christmas-set-btn:hover {
+  filter: brightness(1.12);
+}
+
+.christmas-set-btn:active {
+  transform: translateY(1px);
+}
+
+.christmas-set-btn.active {
+  background: linear-gradient(120deg, #2f6b4f, #24523c);
+  border-color: rgba(134, 239, 172, 0.5);
+}
+
 .menu-card-sliders {
   gap: 3px;
   padding: 5px 9.5px;
@@ -1563,6 +1632,17 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
 
 .collar-swatch.swatch-green {
   background: radial-gradient(circle at 35% 30%, #86efac, #16a34a);
+}
+
+/* 圣诞款：红底白斜纹小色块 */
+.collar-swatch.swatch-christmas {
+  background: repeating-linear-gradient(
+    45deg,
+    #c43b31 0px,
+    #c43b31 4px,
+    #f6f1e6 4px,
+    #f6f1e6 7px
+  );
 }
 
 /* Fish Name Tag Inline Input & Finish Swatches */
@@ -3217,6 +3297,40 @@ html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-close-btn {
   color: #7A4A18;
 }
 
+/* Hero 双层信息带：上排完整放文案，下排工具按钮右对齐。
+   按钮不再绝对定位压在文字上，也不靠固定 padding-right 预留宽度，
+   因此按钮数量（3/4/5 个）或语言文案长度变化都不会再遮挡文字。 */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  grid-template-areas:
+    "art copy"
+    "art actions";
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 6px;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-art {
+  grid-area: art;
+  align-self: center;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-copy {
+  grid-area: copy;
+  padding-right: 0;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-header-actions {
+  position: static;
+  grid-area: actions;
+  justify-self: end;
+  align-self: center;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 3px 5px;
+  border-radius: 11px;
+  background: rgba(255, 253, 249, 0.20);
+}
+
 /* Tabs: editorial underline rail instead of a pill segmented bar */
 html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-tabs {
   background: transparent;
@@ -3443,4 +3557,15 @@ html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .seg-btn.active {
   background: #FFFFFF;
   border-color: rgba(201, 123, 45, 0.55);
   color: #C97B2D;
+}
+
+/* 暖色主题下皮肤卡片文字对比度修正（键盘/鼠标/挂饰通用） */
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .skin-card-name {
+  color: #7A4A18;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .skin-card.active .skin-card-name {
+  color: #6B431E;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .skin-card:hover {
+  background: rgba(245, 158, 66, 0.14);
 }

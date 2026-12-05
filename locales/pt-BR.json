@@ -78,6 +78,7 @@
     "collar_blue": "Azul",
     "collar_pink": "Rosa",
     "collar_green": "Verde",
+    "collar_christmas": "Natal",
     "headphone_label": "Headset gamer",
     "headphone_off": "Off",
     "headphone_auto": "🎮 Auto",
@@ -270,7 +271,28 @@
     "skin_desc_striker": "Branco e azul samurai, mouse bola, teclado dividido",
     "skin_desc_retro": "GMK 9009 bege e coral, mouse de bola, mesa de bolinhas",
     "skin_desc_bento": "Creme e azul-petróleo, mouse onigiri, mesa bento",
-    "skin_desc_analog": "Degradê vaporwave, mouse fita, teclado dividido"
+    "skin_desc_analog": "Degradê vaporwave, mouse fita, teclado dividido",
+    "christmas_set": "🎄 Conjunto de Natal · Mesa de presentes",
+    "christmas_set_desc": "Gorro de Natal + suéter + cachecol listrado vermelho e branco, teclas Noel, mouse presente e mousepad de neve — tudo de uma vez.",
+    "christmas_set_apply": "Vestir tudo",
+    "christmas_set_active": "✓ Vestido",
+    "christmas_set_remove": "Remover conjunto",
+    "christmas_set_limited": "Limitado",
+    "section_charms": "🧷 Pingentes",
+    "charm_none": "Nenhum",
+    "charm_desc_none": "Sem pingente",
+    "charm_sky": "Azul céu",
+    "charm_desc_sky": "Cordinha azul · mosquetão azul · etiqueta de tecido",
+    "charm_ink": "Preto tinta",
+    "charm_desc_ink": "Cordinha preta · fecho preto fosco · etiqueta de tecido",
+    "charm_forest": "Verde floresta",
+    "charm_desc_forest": "Cordinha verde · mosquetão verde · etiqueta de tecido",
+    "charm_slate": "Ardósia",
+    "charm_desc_slate": "Cordinha cinza-azulada · fecho prateado · etiqueta de tecido",
+    "charm_blossom": "Rosa sakura",
+    "charm_desc_blossom": "Cordinha rosa · mosquetão rosa · etiqueta de tecido",
+    "charm_honey": "Laranja mel",
+    "charm_desc_honey": "Cordinha laranja · fecho laranja · etiqueta de tecido"
   },
   "privacy": {
     "keys_hidden": "🔒 Senha · teclas ocultas",
@@ -295,7 +317,8 @@
     "plush-cat-pink": "🌸 Rosa pelúcia",
     "plush-cat-frog": "🐸 Sapo pelúcia",
     "plush-cat-toy": "🎩 Cartola pelúcia",
-    "plush-cat-heart": "💗 Coração pelúcia"
+    "plush-cat-heart": "💗 Coração pelúcia",
+    "plush-cat-christmas": "🎄 Natal pelúcia"
   },
   "toast": {
     "checking": "🔍 Verificando atualizações...",

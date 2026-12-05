@@ -1,4 +1,4 @@
-export type NameTagStrap = 'red' | 'blue' | 'caramel' | 'pink' | 'green' | 'black' | 'steelchain' | 'chain';
+export type NameTagStrap = 'red' | 'blue' | 'caramel' | 'pink' | 'green' | 'black' | 'steelchain' | 'chain' | 'christmas';
 export type NameTagSize = 'compact' | 'standard' | 'large';
 export type NameTagFontStyle = 'rounded' | 'pixel' | 'serif' | 'hand';
 
@@ -28,10 +28,7 @@ export const DEFAULT_CAT_TAG_NAMES: Record<string, string> = {
   calico: '花卷',
   tuxedo: '奥利奥',
   siamese: '煤球',
-  'shiba-inu': '柴柴',
   corgi: '短腿',
-  golden: '金金',
-  schnauzer: '小雪',
   'mochi-panda': '团子',
   'cocoa-bear': '可可',
 };
@@ -43,10 +40,7 @@ export const DEFAULT_CAT_TAG_NAMES_EN: Record<string, string> = {
   calico: 'Mochi',
   tuxedo: 'Oreo',
   siamese: 'Mocha',
-  'shiba-inu': 'Shiba',
   corgi: 'Corky',
-  golden: 'Goldie',
-  schnauzer: 'Pepper',
   'mochi-panda': 'Dango',
   'cocoa-bear': 'Cocoa',
 };
@@ -146,6 +140,12 @@ export const NAME_TAG_STRAPS: Record<NameTagStrap, NameTagStrapStyle> = {
     chainColor: '#e4bd5c',
     chainHighlight: '#fff6d4',
   },
+  christmas: {
+    id: 'christmas',
+    label: '圣诞红条纹',
+    color: '#c43b31',
+    edgeColor: '#8f2a23',
+  },
 };
 
 export const NAME_TAG_SIZE_SCALE: Record<NameTagSize, number> = {
@@ -229,7 +229,8 @@ export function buildNameTagConfigForCat(opts: {
     opts.collarColor === 'red' ||
     opts.collarColor === 'blue' ||
     opts.collarColor === 'pink' ||
-    opts.collarColor === 'green'
+    opts.collarColor === 'green' ||
+    opts.collarColor === 'christmas'
       ? opts.collarColor
       : 'none';
   // KeyShiba: 围巾为常驻配饰——选色=固定色，无=跟随角色配色（大肥鱼除外）。

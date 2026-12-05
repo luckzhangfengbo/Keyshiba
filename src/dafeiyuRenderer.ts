@@ -122,6 +122,8 @@ export class DaFeiYuRenderer {
   private sprites: Record<'idle' | 'blink' | 'shy' | 'happy', HTMLImageElement> | null = null;
   private hairBangsCanvas: HTMLCanvasElement | null = null;
   private hairBangsAttempted = false;
+  /** 圣诞三件套（帽 + 衣 + 围巾）叠加开关，由 main.ts 的挂饰选择驱动。 */
+  private christmasWear = false;
 
   private lastKeyAt = -10000;
   private lastKeyGazeAt = -10000;
@@ -206,6 +208,110 @@ export class DaFeiYuRenderer {
       };
     }
     return this.sprites;
+  }
+
+  public setChristmasWear(enabled: boolean): void {
+    this.christmasWear = enabled;
+  }
+
+  /**
+   * 圣诞三件套叠加层：在精灵自身 224×278 坐标系里绘制，随 body 的缩放/倾斜自动变换，
+   * 因此桌面模式与钓鱼模式、不同键盘布局下尺寸都一致。
+   */
+  private drawChristmasWear(
+    ctx: CanvasRenderingContext2D,
+    g: { drawW: number; drawH: number; pivotOff: number },
+  ): void {
+    if (!this.christmasWear) return;
+    const red = '#c43b31';
+    const cream = '#f6f1e6';
+    const gold = '#e8b45c';
+    const dark = '#8f2a23';
+    ctx.save();
+    ctx.translate(-g.drawW * 0.5, -g.drawH + g.pivotOff);
+    ctx.scale(g.drawW / 224, g.drawH / 278);
+    ctx.lineJoin = 'round';
+
+    // 1) 红色圣诞小外套（胸口一片，白绒下摆 + 金铃铛扣）
+    ctx.fillStyle = red;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(72, 176);
+    ctx.quadraticCurveTo(112, 184, 152, 176);
+    ctx.lineTo(158, 214);
+    ctx.quadraticCurveTo(112, 222, 66, 214);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = cream;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(68, 212);
+    ctx.quadraticCurveTo(112, 220, 156, 212);
+    ctx.stroke();
+    ctx.fillStyle = gold;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.24)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(112, 198, 4.4, 4.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 2) 红白条纹围巾（压在毛衣上缘）
+    ctx.fillStyle = red;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(76, 162);
+    ctx.quadraticCurveTo(112, 176, 148, 162);
+    ctx.lineTo(148, 174);
+    ctx.quadraticCurveTo(112, 188, 76, 174);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = cream;
+    ctx.lineWidth = 3.4;
+    for (const sx of [86, 100, 114, 128, 142]) {
+      ctx.beginPath();
+      ctx.moveTo(sx, 166 + (sx - 112) * 0.02);
+      ctx.lineTo(sx + 2, 176 + (sx - 112) * 0.02);
+      ctx.stroke();
+    }
+
+    // 3) 圣诞帽：红色垂坠帽尖 + 白绒球 + 白色绒边帽檐 + 金铃铛
+    ctx.fillStyle = red;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(72, 40);
+    ctx.bezierCurveTo(80, 8, 140, 0, 162, 12);
+    ctx.bezierCurveTo(176, 19, 170, 32, 156, 32);
+    ctx.bezierCurveTo(170, 26, 158, 16, 140, 16);
+    ctx.bezierCurveTo(116, 16, 96, 28, 88, 40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = cream;
+    ctx.beginPath();
+    ctx.ellipse(164, 12, 7.5, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = cream;
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(64, 42);
+    ctx.quadraticCurveTo(112, 30, 160, 42);
+    ctx.stroke();
+    ctx.fillStyle = gold;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(112, 38, 4.2, 4.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   public releaseSprites(): void {
@@ -894,6 +1000,7 @@ export class DaFeiYuRenderer {
       ctx.rotate(this.bodyTilt);
       ctx.scale(1 + this.bodyBob * 0.022, 1 - this.bodyBob * 0.018);
       ctx.drawImage(img, -g.drawW * 0.5, -g.drawH + g.pivotOff, g.drawW, g.drawH);
+      this.drawChristmasWear(ctx, g);
 
       // Live2D eye gaze toward mouse/keyboard when eyes are open
       if (exprKey === 'idle') {
@@ -1645,6 +1752,7 @@ export class DaFeiYuRenderer {
       ctx.translate(g.charCenterX, g.pivotY);
       ctx.rotate(g.headTilt);
       ctx.drawImage(img, -g.drawW * 0.5, -g.drawH + g.pivotOff, g.drawW, g.drawH);
+      this.drawChristmasWear(ctx, g);
 
       // Live2D moving sapphire eyes gazing toward the bobber when open
       if (exprKey === 'idle') {

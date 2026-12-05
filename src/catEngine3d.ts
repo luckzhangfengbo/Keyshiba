@@ -49,13 +49,14 @@ import type { CatNameTagConfig } from './catNameTag';
 import { getTagFontFamily, NAME_TAG_PALETTE, NAME_TAG_STRAPS, sanitizeTagName } from './catNameTag';
 import { CatNameTag3D } from './catNameTag3d';
 
-export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green';
+export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green' | 'christmas';
 
 const COLLAR_COLORS: Record<Exclude<CollarColorId, 'none'>, string> = {
   red: '#d9483b',
   blue: '#3d7cc9',
   pink: '#e57b98',
   green: '#4fa368',
+  christmas: '#c43b31',
 };
 
 const EYE_MAX_RX = 0.175;
@@ -90,12 +91,14 @@ function disposePlushGroupResources(group: THREE.Group): void {
       obj.geometry.dispose();
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const mat of mats) {
-        if (mat instanceof THREE.MeshStandardMaterial && mat.map) mat.map.dispose();
+        const withMap = mat as THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+        if (withMap.map) withMap.map.dispose();
         mat.dispose();
       }
     }
   });
 }
+
 const HEAD_CY = 1.56;
 
 /** Reference-film cardboard box: 2D illustration space is 640x512 drawn into a
@@ -1437,6 +1440,12 @@ export class KeyShibaEngine3D {
   private readonly scarfDarkMat: THREE.MeshBasicMaterial;
   private readonly scarfLightMat: THREE.MeshBasicMaterial;
   private readonly scarfTailGroup = new THREE.Group();
+  /** 圣诞红白条纹：沿围巾带的白色织纹段（仅 collarId==='christmas' 时显示）。 */
+  private readonly scarfStripeGroup = new THREE.Group();
+  private readonly scarfStripeMats: THREE.MeshBasicMaterial[] = [];
+  private readonly scarfStripeLimbs: { update: (point: (t: number, out: THREE.Vector3) => void, radius: (t: number) => number) => void }[] = [];
+  /** 圣诞三件套·毛衣：围巾正下方的红色针织小外套（含白绒边与金铃铛），随 scarfGroup 同步摆动。 */
+  private readonly sweaterGroup = new THREE.Group();
   private readonly scarfTextTex: THREE.CanvasTexture;
   private readonly scarfTextMat: THREE.MeshBasicMaterial;
   private readonly scarfTextMesh: THREE.Mesh;
@@ -2202,6 +2211,107 @@ export class KeyShibaEngine3D {
 
       this.scarfGroup.visible = true;
       this.catRoot.add(this.scarfGroup);
+
+      // 圣诞红白条纹织纹：5 段白色弧带贴在围巾主带外缘（仅 collarId === 'christmas' 时可见）
+      {
+        const stripeMat = withTowardEye(
+          new THREE.MeshBasicMaterial({ color: '#fcf6eb' }),
+          SCARF_LIFT + 0.006,
+        ) as THREE.MeshBasicMaterial;
+        this.scarfStripeMats.push(stripeMat);
+        for (let i = 0; i < 5; i++) {
+          const c0 = 0.08 + i * 0.18;
+          const limb = createCleanLimb(this.scarfStripeGroup, {
+            segments: 6,
+            radial: 8,
+            fill: stripeMat,
+            capGeoStart: this.capGeoStart,
+            capGeoEnd: this.capGeoEnd,
+            order: 4,
+          });
+          limb.update(
+            (t, out) => {
+              const a = mix(-1.35, 1.35, c0 + t * 0.075);
+              out.set(Math.sin(a) * (R + 0.006), 0.014 * (1 - Math.cos(a)), Math.cos(a) * (R + 0.006) * Z_SCALE);
+            },
+            () => 0.028,
+          );
+          this.scarfStripeLimbs.push(limb);
+        }
+        this.scarfStripeGroup.visible = false;
+        this.scarfGroup.add(this.scarfStripeGroup);
+      }
+
+      // 圣诞三件套·小外套（大肥鱼同款效果）：围巾正下方两段式红色针织外套
+      // + 白色羊羔绒下摆 + 金铃铛扣（挂在 scarfGroup 上随头部姿态同步）。
+      // 每段半径按该高度的身体半径取值外扩，避免下半段陷入变宽的身体。
+      {
+        const sweaterMat = withTowardEye(
+          new THREE.MeshBasicMaterial({ color: '#c43b31' }),
+          SCARF_LIFT - 0.002,
+        ) as THREE.MeshBasicMaterial;
+        const trimMat = withTowardEye(
+          new THREE.MeshBasicMaterial({ color: '#f6f1e6' }),
+          SCARF_LIFT,
+        ) as THREE.MeshBasicMaterial;
+        const bellMat = withTowardEye(
+          new THREE.MeshBasicMaterial({ color: '#e8b45c' }),
+          SCARF_LIFT + 0.002,
+        ) as THREE.MeshBasicMaterial;
+        // 一整片红色外套壳：沿身体半径逐层采样，覆盖围巾下方到腹部（连续衣身，不是多条红圈）
+        const Y_LEVELS = [-0.20, -0.26, -0.32, -0.38, -0.44, -0.50, -0.56, -0.62];
+        const A_STEPS = 24;
+        const coatR = (y: number) => this.radiusAtY(this.collarY + y) + 0.026;
+        const positions: number[] = [];
+        for (const y of Y_LEVELS) {
+          const r = coatR(y);
+          for (let i = 0; i <= A_STEPS; i++) {
+            const a = mix(-1.35, 1.35, i / A_STEPS);
+            positions.push(Math.sin(a) * r, y + 0.014 * (1 - Math.cos(a)), Math.cos(a) * r * Z_SCALE);
+          }
+        }
+        const indices: number[] = [];
+        for (let j = 0; j < Y_LEVELS.length - 1; j++) {
+          for (let i = 0; i < A_STEPS; i++) {
+            const p = j * (A_STEPS + 1) + i;
+            indices.push(p, p + 1, p + A_STEPS + 1, p + 1, p + A_STEPS + 2, p + A_STEPS + 1);
+          }
+        }
+        const coatGeo = new THREE.BufferGeometry();
+        coatGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        coatGeo.setIndex(indices);
+        coatGeo.computeVertexNormals();
+        sweaterMat.side = THREE.DoubleSide;
+        const coatMesh = new THREE.Mesh(coatGeo, sweaterMat);
+        this.sweaterGroup.add(coatMesh);
+        // 白色羊羔绒下摆
+        const trimBand = createCleanLimb(this.sweaterGroup, {
+          segments: 34,
+          radial: 10,
+          fill: trimMat,
+          capGeoStart: this.capGeoStart,
+          capGeoEnd: this.capGeoEnd,
+          order: 2,
+        });
+        const hemY = -0.62;
+        const hemR = coatR(hemY) + 0.014;
+        trimBand.update(
+          (t: number, out: THREE.Vector3) => {
+            const a = mix(-1.4, 1.4, t);
+            out.set(Math.sin(a) * hemR, hemY + 0.014 * (1 - Math.cos(a)), Math.cos(a) * hemR * Z_SCALE);
+          },
+          () => 0.046,
+        );
+        // 金铃铛扣：胸口大铃铛 + 腹部小圆扣（大肥鱼同款）
+        const bell = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), bellMat);
+        bell.position.set(0, -0.36, (coatR(-0.36) + 0.05) * Z_SCALE);
+        this.sweaterGroup.add(bell);
+        const button = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), bellMat);
+        button.position.set(0, -0.52, (coatR(-0.52) + 0.05) * Z_SCALE);
+        this.sweaterGroup.add(button);
+        this.sweaterGroup.visible = false;
+        this.scarfGroup.add(this.sweaterGroup);
+      }
     }
 
     // 3b) Optional Customizable 3D Cat Collar Name Tag
@@ -5223,6 +5333,8 @@ export class KeyShibaEngine3D {
     } else if (this.currentSkin) {
       this.setScarfColor(this.currentSkin.accentColor || this.currentPalette?.accent || '#F59E42');
     }
+    // 圣诞款：红白条纹织纹（2D Scarf2D 同步绘制）
+    this.scarfStripeGroup.visible = id === 'christmas';
     if (this.currentSkin?.id !== 'dafeiyu') {
       this.scarfGroup.visible = true;
       this.updateScarfTextTexture();
@@ -6675,7 +6787,14 @@ export class KeyShibaEngine3D {
       this.plushGroup = null;
     }
     const wantsHeadwear =
-      skin.headwear === 'hoodie' || skin.headwear === 'toy-hat' || skin.headwear === 'heart-glasses';
+      skin.headwear === 'hoodie' ||
+      skin.headwear === 'toy-hat' ||
+      skin.headwear === 'heart-glasses' ||
+      skin.headwear === 'santa-set';
+    // 圣诞三件套·毛衣：挂在 scarfGroup 上，随头饰显隐（大肥鱼不参与配饰）
+    if (this.sweaterGroup.parent) {
+      this.sweaterGroup.visible = skin.headwear === 'santa-set' && skin.id !== 'dafeiyu';
+    }
     if (!wantsHeadwear && !skin.lanyard) {
       this.wakeRendering();
       return;
@@ -6684,23 +6803,51 @@ export class KeyShibaEngine3D {
     const mainCol = skin.headwearColor || '#a7c7e7';
     const accentCol = skin.headwearAccentColor || '#f7d774';
     const accent2Col = skin.headwearAccent2Color || '#f59e42';
-    const std = (color: string, rough = 0.78, metal = 0.02) =>
-      new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+    // 场景无动态光：改用 Basic 材质，否则挂绳/头饰一律发黑（挂饰"没生效"的根因）
+    const std = (color: string, _rough = 0.78, _metal = 0.02) =>
+      new THREE.MeshBasicMaterial({ color });
 
-    if (skin.headwear === 'hoodie') {
-      // 帽体：半球壳罩住头顶（眼线以上），沿 Z 轴压扁与头身比例一致
+    if (skin.headwear === 'santa-set') {
+      // 圣诞三件套·帽子：白色羊羔绒帽檐（圆环）+ 红色垂坠帽尖（斜置圆锥）+ 白绒球 + 金铃铛。
+      // 檐圈下缘 y≈0.24，高于眼线（0.105），不遮表情；随 headMount 缩放适配各头型。
+      const brimMat = std(accentCol, 0.6);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.085, 12, 36), brimMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.scale.set(1, Z_SCALE, 1);
+      rim.position.set(0, 0.30, 0);
+      group.add(rim);
+      const hatMat = std(mainCol, 0.7);
+      const hatRoot = new THREE.Group();
+      hatRoot.position.set(0, 0.30, 0);
+      hatRoot.rotation.z = 0.22;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.50, 0.62, 22), hatMat);
+      cone.position.set(0.06, 0.30, 0.02);
+      hatRoot.add(cone);
+      const tipBend = new THREE.Mesh(new THREE.SphereGeometry(0.10, 12, 10), hatMat);
+      tipBend.position.set(0.34, 0.58, 0.02);
+      hatRoot.add(tipBend);
+      const pompom = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), std(accentCol, 0.65));
+      pompom.position.set(0.44, 0.52, 0.03);
+      hatRoot.add(pompom);
+      group.add(hatRoot);
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), std(accent2Col, 0.4));
+      bell.position.set(0, 0.26, 0.50);
+      group.add(bell);
+    } else if (skin.headwear === 'hoodie') {
+      // 帽体：浅碗壳只罩头顶，下缘必须停在眼线（headMount-local y≈0.105）之上，
+      // 否则缩放后帽檐会横穿各伙伴的眼睛（柯基、可可等角色尤其明显）。
       const shell = new THREE.Mesh(
-        new THREE.SphereGeometry(0.64, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        new THREE.SphereGeometry(0.64, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.45),
         std(mainCol),
       );
       shell.scale.set(1.0, 0.86, Z_SCALE);
       shell.position.set(0, 0.10, 0);
       group.add(shell);
-      // 帽檐包边
+      // 帽檐包边：与削浅后的壳下缘齐平，且高于眼线
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.052, 10, 32), std(mainCol));
       rim.rotation.x = Math.PI / 2;
       rim.scale.set(1, Z_SCALE, 1);
-      rim.position.set(0, 0.05, 0);
+      rim.position.set(0, 0.18, 0);
       group.add(rim);
       if (isLightColor(accentCol)) {
         // 青蛙凸眼：帽顶两只白色圆眼 + 黑瞳
@@ -6734,7 +6881,7 @@ export class KeyShibaEngine3D {
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.07, 20), std(accentCol, 0.6));
       band.position.set(0, 0.505, 0.02);
       const labelTex = makeToyLabelTexture();
-      const labelMat = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.65 });
+      const labelMat = new THREE.MeshBasicMaterial({ map: labelTex, side: THREE.DoubleSide });
       const label = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.072), labelMat);
       label.position.set(0, 0.505, 0.228);
       hatRoot.add(cyl, brim, band, label);
@@ -6777,27 +6924,54 @@ export class KeyShibaEngine3D {
     }
 
     if (skin.lanyard) {
-      // 常显挂绳：从脑后垂出的织带 + 金属登山扣（位于 -z 后侧，不遮挡面部与键帽）
-      const ropeMat = std(skin.lanyardColor || '#4a5568', 0.85);
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.06, 0.30, -0.44),
-        new THREE.Vector3(0.26, 0.64, -0.60),
-        new THREE.Vector3(0.20, 0.96, -0.54),
-      ]);
-      const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.030, 8), ropeMat);
-      group.add(rope);
-      const claspMat = new THREE.MeshStandardMaterial({ color: '#c9cdd6', roughness: 0.35, metalness: 0.65 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 18), claspMat);
-      ring.position.set(0.20, 1.04, -0.52);
-      ring.rotation.y = 0.4;
-      group.add(ring);
+      // 挂饰配件：双股挂绳 + 登山扣，画在头顶前景（任意伙伴均可见，不遮挡面部）
+      const ropeMat = std(skin.lanyardColor || '#4a5568');
+      const shadeMat = std(skin.lanyardColor || '#4a5568');
+      for (const side of [-1, 1] as const) {
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.18, 0.44, 0.10),
+          new THREE.Vector3(side * 0.155, 0.70, 0.14),
+          new THREE.Vector3(side * 0.085, 0.96, 0.18),
+          new THREE.Vector3(0.055, 1.16, 0.21),
+        ]);
+        group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.027, 8), ropeMat));
+        const shadeCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.225, 0.44, 0.11),
+          new THREE.Vector3(side * 0.185, 0.70, 0.15),
+          new THREE.Vector3(side * 0.105, 0.96, 0.19),
+        ]);
+        group.add(new THREE.Mesh(new THREE.TubeGeometry(shadeCurve, 18, 0.011, 6), shadeMat));
+      }
+      const claspMat = new THREE.MeshBasicMaterial({ color: '#c9cdd6' });
+      const clasp = new THREE.Group();
+      clasp.position.set(0.055, 1.24, 0.215);
+      clasp.rotation.y = 0.15;
+      clasp.add(new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.024, 10, 22), claspMat));
       const gate = new THREE.Mesh(
-        new THREE.BoxGeometry(0.02, 0.09, 0.02),
-        new THREE.MeshStandardMaterial({ color: '#8f949e', roughness: 0.4, metalness: 0.6 }),
+        new THREE.BoxGeometry(0.024, 0.13, 0.024),
+        new THREE.MeshBasicMaterial({ color: '#8f949e' }),
       );
-      gate.position.set(0.248, 1.07, -0.52);
-      group.add(gate);
+      gate.position.set(0.062, 0.008, 0);
+      gate.rotation.z = -0.12;
+      clasp.add(gate);
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), ropeMat);
+      knot.position.set(0, -0.1, 0);
+      clasp.add(knot);
+      group.add(clasp);
     }
+
+    // 挂饰按伙伴头部建模尺寸「整组等比」适配：标准小黑（round / headWidth=1）
+    // 的头半宽 0.64 为基准，帽子、挂绳、登山扣统一缩放，挂饰自身比例不被拉伸。
+    // 宽脸 / 窄脸 / 犬类独立椭球头戴的都是同一款挂饰的不同尺寸，视觉一致。
+    const contour = resolveCatContour(skin);
+    const isDog = contour.morphology === 'dog';
+    const headHalfW = isDog
+      ? KeyShibaEngine3D.DOG_HEAD_RX * contour.headWidth
+      : 0.64 * contour.headWidth;
+    const fit = clamp(headHalfW / 0.64, 0.72, 1.45);
+    group.scale.setScalar(fit);
+    // 犬类头部整体前移（独立于连续猫身 Lathe），挂饰同步前移才能罩住头而不是后脑
+    if (isDog) group.position.z = KeyShibaEngine3D.DOG_HEAD_CZ * Z_SCALE;
 
     this.headMount.add(group);
     this.plushGroup = group;
@@ -7566,10 +7740,22 @@ export class KeyShibaEngine3D {
     if (camKey !== this.lastCamKey) {
       this.lastCamKey = camKey;
       const baseDist = layoutId === '108' ? 9.7 : layoutId === '98' ? 8.95 : 8.1;
-      const reqHalfW = (layoutId === '108' ? 1.98 : layoutId === '98' ? 1.79 : 1.56) + tabletPad * 0.12;
+      // 取景半宽要覆盖键盘本体之外的右侧偏置：boardGroup 右移 0.24、
+      // 分体皮肤右半块外扩 0.14、桌垫左右外扩约 0.30。旧值只按键盘本体估算，
+      // 窄窗口/放大时右侧键盘与桌垫会被裁出画面。
+      const rightBias = 0.55;
+      const reqHalfW =
+        (layoutId === '108' ? 1.98 : layoutId === '98' ? 1.79 : 1.56) +
+        rightBias +
+        tabletPad * 0.12;
       const tanHalfFov = Math.tan((this.camera.fov * Math.PI) / 360);
       const aspectFitDist = reqHalfW / (tanHalfFov * Math.max(0.55, this.camera.aspect));
-      const dist = Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale);
+      // 放大（settings.scale / OBS scale）只能拉近基础机位，必须保留
+      // aspectFitDist 作为下限，否则放大会把「保证键盘完整」的取景一起缩小。
+      const dist = Math.max(
+        baseDist / Math.max(0.25, this.renderScale),
+        aspectFitDist,
+      );
       this.camera.position.set(
         this.camAnchor.x + Math.sin(effAz) * Math.cos(el) * dist,
         this.camAnchor.y + Math.sin(el) * dist,

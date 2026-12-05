@@ -78,6 +78,7 @@
     "collar_blue": "青",
     "collar_pink": "桃",
     "collar_green": "緑",
+    "collar_christmas": "クリスマス",
     "headphone_label": "ゲーミングヘッドセット",
     "headphone_off": "OFF",
     "headphone_auto": "🎮 ゲーム自動",
@@ -270,7 +271,28 @@
     "skin_desc_striker": "白と紺のキーキャップ、バスケボールマウス、分割キーボード",
     "skin_desc_retro": "GMK 9009 のベージュとコーラル、ボールマウス、水玉デスクマット",
     "skin_desc_bento": "生成りと青緑の弁当カラー、おにぎりマウス、仕切りデスクマット",
-    "skin_desc_analog": "シティポップのグラデ、カセットマウス、分割キーボード"
+    "skin_desc_analog": "シティポップのグラデ、カセットマウス、分割キーボード",
+    "christmas_set": "🎄 クリスマスセット · 冬のギフト卓",
+    "christmas_set_desc": "サンタ帽 + セーター + 赤白ストライプのマフラー、Noel キーキャップ・ギフトマウス・雪のデスクマット付き、ワンクリックで着替え。",
+    "christmas_set_apply": "ワンクリック着用",
+    "christmas_set_active": "✓ 着用中",
+    "christmas_set_remove": "まとめて脱ぐ",
+    "christmas_set_limited": "期間限定",
+    "section_charms": "🧷 チャーム",
+    "charm_none": "なし",
+    "charm_desc_none": "チャームを付けない",
+    "charm_sky": "スカイブルー",
+    "charm_desc_sky": "空色コード · ブルーカラビナ · 織りタグ",
+    "charm_ink": "インクブラック",
+    "charm_desc_ink": "黒コード · マットブラック留め具 · 織りタグ",
+    "charm_forest": "フォレストグリーン",
+    "charm_desc_forest": "緑コード · グリーンカラビナ · 織りタグ",
+    "charm_slate": "スレート",
+    "charm_desc_slate": "灰藍コード · シルバー留め具 · 織りタグ",
+    "charm_blossom": "さくらピンク",
+    "charm_desc_blossom": "ピンクコード · ピンクカラビナ · 織りタグ",
+    "charm_honey": "ハニーオレンジ",
+    "charm_desc_honey": "オレンジコード · オレンジ留め具 · 織りタグ"
   },
   "privacy": {
     "keys_hidden": "🔒 パスワード入力中 · キー非表示",
@@ -295,7 +317,8 @@
     "plush-cat-pink": "🌸 ぬいピンク",
     "plush-cat-frog": "🐸 ぬいカエル",
     "plush-cat-toy": "🎩 ぬいシルクハット",
-    "plush-cat-heart": "💗 ぬいハート"
+    "plush-cat-heart": "💗 ぬいハート",
+    "plush-cat-christmas": "🎄 ぬいクリスマス"
   },
   "toast": {
     "checking": "🔍 アップデートを確認中...",

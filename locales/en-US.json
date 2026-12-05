@@ -78,6 +78,7 @@
     "collar_blue": "Blue",
     "collar_pink": "Pink",
     "collar_green": "Green",
+    "collar_christmas": "Christmas",
     "headphone_label": "Gaming Headset",
     "headphone_off": "Off",
     "headphone_auto": "🎮 Auto",
@@ -270,7 +271,28 @@
     "skin_desc_striker": "Samurai blue & white, basketball mouse, split keyboard",
     "skin_desc_retro": "GMK 9009 beige & coral, retro ball mouse, dotted deskmat",
     "skin_desc_bento": "Warm cream & teal bento palette, onigiri mouse",
-    "skin_desc_analog": "Vaporwave pink-teal gradient, cassette mouse, split keyboard"
+    "skin_desc_analog": "Vaporwave pink-teal gradient, cassette mouse, split keyboard",
+    "christmas_set": "🎄 Christmas Set · Winter Gift Desk",
+    "christmas_set_desc": "Santa hat + sweater + red-white striped scarf, with Noel keycaps, gift-box mouse and snow desk mat — one-click full makeover.",
+    "christmas_set_apply": "Apply full set",
+    "christmas_set_active": "✓ Applied",
+    "christmas_set_remove": "Remove Set",
+    "christmas_set_limited": "Limited",
+    "section_charms": "🧷 Charms",
+    "charm_none": "None",
+    "charm_desc_none": "No charm attached",
+    "charm_sky": "Sky Blue",
+    "charm_desc_sky": "Sky-blue cord · blue carabiner · woven tag",
+    "charm_ink": "Ink Black",
+    "charm_desc_ink": "Black cord · matte-black clasp · woven tag",
+    "charm_forest": "Forest Green",
+    "charm_desc_forest": "Green cord · green carabiner · woven tag",
+    "charm_slate": "Slate",
+    "charm_desc_slate": "Slate cord · silver carabiner · woven tag",
+    "charm_blossom": "Sakura",
+    "charm_desc_blossom": "Pink cord · pink carabiner · woven tag",
+    "charm_honey": "Honey",
+    "charm_desc_honey": "Honey-orange cord · orange carabiner · woven tag"
   },
   "privacy": {
     "keys_hidden": "🔒 Password entry · keys hidden",
@@ -295,7 +317,8 @@
     "plush-cat-pink": "🌸 Plush Pink",
     "plush-cat-frog": "🐸 Plush Frog",
     "plush-cat-toy": "🎩 Plush Top Hat",
-    "plush-cat-heart": "💗 Plush Heart Shades"
+    "plush-cat-heart": "💗 Plush Heart Shades",
+    "plush-cat-christmas": "🎄 Plush Christmas"
   },
   "toast": {
     "checking": "🔍 Checking for updates...",

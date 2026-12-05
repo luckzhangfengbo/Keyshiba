@@ -8,7 +8,7 @@ export const castDuration = 5;
 /** Dogs use their own 3D shift-change film (no 2D cast artwork exists for them).
  *  2.15s matches the reference four-flap box swap (lift → close → vanish →
  *  reappear → open → rise → flatten). */
-export const dogCastIds = ['shiba-inu', 'corgi', 'golden', 'schnauzer'] as const;
+export const dogCastIds = ['corgi'] as const;
 export const dogHandoverDuration = 2.15;
 export const dogHandoverContact = 1.15;
 

@@ -14,7 +14,7 @@ import {
   type AgentCompanionEvent,
 } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
-import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
+import { DEFAULT_BUILTIN_CATS, PLUSH_CHARM_CATS, type CatSkinConfig } from './catSkins';
 import {
   buildNameTagConfigForCat,
   sanitizeTagName,
@@ -22,6 +22,8 @@ import {
   type CatNameTagMap,
 } from './catNameTag';
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
+import { normalizeDeskSkinId } from './deskSkins';
+import { normalizeCharmId } from './charmSkins';
 import { onLocaleLoaded, setActiveLocale } from './i18n';
 import type { CollarColorId, KeyShibaEngine3D } from './catEngine3d';
 import type { GamepadInputState } from './keyboard3d';
@@ -65,6 +67,9 @@ interface ObsAppSettings {
   tailKeyIds?: string[];
   renderMode?: ObsRenderMode;
   collarColor?: CollarColorId;
+  keyboardSkin?: string;
+  mouseSkin?: string;
+  charm?: string;
   catNameTags?: CatNameTagMap;
   headphoneMode?: ObsHeadphoneMode;
   tabletMode?: 'auto' | 'mouse' | 'tablet';
@@ -181,9 +186,15 @@ const overrideCollar: CollarColorId | null =
   overrideCollarRaw === 'red' ||
   overrideCollarRaw === 'blue' ||
   overrideCollarRaw === 'pink' ||
-  overrideCollarRaw === 'green'
+  overrideCollarRaw === 'green' ||
+  overrideCollarRaw === 'christmas'
     ? overrideCollarRaw
     : null;
+// 预览参数：?charm=plush-cat-christmas&kbskin=christmas&mouseskin=christmas
+const overrideCharmRaw = params.get('charm')?.trim() || null;
+const overrideCharm: string | null = overrideCharmRaw ? normalizeCharmId(overrideCharmRaw) : null;
+const overrideKbSkin = params.get('kbskin')?.trim() || null;
+const overrideMouseSkin = params.get('mouseskin')?.trim() || null;
 const overrideNameTagRaw = params.get('nametag');
 const overrideNameTag: string | null =
   overrideNameTagRaw !== null ? sanitizeTagName(overrideNameTagRaw) : null;
@@ -441,6 +452,10 @@ function syncObs3D(
     engine3d.setTrackpad(currentSettings.trackpadEnabled === true);
     engine3d.onTrackpad(lastPadPoints);
     engine3d.setKeyboardConfig(layout, orient, currentSettings.whiteKeyboard === true);
+    engine3d.setDeskSkin(
+      overrideKbSkin ? normalizeDeskSkinId(overrideKbSkin) : normalizeDeskSkinId(currentSettings.keyboardSkin),
+      overrideMouseSkin ? normalizeDeskSkinId(overrideMouseSkin) : normalizeDeskSkinId(currentSettings.mouseSkin),
+    );
     engine3d.setTailKeyConfig(tailMode, tailIds);
     engine3d.setRenderScale(overrideScale ?? 1.0);
     engine3d.setPrivacyMode(privacyActive);
@@ -478,7 +493,24 @@ function syncObs3D(
 
 function applyState(): void {
   const breedId = overrideBreed || currentSettings.catBreed || 'black';
-  const activeCat = catList.find((c) => c.id === breedId) ?? catList[0];
+  const activeCatBase = catList.find((c) => c.id === breedId) ?? catList[0];
+  // 挂饰叠加（与 main.ts displayCatForSettings 同规则；大肥鱼用 headwear 标记驱动自己的精灵叠加）
+  const charmId = normalizeCharmId(overrideCharm || currentSettings.charm);
+  const charmPlush = charmId === 'none' ? undefined : PLUSH_CHARM_CATS.find((c) => c.id === charmId);
+  let activeCat = activeCatBase;
+  if (charmPlush && activeCat) {
+    const overlay: Partial<CatSkinConfig> = {
+      lanyard: charmPlush.lanyard,
+      lanyardColor: charmPlush.lanyardColor,
+    };
+    if (charmPlush.headwear) {
+      overlay.headwear = charmPlush.headwear;
+      overlay.headwearColor = charmPlush.headwearColor;
+      overlay.headwearAccentColor = charmPlush.headwearAccentColor;
+      overlay.headwearAccent2Color = charmPlush.headwearAccent2Color;
+    }
+    activeCat = { ...activeCat, ...overlay };
+  }
   const layout: KeyboardLayoutId =
     overrideLayout || normalizeKeyboardLayout(currentSettings.keyboardLayout);
   const orient: KeyboardOrientation =
@@ -501,7 +533,8 @@ function applyState(): void {
     (currentSettings.collarColor === 'red' ||
     currentSettings.collarColor === 'blue' ||
     currentSettings.collarColor === 'pink' ||
-    currentSettings.collarColor === 'green'
+    currentSettings.collarColor === 'green' ||
+    currentSettings.collarColor === 'christmas'
       ? currentSettings.collarColor
       : 'none');
   const resolvedTagCollar: CollarColorId =
@@ -556,6 +589,10 @@ function applyState(): void {
   engine.setTrackpad(currentSettings.trackpadEnabled === true);
   engine.onTrackpad(lastPadPoints);
   engine.setKeyboardConfig(layout, orient, currentSettings.whiteKeyboard === true);
+  engine.setDeskSkin(
+    overrideKbSkin ? normalizeDeskSkinId(overrideKbSkin) : normalizeDeskSkinId(currentSettings.keyboardSkin),
+    overrideMouseSkin ? normalizeDeskSkinId(overrideMouseSkin) : normalizeDeskSkinId(currentSettings.mouseSkin),
+  );
   engine.setTailKeyConfig(tailMode, tailIds);
   engine.setRenderScale(overrideScale ?? 1.0);
   engine.setGameActive(gameActive || gpuEcoActive);

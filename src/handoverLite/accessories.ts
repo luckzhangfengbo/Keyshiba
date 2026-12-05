@@ -8,7 +8,7 @@ export interface AccessoryHead {
   yaw: number;
 }
 
-const collarColors = { red: '#d9483b', blue: '#3d7cc9', pink: '#e57b98', green: '#4fa368' };
+const collarColors = { red: '#d9483b', blue: '#3d7cc9', pink: '#e57b98', green: '#4fa368', christmas: '#c43b31' };
 export interface CastAccessorySettings {
   headphones: boolean;
   collar: 'none' | keyof typeof collarColors;
