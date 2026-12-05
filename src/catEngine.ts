@@ -7,7 +7,7 @@ import {
   formatBubbleForVk,
   resolveKeyByVk,
 } from './keyboardLayout';
-import { macbookFinishes } from './macbookFinish';
+import { resolveKeyboardPalette, resolveMousePalette, type DeskSkinId } from './deskSkins';
 import { paintMacBookLegend } from './macbookLegend';
 import {
   drawClickMark,
@@ -325,6 +325,8 @@ export class KeyShibaEngine {
   public customSkin: ResolvedSkin | null = null;
   private crownVisible = false;
   private whiteKeyboard = false;
+  private keyboardSkinId: DeskSkinId = 'classic';
+  private mouseSkinId: DeskSkinId = 'classic';
   private readonly pad = new Trackpad();
   private readonly padWidth = 80;
   private get padDepth(): number {
@@ -1937,6 +1939,15 @@ export class KeyShibaEngine {
       this.rightPaw.pos = { x: this.catCenterX + 18, y: this.catBaseY };
       this.rightPaw.target = { x: this.catCenterX + 18, y: this.catBaseY };
     }
+    this.wakeAction();
+  }
+
+  /** 皮肤 Tab：设置键盘/鼠标皮肤（classic 回退既有 macbook finish 行为）。 */
+  public setDeskSkin(keyboardSkin: DeskSkinId, mouseSkin: DeskSkinId): void {
+    if (this.keyboardSkinId === keyboardSkin && this.mouseSkinId === mouseSkin) return;
+    this.keyboardSkinId = keyboardSkin;
+    this.mouseSkinId = mouseSkin;
+    this.kbCacheKey = '';
     this.wakeAction();
   }
 
@@ -7811,6 +7822,7 @@ export class KeyShibaEngine {
   }
 
   private drawMiniMouse(ctx: CanvasRenderingContext2D): void {
+    const mousePal = resolveMousePalette(this.mouseSkinId);
     if (this.pad.enabled) {
       const down = this.pad.pressed || this.mouseLeftDown || this.mouseRightDown;
       ctx.save();
@@ -7881,7 +7893,7 @@ export class KeyShibaEngine {
       ctx.shadowBlur = 0; /* perf: no per-frame blur */
       ctx.shadowOffsetY = 3.5;
     }
-    ctx.fillStyle = '#c8cac4';
+    ctx.fillStyle = mousePal.base;
     ctx.beginPath();
     ctx.ellipse(0, 1.8, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -7889,8 +7901,8 @@ export class KeyShibaEngine {
 
     // Main mouse palm shell (rear/palm at TOP closest to cat; split L/R buttons at BOTTOM pointing away from cat)
     const palmGrad = ctx.createLinearGradient(0, -ry, 0, 2);
-    palmGrad.addColorStop(0.0, '#ecece7');
-    palmGrad.addColorStop(1.0, '#f4f4f0');
+    palmGrad.addColorStop(0.0, mousePal.palmTop);
+    palmGrad.addColorStop(1.0, mousePal.palmBottom);
     ctx.fillStyle = palmGrad;
     ctx.beginPath();
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
@@ -7915,7 +7927,7 @@ export class KeyShibaEngine {
     ctx.lineTo(rx + 2, ry + 2);
     ctx.lineTo(0, ry + 2);
     ctx.closePath();
-    ctx.fillStyle = lPress > 0.08 ? colors.left : '#fafaf7';
+    ctx.fillStyle = lPress > 0.08 ? colors.left : mousePal.button;
     ctx.fill();
     if (lPress > 0.08) {
       ctx.fillStyle = `rgba(18, 22, 28, ${(0.18 * lPress).toFixed(3)})`;
@@ -7930,7 +7942,7 @@ export class KeyShibaEngine {
     ctx.lineTo(0, ry + 2);
     ctx.lineTo(-rx - 2, ry + 2);
     ctx.closePath();
-    ctx.fillStyle = rPress > 0.08 ? colors.right : '#fafaf7';
+    ctx.fillStyle = rPress > 0.08 ? colors.right : mousePal.button;
     ctx.fill();
     if (rPress > 0.08) {
       ctx.fillStyle = `rgba(18, 22, 28, ${(0.18 * rPress).toFixed(3)})`;
@@ -7939,13 +7951,13 @@ export class KeyShibaEngine {
     }
 
     // Crisp horizontal palm-to-button seam & vertical center L/R split line
-    ctx.strokeStyle = 'rgba(42, 45, 52, 0.56)';
+    ctx.strokeStyle = mousePal.seam;
     ctx.lineWidth = 1.25;
     ctx.beginPath();
     traceSeam();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(42, 45, 52, 0.66)';
+    ctx.strokeStyle = mousePal.seamStrong;
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(0, 0.6);
@@ -7953,11 +7965,11 @@ export class KeyShibaEngine {
     ctx.stroke();
 
     // Recessed scroll wheel housing + interactive wheel (middle click & scroll glow)
-    ctx.fillStyle = '#2d2f36';
+    ctx.fillStyle = mousePal.wheelHousing;
     this.roundRect(ctx, -2.5, 4.2, 5.0, 9.4, 2.5);
     ctx.fill();
 
-    ctx.fillStyle = mPress > 0.12 ? colors.middle : '#6b6f78';
+    ctx.fillStyle = mPress > 0.12 ? colors.middle : mousePal.wheel;
     this.roundRect(ctx, -1.7, 5.0 + this.mouseMiddlePress * 0.8, 3.4, 7.6, 1.7);
     ctx.fill();
 
@@ -7972,15 +7984,15 @@ export class KeyShibaEngine {
     ctx.font = '800 7.6px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = lPress > 0.12 ? '#14161a' : 'rgba(72, 76, 86, 0.56)';
+    ctx.fillStyle = lPress > 0.12 ? '#14161a' : mousePal.legend;
     ctx.fillText('L', 7.4, 14.0 + lPress * 0.9);
-    ctx.fillStyle = rPress > 0.12 ? '#ffffff' : 'rgba(72, 76, 86, 0.56)';
+    ctx.fillStyle = rPress > 0.12 ? '#ffffff' : mousePal.legend;
     ctx.fillText('R', -7.4, 14.0 + rPress * 0.9);
 
     ctx.restore(); // end mouse clip
 
     // Crisp outer silhouette stroke
-    ctx.strokeStyle = '#2b2d34';
+    ctx.strokeStyle = mousePal.outline;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
@@ -7993,7 +8005,7 @@ export class KeyShibaEngine {
     const layout = getKeyboardLayout(this.keyboardLayout);
     const isCatFacing = this.keyboardOrientation === 'cat';
     const mac = layout.id === 'macbook';
-    const finish = macbookFinishes[this.whiteKeyboard ? 'white' : 'black'];
+    const finish = resolveKeyboardPalette(this.keyboardSkinId, mac, this.whiteKeyboard);
     const isDenseLayout = this.keyboardLayout === '108' || this.keyboardLayout === '98';
     const padX = 7;
     const padY = 6;
@@ -8039,8 +8051,8 @@ export class KeyShibaEngine {
       const y = -innerH / 2 + screenRowTop * rowH + gap * 0.5 + press * 2.0;
       const h = rSpan * rowH - gap - 0.8;
 
-      let topColor = mac ? finish.top : '#f8f8f5';
-      let sideColor = mac ? finish.side : '#d0d2cc';
+      let topColor = finish.capTop;
+      let sideColor = finish.capSide;
       if (press > 0.14) {
         topColor = this.customSkin
           ? this.customSkin.accentColor
@@ -8060,16 +8072,16 @@ export class KeyShibaEngine {
         topColor = pickerAccentTop;
         sideColor = pickerAccentSide;
       } else if (key.accent === 'orange') {
-        topColor = '#f4a524';
-        sideColor = '#c27a10';
+        topColor = finish.orangeTop;
+        sideColor = finish.orangeSide;
       } else if (key.accent === 'mod') {
-        topColor = '#efefeb';
-        sideColor = '#c7c9c3';
+        topColor = finish.modTop;
+        sideColor = finish.modSide;
       }
 
       // When overdrawing an animated key onto the cached base, paint the inner keybed strip behind it
       if (press > 0.01) {
-        targetCtx.fillStyle = mac ? finish.plate : '#d4d6d1';
+        targetCtx.fillStyle = finish.plate;
         targetCtx.fillRect(x - 0.4, -innerH / 2 + screenRowTop * rowH + gap * 0.5 - 0.4, w + 0.8, h + 3.8);
       }
 
@@ -8106,7 +8118,7 @@ export class KeyShibaEngine {
           w,
           h - 0.9,
           isCatFacing,
-          press > 0.14 || isTailSelected ? '#111214' : finish.ink,
+          press > 0.14 || isTailSelected ? finish.pressedInk : finish.capInk,
         );
         targetCtx.restore();
         return;
@@ -8133,10 +8145,10 @@ export class KeyShibaEngine {
         }
         targetCtx.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
         targetCtx.fillStyle = press > 0.14 || isTailSelected
-          ? '#111214'
+          ? finish.pressedInk
           : key.accent === 'orange'
             ? '#ffffff'
-            : '#2c2f36';
+            : finish.capInk;
         targetCtx.textAlign = 'center';
         targetCtx.textBaseline = 'middle';
         targetCtx.fillText(legend, 0, 0);
@@ -8158,7 +8170,7 @@ export class KeyShibaEngine {
       const padMargin = 20;
       const cacheLogW = Math.ceil(botHalfW * 2 + padMargin * 2);
       const cacheLogH = Math.ceil(this.kbHeight + padMargin * 2);
-      const nextKey = `${this.keyboardLayout}|${this.whiteKeyboard}|${this.keyboardOrientation}|${this.kbWidth}|${this.kbHeight}|${cacheScale}|${this.chromaKeyBg ? 1 : 0}`;
+      const nextKey = `${this.keyboardLayout}|${this.whiteKeyboard}|${this.keyboardSkinId}|${this.keyboardOrientation}|${this.kbWidth}|${this.kbHeight}|${cacheScale}|${this.chromaKeyBg ? 1 : 0}`;
 
       if (!this.kbCacheCanvas || this.kbCacheKey !== nextKey) {
         if (!this.kbCacheCanvas) this.kbCacheCanvas = document.createElement('canvas');
@@ -8180,19 +8192,19 @@ export class KeyShibaEngine {
             cg.shadowBlur = 11;
             cg.shadowOffsetY = 5;
           }
-          cg.fillStyle = '#191a1e';
+          cg.fillStyle = finish.underShadow;
           this.trapezoidPath(cg, topHalfW, botHalfW, -halfH + 3.5, halfH + 5.5, 6.5);
           cg.fill();
           cg.restore();
 
-          cg.fillStyle = mac ? finish.shell : '#24262c';
-          cg.strokeStyle = '#363840';
+          cg.fillStyle = finish.shell;
+          cg.strokeStyle = finish.shellEdge;
           cg.lineWidth = 1.1;
           this.trapezoidPath(cg, topHalfW, botHalfW, -halfH, halfH, 6.5);
           cg.fill();
           cg.stroke();
 
-          cg.fillStyle = mac ? finish.plate : '#d4d6d1';
+          cg.fillStyle = finish.plate;
           this.trapezoidPath(cg, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
           cg.fill();
 
@@ -8222,19 +8234,19 @@ export class KeyShibaEngine {
         ctx.shadowBlur = 0; /* perf: no per-frame blur */
         ctx.shadowOffsetY = 5;
       }
-      ctx.fillStyle = '#191a1e';
+      ctx.fillStyle = finish.underShadow;
       this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH + 3.5, halfH + 5.5, 6.5);
       ctx.fill();
       ctx.restore();
 
-      ctx.fillStyle = mac ? finish.shell : '#24262c';
+      ctx.fillStyle = finish.shell;
       ctx.strokeStyle = pickerAccentTop;
       ctx.lineWidth = 2.0;
       this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH, halfH, 6.5);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = mac ? finish.plate : '#d4d6d1';
+      ctx.fillStyle = finish.plate;
       this.trapezoidPath(ctx, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
       ctx.fill();
 

@@ -252,7 +252,15 @@
     "summary_startup_admin": "管理员自启",
     "summary_startup_auto": "开机自启",
     "summary_startup_manual": "手动启动",
-    "update_retry": "⚠ 重试"
+    "update_retry": "⚠ 重试",
+    "tab_skins": "皮肤",
+    "section_kb_skins": "⌨️ 键盘皮肤",
+    "section_mouse_skins": "🖱️ 鼠标皮肤",
+    "skin_classic": "经典",
+    "skin_christmas": "圣诞风格",
+    "skin_magic": "魔幻风格",
+    "skin_sakura": "樱花风格",
+    "skin_ocean": "海洋风格"
   },
   "privacy": {
     "keys_hidden": "🔒 密码输入中 · 已隐藏按键",
@@ -269,7 +277,9 @@
     "shiba-inu": "🐕 柴犬",
     "corgi": "🐶 柯基",
     "golden": "🦮 金毛",
-    "schnauzer": "🐕 雪纳瑞"
+    "schnauzer": "🐕 雪纳瑞",
+    "mochi-panda": "🐼 团子",
+    "cocoa-bear": "🧸 可可"
   },
   "toast": {
     "checking": "🔍 正在检查新版本...",

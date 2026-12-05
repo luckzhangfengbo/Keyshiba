@@ -142,8 +142,8 @@
         </div>
       </div>
 
-      <!-- 3-Tab Segmented Bar: Appearance | Interact (Fishing + Future Piano + Input) | System -->
-      <div class="menu-tabs menu-tabs-3" role="tablist" aria-label="Settings">
+      <!-- 4-Tab Segmented Bar: Appearance | Interact | Skins (Keyboard & Mouse) | System -->
+      <div class="menu-tabs menu-tabs-4" role="tablist" aria-label="Settings">
         <button class="menu-tab-btn active" data-tab="appearance" type="button" role="tab" aria-selected="true">
           <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3l1.9 4.6L19 9.5l-4.2 3.1L16 17.8 12 15l-4 2.8 1.2-5.2L5 9.5l5.1-1.9L12 3z"></path>
@@ -159,6 +159,16 @@
           </svg>
           <span id="tab-label-interact" data-i18n="menu.tab_interact">玩伴</span>
           <span class="tab-live-dot hidden" id="tab-fishing-live-dot" aria-hidden="true"></span>
+        </button>
+        <button class="menu-tab-btn" data-tab="skins" id="tab-btn-skins" type="button" role="tab" aria-selected="false">
+          <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="6" width="18" height="12" rx="2.5"></rect>
+            <circle cx="8" cy="12" r="1.4"></circle>
+            <circle cx="12" cy="12" r="1.4"></circle>
+            <circle cx="16" cy="12" r="1.4"></circle>
+            <path d="M7 15.5h10"></path>
+          </svg>
+          <span data-i18n="menu.tab_skins">皮肤</span>
         </button>
         <button class="menu-tab-btn" data-tab="system" type="button" role="tab" aria-selected="false">
           <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -202,7 +212,7 @@
               >
                 <span class="card-title-group">
                   <span class="card-title" data-i18n="menu.section_breed">伙伴图鉴</span>
-                  <span class="breed-count-badge" id="breed-count">10</span>
+                  <span class="breed-count-badge" id="breed-count">13</span>
                   <span class="breed-active-preview hidden" id="breed-active-preview"></span>
                   <svg class="breed-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M6 9l6 6 6-6"></path>
@@ -913,10 +923,78 @@
           </section>
         </div>
 
-        <!-- Tab 4: System, Autostart, AI/MCP & OBS -->
-        <div class="tab-panel hidden" data-tab-panel="system">
+        <!-- Tab 4: Skins (Keyboard & Mouse palettes) -->
+        <div class="tab-panel hidden" data-tab-panel="skins">
           <div class="panel-intro" aria-hidden="true">
             <span class="panel-intro-no">03</span>
+            <div class="panel-intro-copy">
+              <strong>给桌面换个心情</strong>
+              <span>键盘和鼠标都能换装 · 圣诞、魔幻等风格随你挑</span>
+            </div>
+            <span class="panel-intro-paw">🎨</span>
+          </div>
+
+          <section class="menu-card" id="kb-skin-card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="menu.section_kb_skins">⌨️ 键盘皮肤</span>
+            </div>
+            <div class="skin-grid" id="kb-skin-grid">
+              <button class="skin-card active" data-kbskin="classic" type="button" aria-pressed="true">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#27282c"></i><i style="background:#f8f8f5"></i><i style="background:#d4d6d1"></i><i style="background:#24262c"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_classic">经典</span>
+              </button>
+              <button class="skin-card" data-kbskin="christmas" type="button" aria-pressed="false">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#2f5c42"></i><i style="background:#f7f9f4"></i><i style="background:#e05a4e"></i><i style="background:#143424"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_christmas">圣诞风格</span>
+              </button>
+              <button class="skin-card" data-kbskin="magic" type="button" aria-pressed="false">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#2c2150"></i><i style="background:#e8e2ff"></i><i style="background:#f2b64e"></i><i style="background:#0f0a22"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_magic">魔幻风格</span>
+              </button>
+              <button class="skin-card" data-kbskin="sakura" type="button" aria-pressed="false">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#f3d7de"></i><i style="background:#fff8fa"></i><i style="background:#f2a2b4"></i><i style="background:#c98ea0"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_sakura">樱花风格</span>
+              </button>
+              <button class="skin-card" data-kbskin="ocean" type="button" aria-pressed="false">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#1e5a74"></i><i style="background:#eef7fa"></i><i style="background:#7fe0d4"></i><i style="background:#0e3040"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_ocean">海洋风格</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="menu-card" id="mouse-skin-card">
+            <div class="card-head">
+              <span class="card-title" data-i18n="menu.section_mouse_skins">🖱️ 鼠标皮肤</span>
+            </div>
+            <div class="skin-grid" id="mouse-skin-grid">
+              <button class="skin-card active" data-mouseskin="classic" type="button" aria-pressed="true">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#ecece7"></i><i style="background:#fafaf7"></i><i style="background:#6b6f78"></i><i style="background:#2b2d34"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_classic">经典</span>
+              </button>
+              <button class="skin-card" data-mouseskin="christmas" type="button" aria-pressed="false">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#e05248"></i><i style="background:#f6efe2"></i><i style="background:#c9b48a"></i><i style="background:#6b241d"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_christmas">圣诞风格</span>
+              </button>
+              <button class="skin-card" data-mouseskin="magic" type="button" aria-pressed="false">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#8f7ae0"></i><i style="background:#f0eaff"></i><i style="background:#f2c14e"></i><i style="background:#2c2050"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_magic">魔幻风格</span>
+              </button>
+              <button class="skin-card" data-mouseskin="sakura" type="button" aria-pressed="false">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#fbe4ea"></i><i style="background:#fffafb"></i><i style="background:#f2a2b4"></i><i style="background:#a8607a"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_sakura">樱花风格</span>
+              </button>
+              <button class="skin-card" data-mouseskin="ocean" type="button" aria-pressed="false">
+                <span class="skin-swatch-row" aria-hidden="true"><i style="background:#3e94b8"></i><i style="background:#eaf6fa"></i><i style="background:#7fe0d4"></i><i style="background:#0e3040"></i></span>
+                <span class="skin-card-name" data-i18n="menu.skin_ocean">海洋风格</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- Tab 5: System, Autostart, AI/MCP & OBS -->
+        <div class="tab-panel hidden" data-tab-panel="system">
+          <div class="panel-intro" aria-hidden="true">
+            <span class="panel-intro-no">04</span>
             <div class="panel-intro-copy">
               <strong>把桌面调顺手</strong>
               <span>显示、自启、直播与 AI 搭档 · 都在这里</span>

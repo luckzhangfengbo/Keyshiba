@@ -1855,6 +1855,8 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         }
         patch.live_chroma_color = config::normalize_live_chroma_color(&patch.live_chroma_color);
         patch.keyboard_layout = normalize_keyboard_layout(&patch.keyboard_layout);
+        patch.keyboard_skin = config::normalize_desk_skin(&patch.keyboard_skin);
+        patch.mouse_skin = config::normalize_desk_skin(&patch.mouse_skin);
         patch.keyboard_orientation = normalize_keyboard_orientation(&patch.keyboard_orientation);
         patch.tail_key_mode = normalize_tail_key_mode(&patch.tail_key_mode);
         patch.tail_key_ids = normalize_tail_key_ids(&patch.tail_key_ids);

@@ -252,7 +252,15 @@
     "summary_startup_admin": "Admin-Start",
     "summary_startup_auto": "Autostart",
     "summary_startup_manual": "Manuell",
-    "update_retry": "⚠ Erneut"
+    "update_retry": "⚠ Erneut",
+    "tab_skins": "Skins",
+    "section_kb_skins": "⌨️ Tastatur-Skins",
+    "section_mouse_skins": "🖱️ Maus-Skins",
+    "skin_classic": "Klassisch",
+    "skin_christmas": "Weihnachten",
+    "skin_magic": "Magisch",
+    "skin_sakura": "Sakura",
+    "skin_ocean": "Ozean"
   },
   "privacy": {
     "keys_hidden": "🔒 Passwort · Tasten verborgen",
@@ -269,7 +277,9 @@
     "shiba-inu": "🐕 Shiba Inu",
     "corgi": "🐶 Corgi",
     "golden": "🦮 Golden Retriever",
-    "schnauzer": "🐕 Schnauzer"
+    "schnauzer": "🐕 Schnauzer",
+    "mochi-panda": "🐼 Mochi",
+    "cocoa-bear": "🧸 Kakao"
   },
   "toast": {
     "checking": "🔍 Suche nach Updates...",

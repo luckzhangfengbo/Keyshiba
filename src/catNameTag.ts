@@ -32,6 +32,8 @@ export const DEFAULT_CAT_TAG_NAMES: Record<string, string> = {
   corgi: '短腿',
   golden: '金金',
   schnauzer: '小雪',
+  'mochi-panda': '团子',
+  'cocoa-bear': '可可',
 };
 
 export const DEFAULT_CAT_TAG_NAMES_EN: Record<string, string> = {
@@ -45,6 +47,8 @@ export const DEFAULT_CAT_TAG_NAMES_EN: Record<string, string> = {
   corgi: 'Corky',
   golden: 'Goldie',
   schnauzer: 'Pepper',
+  'mochi-panda': 'Dango',
+  'cocoa-bear': 'Cocoa',
 };
 
 export function isChineseTagLocale(locale?: string | null): boolean {

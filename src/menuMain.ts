@@ -1,5 +1,6 @@
 import './style.css';
-import { syncDeskOptions } from './deskOptions';
+import { syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
+import { normalizeDeskSkinId } from './deskSkins';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
@@ -62,6 +63,8 @@ interface AppSettings {
   keyboardLayout: KeyboardLayoutId;
   trackpadEnabled?: boolean;
   whiteKeyboard?: boolean;
+  keyboardSkin?: string;
+  mouseSkin?: string;
   keyboardOrientation: KeyboardOrientation;
   privacyPasswordGuard: boolean;
   tailKeyMode: TailKeyMode;
@@ -131,7 +134,7 @@ interface DisplaySelectorState {
   displays: DisplayOption[];
 }
 
-type MenuTabId = 'appearance' | 'interact' | 'system';
+type MenuTabId = 'appearance' | 'interact' | 'skins' | 'system';
 type InteractSectionId = 'style' | 'keyboard' | 'peripherals' | 'emotions' | 'audio' | 'companion' | 'startup';
 
 const BREED_COLLAPSED_STORAGE_KEY = 'keyshiba_breed_collapsed';
@@ -1301,6 +1304,7 @@ function syncUI(): void {
   const kbLayout: KeyboardLayoutId = normalizeKeyboardLayout(settings.keyboardLayout);
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   syncDeskOptions(settings, isMacPlatform(), padUnavailable);
+  syncDeskSkinOptions(settings);
   document.querySelectorAll<HTMLButtonElement>('[data-kblayout]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.kblayout === kbLayout);
   });
@@ -1680,7 +1684,7 @@ async function bootstrap(): Promise<void> {
     const tabBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
     if (tabBtn) {
       const next = tabBtn.dataset.tab;
-      if (next === 'appearance' || next === 'interact' || next === 'system') {
+      if (next === 'appearance' || next === 'interact' || next === 'skins' || next === 'system') {
         switchTab(next);
       }
       return;
@@ -1698,7 +1702,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-kbskin], [data-mouseskin], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
@@ -1806,6 +1810,18 @@ async function bootstrap(): Promise<void> {
       const finish = target.dataset.finish;
       if (finish === 'black' || finish === 'white') {
         void applySettingsPatch({ whiteKeyboard: finish === 'white' });
+        return;
+      }
+
+      const kbSkinAttr = target.dataset.kbskin;
+      if (kbSkinAttr) {
+        void applySettingsPatch({ keyboardSkin: normalizeDeskSkinId(kbSkinAttr) });
+        return;
+      }
+
+      const mouseSkinAttr = target.dataset.mouseskin;
+      if (mouseSkinAttr) {
+        void applySettingsPatch({ mouseSkin: normalizeDeskSkinId(mouseSkinAttr) });
         return;
       }
 
@@ -2343,7 +2359,7 @@ async function bootstrap(): Promise<void> {
       }
     }
     const qTab = params.get('tab');
-    if (qTab === 'appearance' || qTab === 'interact' || qTab === 'system') {
+    if (qTab === 'appearance' || qTab === 'interact' || qTab === 'skins' || qTab === 'system') {
       activeTab = qTab;
     } else if (qTab === 'fishing') {
       activeTab = 'interact';
@@ -2404,7 +2420,8 @@ async function bootstrap(): Promise<void> {
       const [c, s, l] = qBag.split(',').map((v) => Math.max(0, Math.floor(Number(v) || 0)));
       fishingState.treatBag = { chicken: c ?? 0, salmon: s ?? 0, lobster: l ?? 0 };
     }
-    // Populate all built-in characters (7 cats + 3 dogs) for browser preview outside Tauri
+    // Populate all built-in characters for browser preview outside Tauri
+    // (new original mascots are appended to DEFAULT_BUILTIN_CATS, so slice(3) picks them up)
     catList = [
       ...DEFAULT_BUILTIN_CATS.slice(0, 2),
       { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', emoji: '🍊', furColor: '#e89844', accentColor: '#ff9f43', builtin: true },

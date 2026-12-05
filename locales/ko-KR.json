@@ -252,7 +252,15 @@
     "summary_startup_admin": "관리자 자동",
     "summary_startup_auto": "자동 시작",
     "summary_startup_manual": "수동 시작",
-    "update_retry": "⚠ 재시도"
+    "update_retry": "⚠ 재시도",
+    "tab_skins": "스킨",
+    "section_kb_skins": "⌨️ 키보드 스킨",
+    "section_mouse_skins": "🖱️ 마우스 스킨",
+    "skin_classic": "클래식",
+    "skin_christmas": "크리스마스",
+    "skin_magic": "매직",
+    "skin_sakura": "벚꽃",
+    "skin_ocean": "오션"
   },
   "privacy": {
     "keys_hidden": "🔒 비밀번호 입력 중 · 키 숨김",
@@ -269,7 +277,9 @@
     "shiba-inu": "🐕 시바견",
     "corgi": "🐶 웰시코기",
     "golden": "🦮 골든리트리버",
-    "schnauzer": "🐕 슈나우저"
+    "schnauzer": "🐕 슈나우저",
+    "mochi-panda": "🐼 모찌",
+    "cocoa-bear": "🧸 코코아"
   },
   "toast": {
     "checking": "🔍 업데이트 확인 중...",

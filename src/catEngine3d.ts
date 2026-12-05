@@ -43,6 +43,7 @@ import {
   smoothstep,
   type GamepadInputState,
 } from './keyboard3d';
+import type { DeskSkinId } from './deskSkins';
 import type { CatNameTagConfig } from './catNameTag';
 import { getTagFontFamily, NAME_TAG_PALETTE, NAME_TAG_STRAPS, sanitizeTagName } from './catNameTag';
 import { CatNameTag3D } from './catNameTag3d';
@@ -5407,6 +5408,12 @@ export class KeyShibaEngine3D {
     this.paws.L.keyId = null;
     this.paws.R.keyId = null;
     this.tailTap.keyId = null;
+  }
+
+  /** 皮肤 Tab：设置键盘/鼠标皮肤（内部按需重建键盘并重刷鼠标材质）。 */
+  public setDeskSkin(keyboardSkin: DeskSkinId, mouseSkin: DeskSkinId): void {
+    this.desk.setDeskSkin(keyboardSkin, mouseSkin);
+    this.wakeRendering();
   }
 
   public setTrackpad(enabled: boolean): void {

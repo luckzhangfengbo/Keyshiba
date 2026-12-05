@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { macbookFinishes } from './macbookFinish';
+import { resolveKeyboardPalette, resolveMousePalette, type DeskSkinId } from './deskSkins';
 import { paintMacBookLegend } from './macbookLegend';
 import {
   drawClickMark,
@@ -302,8 +302,9 @@ function getKeycapAtlas(
   keys: readonly KeySpec[],
   rotated180: boolean,
   white: boolean,
+  skinId: DeskSkinId = 'classic',
 ): KeyAtlasData {
-  const cacheKey = `${layoutId}|${rotated180 ? 1 : 0}|${white ? 1 : 0}`;
+  const cacheKey = `${layoutId}|${rotated180 ? 1 : 0}|${white ? 1 : 0}|${skinId}`;
   const cached = keyAtlasCache.get(cacheKey);
   if (cached) return cached;
 
@@ -349,7 +350,8 @@ function getKeycapAtlas(
   c.width = atlasW;
   c.height = atlasH;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#f9f8f3';
+  const pal = resolveKeyboardPalette(skinId, layoutId === 'macbook', white);
+  g.fillStyle = pal.capTop;
   g.fillRect(0, 0, atlasW, atlasH);
 
   const rects = new Map<string, [number, number, number, number]>();
@@ -364,7 +366,7 @@ function getKeycapAtlas(
     const oy = row * CELL;
 
     g.fillStyle =
-      item.accent === 'orange' ? '#f59b2e' : item.accent === 'mod' ? '#e6e4db' : '#f9f8f3';
+      item.accent === 'orange' ? pal.orangeTop : item.accent === 'mod' ? pal.modTop : pal.capTop;
     g.fillRect(ox, oy, CELL, CELL);
 
     // Sculpted concave PBT keycap sheen
@@ -375,8 +377,7 @@ function getKeycapAtlas(
     g.fillRect(ox, oy, CELL, CELL);
 
     if (layoutId === 'macbook') {
-      const finish = macbookFinishes[white ? 'white' : 'black'];
-      g.fillStyle = finish.top;
+      g.fillStyle = pal.capTop;
       g.fillRect(ox, oy, CELL, CELL);
       g.save();
       g.translate(ox + CELL / 2, oy + CELL / 2);
@@ -384,7 +385,7 @@ function getKeycapAtlas(
       // The square atlas tile stretches onto a rectangular cap; paint in cap space.
       const aspect = item.spec.uWidth / (item.spec.rowSpan ?? 1);
       g.scale(1 / aspect, 1);
-      paintMacBookLegend(g, item.spec, tile * aspect, tile, rotated180, finish.ink);
+      paintMacBookLegend(g, item.spec, tile * aspect, tile, rotated180, pal.capInk);
       g.restore();
     } else if (item.label) {
       g.save();
@@ -393,7 +394,7 @@ function getKeycapAtlas(
       const len = item.label.length;
       const fontSize = len >= 4 ? 22 : len === 3 ? 26 : len === 2 ? 32 : 39;
       g.font = `700 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
-      g.fillStyle = item.accent === 'orange' ? '#ffffff' : '#2b2d34';
+      g.fillStyle = item.accent === 'orange' ? '#ffffff' : pal.capInk;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(item.label, 0, 1.5);
@@ -412,7 +413,7 @@ function getKeycapAtlas(
     paintTile(nonOrange[i], i % cols, Math.floor(i / cols));
   }
   if (orangeOnly.length > 0) {
-    g.fillStyle = '#f59b2e';
+    g.fillStyle = pal.orangeTop;
     g.fillRect(0, nonOrangeRows * CELL, atlasW, orangeRows * CELL);
     for (let i = 0; i < orangeOnly.length; i++) {
       paintTile(orangeOnly[i], i % cols, nonOrangeRows + Math.floor(i / cols));
@@ -798,6 +799,11 @@ export class KeyboardAndMouse3D {
   private layoutId: KeyboardLayoutId = '65';
   private orientation: KeyboardOrientation = 'cat';
   private whiteKeyboard = false;
+  private keyboardSkinId: DeskSkinId = 'classic';
+  private appliedKeyboardSkinId: DeskSkinId = 'classic';
+  private mouseSkinId: DeskSkinId = 'classic';
+  private readonly mouseSkinTint = new THREE.Color('#ffffff');
+  private readonly wheelBaseColor = new THREE.Color('#555966');
   private readonly macSideColor = new THREE.Color();
   public readonly pad = new Trackpad();
   private readonly padGroup = new THREE.Group();
@@ -831,6 +837,8 @@ export class KeyboardAndMouse3D {
   // Cordless 3D KeyShiba Mini Mouse
   private readonly mouseShape = new THREE.Group();
   private readonly mouseBodyMat: THREE.MeshBasicMaterial;
+  private readonly mouseSeamMat: THREE.MeshBasicMaterial;
+  private readonly mouseSkirtMat: THREE.MeshBasicMaterial;
   private readonly leftBtnMat: THREE.MeshBasicMaterial;
   private readonly rightBtnMat: THREE.MeshBasicMaterial;
   private readonly wheelMat: THREE.MeshBasicMaterial;
@@ -1006,7 +1014,7 @@ export class KeyboardAndMouse3D {
 
     const baseSkirt = new THREE.Mesh(
       new THREE.CylinderGeometry(MW * 0.96, MW * 0.92, 0.018, 24),
-      new THREE.MeshBasicMaterial({ color: '#b7b5ac' }),
+      (this.mouseSkirtMat = new THREE.MeshBasicMaterial({ color: '#b7b5ac' })),
     );
     baseSkirt.scale.set(1, 1, ML / MW);
     baseSkirt.position.y = 0.008;
@@ -1023,8 +1031,8 @@ export class KeyboardAndMouse3D {
         Math.sqrt(Math.max(0, 1 - (x / (MW * (1 - (0.07 * z) / ML))) ** 2 - (z / ML) ** 2));
 
     // Merge vertical & horizontal mouse seams into a single static draw call
-    const seamMat = new THREE.MeshBasicMaterial({ color: '#8e9099', depthTest: true });
-    const vSeam = new TaperTube3D(12, 4, seamMat, 6);
+    this.mouseSeamMat = new THREE.MeshBasicMaterial({ color: '#8e9099', depthTest: true });
+    const vSeam = new TaperTube3D(12, 4, this.mouseSeamMat, 6);
     vSeam.update(
       (t, out) => {
         const z = mix(-0.01, ML * 0.95, t);
@@ -1032,7 +1040,7 @@ export class KeyboardAndMouse3D {
       },
       () => 0.0038,
     );
-    const hSeam = new TaperTube3D(14, 4, seamMat, 6);
+    const hSeam = new TaperTube3D(14, 4, this.mouseSeamMat, 6);
     hSeam.update(
       (t, out) => {
         const x = mix(-MW * 0.94, MW * 0.94, t);
@@ -1047,11 +1055,10 @@ export class KeyboardAndMouse3D {
     ]);
     vSeam.mesh.geometry.dispose();
     hSeam.mesh.geometry.dispose();
-    const seamsMesh = new THREE.Mesh(mergedSeamsGeo, seamMat);
+    const seamsMesh = new THREE.Mesh(mergedSeamsGeo, this.mouseSeamMat);
     seamsMesh.renderOrder = 6;
 
-    this.wheelMat = new THREE.MeshBasicMaterial({ color: '#555966', depthTest: true });
-    const wheel = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), this.wheelMat);
+    this.wheelMat = new THREE.MeshBasicMaterial({ color: '#555966', depthTest: true });    const wheel = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), this.wheelMat);
     wheel.scale.set(0.016, 0.013, 0.036);
     wheel.position.set(0, onTop(0, ML * 0.44) + 0.005, ML * 0.44);
     wheel.renderOrder = 7;
@@ -1921,8 +1928,30 @@ export class KeyboardAndMouse3D {
   public setStyle(style: '3d' | '2d'): void {
     const is3D = style === '3d';
     this.mouseBodyMat.vertexColors = is3D;
-    this.mouseBodyMat.color.set(is3D ? '#ffffff' : '#f4f4f0');
+    this.mouseBodyMat.color.set(is3D ? '#ffffff' : '#f4f4f0').multiply(this.mouseSkinTint);
     this.mouseBodyMat.needsUpdate = true;
+  }
+
+  /** 皮肤 Tab：设置键盘/鼠标皮肤并按需重建键盘 / 重刷鼠标材质。 */
+  public setDeskSkin(keyboardSkin: DeskSkinId, mouseSkin: DeskSkinId): void {
+    if (this.keyboardSkinId === keyboardSkin && this.mouseSkinId === mouseSkin) return;
+    this.keyboardSkinId = keyboardSkin;
+    this.mouseSkinId = mouseSkin;
+    this.rebuildBoard(this.layoutId, this.orientation, this.whiteKeyboard);
+    this.applyMouseSkin();
+  }
+
+  private applyMouseSkin(): void {
+    const pal = resolveMousePalette(this.mouseSkinId);
+    this.mouseSkinTint.set('#ffffff');
+    if (this.mouseSkinId !== 'classic') {
+      this.mouseSkinTint.set(pal.palmTop);
+    }
+    this.setStyle(this.mouseBodyMat.vertexColors ? '3d' : '2d');
+    this.mouseSkirtMat.color.set(this.mouseSkinId === 'classic' ? '#b7b5ac' : pal.base);
+    this.mouseSeamMat.color.set(this.mouseSkinId === 'classic' ? '#8e9099' : pal.seam);
+    this.wheelBaseColor.set(this.mouseSkinId === 'classic' ? '#555966' : pal.wheel);
+    this.wheelMat.color.copy(this.wheelBaseColor);
   }
 
   public setTrackpad(enabled: boolean): void {
@@ -1950,14 +1979,16 @@ export class KeyboardAndMouse3D {
       this.sideInstanced &&
       this.layoutId === layoutId &&
       this.orientation === orientation &&
-      this.whiteKeyboard === white
+      this.whiteKeyboard === white &&
+      this.keyboardSkinId === this.appliedKeyboardSkinId
     ) {
       return;
     }
 
     this.whiteKeyboard = white;
-    const finish = macbookFinishes[white ? 'white' : 'black'];
-    this.macSideColor.set(white ? finish.side : '#18191c');
+    this.appliedKeyboardSkinId = this.keyboardSkinId;
+    const pal = resolveKeyboardPalette(this.keyboardSkinId, layoutId === 'macbook', white);
+    this.macSideColor.set(pal.side3d);
     this.layoutId = layoutId;
     this.orientation = orientation;
     this.keys.clear();
@@ -2023,9 +2054,9 @@ export class KeyboardAndMouse3D {
     const bezelGeo = makeRoundedSlabGeo(W - 0.014, D - 0.014, 0.014, 0.060, this.boardH - 0.008);
     const plateGeo = makeRoundedSlabGeo(W - 0.062, D - 0.062, 0.008, 0.044, this.boardH + 0.004);
     const chassisGeo = mergeStaticGeometries([
-      { geo: baseGeo, color: mac ? finish.base : '#202229' },
-      { geo: bezelGeo, color: mac ? finish.bezel : '#2c2f38' },
-      { geo: plateGeo, color: mac ? finish.plate : '#181a20' },
+      { geo: baseGeo, color: pal.base3d },
+      { geo: bezelGeo, color: pal.bezel3d },
+      { geo: plateGeo, color: pal.plate3d },
     ]);
     if (mac) {
       // Bake a broad anodized-aluminum highlight into the shared chassis vertex colors.
@@ -2045,7 +2076,7 @@ export class KeyboardAndMouse3D {
 
     // Single Texture Atlas + 2 InstancedMeshes for ALL keycaps (2 draw calls total!)
     const keyCount = layout.keys.length;
-    const atlas = getKeycapAtlas(layoutId, layout.keys, isCatFacing, white);
+    const atlas = getKeycapAtlas(layoutId, layout.keys, isCatFacing, white, this.keyboardSkinId);
 
     const chiclet = mac ? makeChicletGeometry() : null;
     if (chiclet) this.boardDisposables.push(chiclet.side);
@@ -2410,7 +2441,7 @@ export class KeyboardAndMouse3D {
     if (leftBtn) leftBtn.visible = this.leftPress > 0.005;
     if (rightBtn) rightBtn.visible = this.rightPress > 0.005;
 
-    this.wheelMat.color.set('#555966').lerp(this.hitColor, this.wheelGlow);
+    this.wheelMat.color.copy(this.wheelBaseColor).lerp(this.hitColor, this.wheelGlow);
 
     const anyPress = Math.max(this.leftPress, this.rightPress);
     this.mouseShape.scale.set(1 + 0.03 * anyPress, 1 - 0.10 * anyPress, 1);

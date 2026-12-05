@@ -252,7 +252,15 @@
     "summary_startup_admin": "管理員自啟",
     "summary_startup_auto": "開機自啟",
     "summary_startup_manual": "手動啟動",
-    "update_retry": "⚠ 重試"
+    "update_retry": "⚠ 重試",
+    "tab_skins": "皮膚",
+    "section_kb_skins": "⌨️ 鍵盤皮膚",
+    "section_mouse_skins": "🖱️ 滑鼠皮膚",
+    "skin_classic": "經典",
+    "skin_christmas": "聖誕風格",
+    "skin_magic": "魔幻風格",
+    "skin_sakura": "櫻花風格",
+    "skin_ocean": "海洋風格"
   },
   "privacy": {
     "keys_hidden": "🔒 密碼輸入中 · 已隱藏按鍵",
@@ -269,7 +277,9 @@
     "shiba-inu": "🐕 柴犬",
     "corgi": "🐶 柯基",
     "golden": "🦮 黃金獵犬",
-    "schnauzer": "🐕 雪納瑞"
+    "schnauzer": "🐕 雪納瑞",
+    "mochi-panda": "🐼 糰子",
+    "cocoa-bear": "🧸 可可"
   },
   "toast": {
     "checking": "🔍 正在檢查新版本...",

@@ -252,7 +252,15 @@
     "summary_startup_admin": "管理者自動",
     "summary_startup_auto": "自動起動",
     "summary_startup_manual": "手動起動",
-    "update_retry": "⚠ 再試行"
+    "update_retry": "⚠ 再試行",
+    "tab_skins": "スキン",
+    "section_kb_skins": "⌨️ キーボードスキン",
+    "section_mouse_skins": "🖱️ マウススキン",
+    "skin_classic": "クラシック",
+    "skin_christmas": "クリスマス風",
+    "skin_magic": "マジカル風",
+    "skin_sakura": "桜風",
+    "skin_ocean": "海風"
   },
   "privacy": {
     "keys_hidden": "🔒 パスワード入力中 · キー非表示",
@@ -269,7 +277,9 @@
     "shiba-inu": "🐕 柴犬",
     "corgi": "🐶 コーギー",
     "golden": "🦮 ゴールデンレトリバー",
-    "schnauzer": "🐕 シュナウザー"
+    "schnauzer": "🐕 シュナウザー",
+    "mochi-panda": "🐼 だんご",
+    "cocoa-bear": "🧸 ココア"
   },
   "toast": {
     "checking": "🔍 アップデートを確認中...",

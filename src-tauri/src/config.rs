@@ -336,6 +336,8 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "corgi" => "短腿",
             "golden" => "金金",
             "schnauzer" => "小雪",
+            "mochi-panda" => "团子",
+            "cocoa-bear" => "可可",
             _ => "",
         }
     } else {
@@ -350,6 +352,8 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "corgi" => "Corky",
             "golden" => "Goldie",
             "schnauzer" => "Pepper",
+            "mochi-panda" => "Dango",
+            "cocoa-bear" => "Cocoa",
             _ => "",
         }
     }
@@ -528,6 +532,21 @@ pub fn default_treat_flavor() -> String {
     "tuna".to_string()
 }
 
+pub fn default_keyboard_skin() -> String {
+    "classic".to_string()
+}
+
+pub fn default_mouse_skin() -> String {
+    "classic".to_string()
+}
+
+pub fn normalize_desk_skin(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "christmas" | "magic" | "sakura" | "ocean" => raw.trim().to_ascii_lowercase(),
+        _ => "classic".to_string(),
+    }
+}
+
 pub fn normalize_treat_flavor(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
         "chicken" => "chicken".to_string(),
@@ -671,6 +690,10 @@ pub struct AppSettings {
     pub trackpad_enabled: bool,
     #[serde(default)]
     pub white_keyboard: bool,
+    #[serde(default = "default_keyboard_skin")]
+    pub keyboard_skin: String,
+    #[serde(default = "default_mouse_skin")]
+    pub mouse_skin: String,
     #[serde(default = "default_keyboard_orientation")]
     pub keyboard_orientation: String,
     #[serde(default = "default_privacy_password_guard")]
@@ -754,6 +777,8 @@ impl Default for AppSettings {
             keyboard_layout: default_keyboard_layout(),
             trackpad_enabled: false,
             white_keyboard: false,
+            keyboard_skin: default_keyboard_skin(),
+            mouse_skin: default_mouse_skin(),
             keyboard_orientation: default_keyboard_orientation(),
             privacy_password_guard: default_privacy_password_guard(),
             tail_key_mode: default_tail_key_mode(),
@@ -828,6 +853,8 @@ pub fn load_settings() -> AppSettings {
             parsed.opacity = normalize_opacity(parsed.opacity);
             parsed.sound_volume = normalize_sound_volume(parsed.sound_volume);
             parsed.keyboard_layout = normalize_keyboard_layout(&parsed.keyboard_layout);
+            parsed.keyboard_skin = normalize_desk_skin(&parsed.keyboard_skin);
+            parsed.mouse_skin = normalize_desk_skin(&parsed.mouse_skin);
             parsed.tail_key_mode = normalize_tail_key_mode(&parsed.tail_key_mode);
             parsed.tail_key_ids = normalize_tail_key_ids(&parsed.tail_key_ids);
             parsed.render_mode = normalize_render_mode(&parsed.render_mode);

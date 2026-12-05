@@ -1,7 +1,25 @@
+import { normalizeDeskSkinId } from './deskSkins';
+
 interface DeskOptions {
   keyboardLayout: string;
   whiteKeyboard?: boolean;
   trackpadEnabled?: boolean;
+  keyboardSkin?: string;
+  mouseSkin?: string;
+}
+
+/** 皮肤 Tab：同步键盘/鼠标皮肤网格的选中高亮（与 syncDeskOptions 同批调用）。 */
+export function syncDeskSkinOptions(settings: DeskOptions): void {
+  const kbSkin = normalizeDeskSkinId(settings.keyboardSkin);
+  const mouseSkin = normalizeDeskSkinId(settings.mouseSkin);
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-kbskin], [data-mouseskin]')) {
+    const active =
+      button.dataset.kbskin !== undefined
+        ? button.dataset.kbskin === kbSkin
+        : button.dataset.mouseskin === mouseSkin;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
 }
 
 export function syncDeskOptions(settings: DeskOptions, mac: boolean, unavailable: boolean): void {

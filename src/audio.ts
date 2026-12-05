@@ -6,6 +6,48 @@ import dogFightSlamMp3Url from './assets/audio/dog_fight_slam.mp3?url';
 import siameseYowl from './handoverLite/yowl.json';
 import { debugLog } from './debugLog';
 
+/**
+ * Original CC0 mascots get their own fully synthesized voice. No third-party
+ * audio files are shipped: every sound is generated with Web Audio oscillators.
+ */
+export type CharacterVoice = 'default' | 'mochi-panda' | 'cocoa-bear';
+
+type SynthKeyKind = 'normal' | 'space' | 'enter' | 'backspace' | 'mouse';
+
+interface CharacterVoiceProfile {
+  baseHz: number;
+  oscType: OscillatorType;
+  decaySec: number;
+  peakGain: number;
+  /** Frequency sweep multiplier over the note duration (>1 = rising). */
+  sweep: number;
+  overtoneRatio: number;
+  overtoneGain: number;
+}
+
+const CHARACTER_VOICE_PROFILES: Record<Exclude<CharacterVoice, 'default'>, CharacterVoiceProfile> = {
+  // 团子：清脆软糖感，短促上扬
+  'mochi-panda': {
+    baseHz: 610,
+    oscType: 'sine',
+    decaySec: 0.075,
+    peakGain: 0.19,
+    sweep: 1.18,
+    overtoneRatio: 2.0,
+    overtoneGain: 0.20,
+  },
+  // 可可：圆润木质感，稍长下沉
+  'cocoa-bear': {
+    baseHz: 330,
+    oscType: 'triangle',
+    decaySec: 0.105,
+    peakGain: 0.17,
+    sweep: 0.86,
+    overtoneRatio: 1.5,
+    overtoneGain: 0.15,
+  },
+};
+
 export type TypingSoundSlot =
   | 'k0'
   | 'k1'
@@ -53,6 +95,7 @@ class CatAudio {
   private enabled = true;
   private idlePurrEnabled = false;
   private typingSoundEnabled = false;
+  private characterVoice: CharacterVoice = 'default';
   private masterVolume = 1.0;
   private muted = false;
   private graphReady = false;
@@ -914,6 +957,142 @@ class CatAudio {
     return min + Math.random() * (max - min);
   }
 
+  /** Switch the synthesized typing/call voice for the active built-in cat. */
+  public setCharacterVoice(catId: string): void {
+    const next: CharacterVoice =
+      catId === 'mochi-panda' || catId === 'cocoa-bear'
+        ? catId === 'mochi-panda'
+          ? 'mochi-panda'
+          : 'cocoa-bear'
+        : 'default';
+    this.characterVoice = next;
+  }
+
+  private playSynthKey(kind: SynthKeyKind, isDown: boolean, pan: number): void {
+    const voice = this.characterVoice;
+    if (voice === 'default') return;
+    const ctx = this.getTypingContext();
+    if (!ctx) return;
+    const p = CHARACTER_VOICE_PROFILES[voice];
+    try {
+      const t0 = ctx.currentTime + 0.002;
+      const kindScale =
+        kind === 'space'
+          ? 0.78
+          : kind === 'enter'
+            ? 1.18
+            : kind === 'backspace'
+              ? 0.88
+              : kind === 'mouse'
+                ? 0.9
+                : 1;
+      const freq = p.baseHz * kindScale * this.randRange(0.97, 1.03) * (isDown ? 1 : 0.82);
+      const dur = p.decaySec * (isDown ? 1 : 0.7) * (kind === 'mouse' ? 0.8 : 1);
+      const peak = p.peakGain * (isDown ? 1 : 0.55) * this.randRange(0.92, 1.06);
+
+      const gainNode = ctx.createGain();
+      gainNode.gain.setValueAtTime(0.0001, t0);
+      gainNode.gain.linearRampToValueAtTime(peak, t0 + 0.006);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      let panNode: StereoPannerNode | null = null;
+      const clampedPan = Number.isFinite(pan) ? Math.max(-0.38, Math.min(0.38, pan)) : 0;
+      if (Math.abs(clampedPan) > 0.001 && typeof ctx.createStereoPanner === 'function') {
+        try {
+          panNode = ctx.createStereoPanner();
+          panNode.pan.value = clampedPan;
+        } catch {
+          panNode = null;
+        }
+      }
+      const out = this.getMasterOutput(ctx);
+      if (panNode) {
+        gainNode.connect(panNode);
+        panNode.connect(out);
+      } else {
+        gainNode.connect(out);
+      }
+
+      const osc = ctx.createOscillator();
+      osc.type = p.oscType;
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * p.sweep), t0 + dur);
+      osc.connect(gainNode);
+
+      let overtone: OscillatorNode | null = null;
+      let overtoneGain: GainNode | null = null;
+      if (p.overtoneGain > 0) {
+        overtoneGain = ctx.createGain();
+        overtoneGain.gain.value = p.overtoneGain;
+        overtone = ctx.createOscillator();
+        overtone.type = 'sine';
+        overtone.frequency.setValueAtTime(freq * p.overtoneRatio, t0);
+        overtone.frequency.exponentialRampToValueAtTime(
+          Math.max(40, freq * p.overtoneRatio * p.sweep),
+          t0 + dur,
+        );
+        overtone.connect(overtoneGain);
+        overtoneGain.connect(gainNode);
+      }
+
+      osc.start(t0);
+      overtone?.start(t0);
+      osc.stop(t0 + dur + 0.01);
+      overtone?.stop(t0 + dur + 0.01);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          overtone?.disconnect();
+          overtoneGain?.disconnect();
+          gainNode.disconnect();
+          panNode?.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /** Short two-note greeting when switching to an original mascot. */
+  public playCharacterCall(): void {
+    const voice = this.characterVoice;
+    if (voice === 'default') return;
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    const p = CHARACTER_VOICE_PROFILES[voice];
+    try {
+      const t0 = ctx.currentTime + 0.01;
+      for (let i = 0; i < 2; i++) {
+        const start = t0 + i * 0.11;
+        const f = p.baseHz * (i === 0 ? 1.0 : 1.26);
+        const osc = ctx.createOscillator();
+        osc.type = p.oscType;
+        osc.frequency.setValueAtTime(f, start);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.32, start + 0.09);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(0.14, start + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+        osc.connect(g);
+        g.connect(this.getMasterOutput(ctx));
+        osc.start(start);
+        osc.stop(start + 0.14);
+        osc.onended = () => {
+          try {
+            osc.disconnect();
+            g.disconnect();
+          } catch {
+            // ignore
+          }
+        };
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   private playTypingSlot(slot: TypingSoundSlot, gain: number, playbackRate: number, pan: number): void {
     if (!this.typingSoundEnabled) return;
     try {
@@ -972,6 +1151,12 @@ class CatAudio {
   public playKeyDown(vk: number, pan = 0): void {
     if (!this.typingSoundEnabled || this.isEffectivelyMuted()) return;
     try {
+      if (this.characterVoice !== 'default') {
+        const kind: SynthKeyKind =
+          vk === 0x20 ? 'space' : vk === 0x0d || vk === 0x10d ? 'enter' : vk === 0x08 ? 'backspace' : 'normal';
+        this.playSynthKey(kind, true, pan);
+        return;
+      }
       let slot: TypingSoundSlot;
       if (vk === 0x20) {
         slot = this.spaceIndex++ % 2 === 0 ? 'space0' : 'space1';
@@ -993,6 +1178,10 @@ class CatAudio {
   public playKeyUp(vk: number, pan = 0): void {
     if (!this.typingSoundEnabled || this.isEffectivelyMuted()) return;
     try {
+      if (this.characterVoice !== 'default') {
+        this.playSynthKey('normal', false, pan);
+        return;
+      }
       let slot: TypingSoundSlot;
       if (vk === 0x20) {
         slot = 'space_up';
@@ -1012,6 +1201,10 @@ class CatAudio {
   public playMouseDown(button: string): void {
     if (!this.typingSoundEnabled || this.isEffectivelyMuted()) return;
     try {
+      if (this.characterVoice !== 'default') {
+        this.playSynthKey('mouse', true, 0.24);
+        return;
+      }
       const isAlt = button === 'right' || button === 'middle';
       const slot: TypingSoundSlot = isAlt ? 'mouse_down1' : 'mouse_down0';
       const rate = isAlt ? this.randRange(0.96, 0.99) : this.randRange(0.985, 1.015);
@@ -1025,6 +1218,10 @@ class CatAudio {
   public playMouseUp(_button: string): void {
     if (!this.typingSoundEnabled || this.isEffectivelyMuted()) return;
     try {
+      if (this.characterVoice !== 'default') {
+        this.playSynthKey('mouse', false, 0.24);
+        return;
+      }
       const rate = this.randRange(0.985, 1.015);
       const gain = 0.48 * this.randRange(0.94, 1.04);
       this.playTypingSlot('mouse_up0', gain, rate, 0.24);

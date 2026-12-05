@@ -1,6 +1,7 @@
 import './pet.css';
 import type { PadPoint } from './trackpad';
-import { syncDeskOptions } from './deskOptions';
+import { syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
+import { normalizeDeskSkinId } from './deskSkins';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -94,6 +95,8 @@ interface AppSettings {
   keyboardLayout: KeyboardLayoutId;
   trackpadEnabled?: boolean;
   whiteKeyboard?: boolean;
+  keyboardSkin?: string;
+  mouseSkin?: string;
   keyboardOrientation: KeyboardOrientation;
   privacyPasswordGuard: boolean;
   tailKeyMode: TailKeyMode;
@@ -233,6 +236,8 @@ let settings: AppSettings = {
   keyboardLayout: isMacPlatform() ? 'macbook' : '65',
   trackpadEnabled: false,
   whiteKeyboard: false,
+  keyboardSkin: 'classic',
+  mouseSkin: 'classic',
   keyboardOrientation: 'cat',
   privacyPasswordGuard: true,
   tailKeyMode: 'smart',
@@ -1508,6 +1513,7 @@ function syncEngine3DState(): void {
   engine3d.setTrackpad(settings.trackpadEnabled === true);
   engine3d.onTrackpad(lastPadPoints);
   engine3d.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
+  engine3d.setDeskSkin(normalizeDeskSkinId(settings.keyboardSkin), normalizeDeskSkinId(settings.mouseSkin));
   engine3d.setTailKeyConfig(tailMode, tailIds);
   engine3d.setPrivacyMode(privacyActive);
   engine3d.setCrownVisible(fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown);
@@ -1561,6 +1567,7 @@ function syncEngine2DState(): void {
   engine.setTrackpad(settings.trackpadEnabled === true);
   engine.onTrackpad(lastPadPoints);
   engine.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
+  engine.setDeskSkin(normalizeDeskSkinId(settings.keyboardSkin), normalizeDeskSkinId(settings.mouseSkin));
   engine.setTailKeyConfig(tailMode, tailIds);
   engine.setPrivacyMode(privacyActive);
   engine.setCrownVisible(fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown);
@@ -2085,6 +2092,7 @@ function syncMenuUI(): void {
     }
 
     syncDeskOptions(settings, isMacPlatform(), padUnavailable);
+    syncDeskSkinOptions(settings);
     menuEl.querySelectorAll<HTMLButtonElement>('[data-kblayout]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.kblayout === kbLayout);
     });
@@ -2276,6 +2284,8 @@ function syncMenuUI(): void {
   engine?.setTrackpad(settings.trackpadEnabled === true);
   engine?.onTrackpad(lastPadPoints);
   engine?.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
+  engine?.setDeskSkin(normalizeDeskSkinId(settings.keyboardSkin), normalizeDeskSkinId(settings.mouseSkin));
+  engine3d?.setDeskSkin(normalizeDeskSkinId(settings.keyboardSkin), normalizeDeskSkinId(settings.mouseSkin));
   engine?.setTailKeyConfig(tailMode, tailIds);
   engine?.setEyeGazeMode(eyeGazeMode);
   engine3d?.setEyeGazeMode(eyeGazeMode);
@@ -2289,6 +2299,10 @@ function syncMenuUI(): void {
   catAudio.setEnabled(settings.soundEnabled);
   catAudio.setIdlePurrEnabled(Boolean(settings.idlePurrEnabled));
   catAudio.setTypingSoundEnabled(Boolean(settings.typingSoundEnabled));
+  catAudio.setCharacterVoice(nextCatId);
+  if (breedChanged && (nextCatId === 'mochi-panda' || nextCatId === 'cocoa-bear')) {
+    catAudio.playCharacterCall();
+  }
   activateRenderEngine();
   if (tailPickerOpen) syncTailPickerSelection();
   scheduleAgentBubbleLayout();
@@ -4551,6 +4565,18 @@ async function bootstrap(): Promise<void> {
     const finish = target.dataset.finish;
     if (finish === 'black' || finish === 'white') {
       void applySettingsPatch({ whiteKeyboard: finish === 'white' });
+      return;
+    }
+
+    const kbSkinAttr = target.dataset.kbskin;
+    if (kbSkinAttr) {
+      void applySettingsPatch({ keyboardSkin: normalizeDeskSkinId(kbSkinAttr) });
+      return;
+    }
+
+    const mouseSkinAttr = target.dataset.mouseskin;
+    if (mouseSkinAttr) {
+      void applySettingsPatch({ mouseSkin: normalizeDeskSkinId(mouseSkinAttr) });
       return;
     }
 

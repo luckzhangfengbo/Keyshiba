@@ -252,7 +252,15 @@
     "summary_startup_admin": "Авто (Админ)",
     "summary_startup_auto": "Автозапуск",
     "summary_startup_manual": "Вручную",
-    "update_retry": "⚠ Повторить"
+    "update_retry": "⚠ Повторить",
+    "tab_skins": "Скины",
+    "section_kb_skins": "⌨️ Скины клавиатуры",
+    "section_mouse_skins": "🖱️ Скины мыши",
+    "skin_classic": "Классика",
+    "skin_christmas": "Рождество",
+    "skin_magic": "Магия",
+    "skin_sakura": "Сакура",
+    "skin_ocean": "Океан"
   },
   "privacy": {
     "keys_hidden": "🔒 Ввод пароля · клавиши скрыты",
@@ -269,7 +277,9 @@
     "shiba-inu": "🐕 Сиба-ину",
     "corgi": "🐶 Корги",
     "golden": "🦮 Голден-ретривер",
-    "schnauzer": "🐕 Шнауцер"
+    "schnauzer": "🐕 Шнауцер",
+    "mochi-panda": "🐼 Моти",
+    "cocoa-bear": "🧸 Какао"
   },
   "toast": {
     "checking": "🔍 Проверка обновлений...",
