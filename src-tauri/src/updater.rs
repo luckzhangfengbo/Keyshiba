@@ -1118,7 +1118,13 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let temp_dir = std::env::temp_dir().join(format!("keyshiba-update-{}", info.latest_version));
     let _ = std::fs::remove_dir_all(&temp_dir);
     std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
-    let archive_path = temp_dir.join("KeyShiba-update.app.tar.gz");
+    // DMG 必须用真实扩展名保存：hdiutil 会按扩展名/内容识别镜像，用 .tar.gz 命名容易挂载异常。
+    let archive_name = if is_dmg {
+        "KeyShiba-update.dmg"
+    } else {
+        "KeyShiba-update.app.tar.gz"
+    };
+    let archive_path = temp_dir.join(archive_name);
 
     let dl = Command::new("/usr/bin/curl")
         .args([
@@ -1127,18 +1133,36 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
             "15",
             "--max-time",
             "240",
+            // 下载停滞超过 30s（速度 < 1KB/s）直接失败，避免提示条一直停在「正在下载」。
+            "--speed-time",
+            "30",
+            "--speed-limit",
+            "1024",
             "-H",
             &format!("User-Agent: KeyShiba/{}", CURRENT_VERSION),
             "-o",
-            archive_path.to_str().unwrap_or("/tmp/KeyShiba-update.app.tar.gz"),
+            archive_path.to_str().unwrap_or("/tmp/KeyShiba-update.dmg"),
             url,
         ])
         .output()
         .map_err(|e| format!("下载失败: {}", e))?;
 
     if !dl.status.success() {
-        return Err("下载 macOS 更新包失败".to_string());
+        let reason = String::from_utf8_lossy(&dl.stderr).trim().to_string();
+        return Err(if reason.is_empty() {
+            "下载 macOS 更新包失败".to_string()
+        } else {
+            format!("下载 macOS 更新包失败: {}", reason)
+        });
     }
+
+    // 下载完成后立刻推进提示，挂载/拷贝/校验等长耗时步骤不再停留在「正在下载」。
+    emit_progress(
+        app,
+        "installing",
+        format!("正在准备 macOS v{} 安装包...", info.latest_version),
+        Some(info.clone()),
+    );
 
     // Verify SHA-256 if the release provided a digest
     if let Some(expected_sha) = info.asset_sha256.as_deref() {
@@ -1213,9 +1237,10 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         let volume_app = find_app_in_dir(&mount_dir).or_else(|| find_app_in_dir(&mount_dir.join("Applications")))
             .ok_or_else(|| "DMG 内未找到 .app 程序".to_string())?;
         let copied = extract_dir.join(volume_app.file_name().unwrap_or_default());
+        // ditto 没有 -R 参数（旧代码传 -R 会直接报 invalid option，导致更新永远失败）；
+        // 不带参数即可保留资源分支与元数据。
         let ditto = Command::new("/usr/bin/ditto")
             .args([
-                "-R",
                 volume_app.to_str().unwrap_or(""),
                 copied.to_str().unwrap_or(""),
             ])
@@ -1295,24 +1320,33 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
 }
 
 pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), String> {
+    let result = perform_update_install_inner(app, &info);
+    // 任何失败都要把提示条从「正在下载」推进到错误态，否则前端 busy toast 会永久停留。
+    if let Err(e) = &result {
+        emit_progress(app, "error", e.clone(), Some(info.clone()));
+    }
+    result
+}
+
+fn perform_update_install_inner(app: &AppHandle, info: &UpdateInfo) -> Result<(), String> {
     if !info.has_update {
         emit_progress(
             app,
             "up_to_date",
             format!("已是最新版本 v{}", info.current_version),
-            Some(info),
+            Some(info.clone()),
         );
         return Ok(());
     }
 
     #[cfg(windows)]
     {
-        return install_windows_update(app, &info);
+        return install_windows_update(app, info);
     }
 
     #[cfg(target_os = "macos")]
     {
-        return install_macos_update(app, &info);
+        return install_macos_update(app, info);
     }
 
     #[cfg(all(not(windows), not(target_os = "macos")))]
@@ -1323,7 +1357,7 @@ pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), S
             app,
             "up_to_date",
             format!("已在浏览器打开 v{} 安装包下载页", info.latest_version),
-            Some(info),
+            Some(info.clone()),
         );
         Ok(())
     }
