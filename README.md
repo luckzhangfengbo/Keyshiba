@@ -17,7 +17,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/version-1.0.0-orange?style=flat-square" alt="Version 1.0.0" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square" alt="Tauri v2" />
-    <img src="https://img.shields.io/badge/Platform-Win%20%7C%20Mac%20%7C%20Linux%20%7C%20Kylin%20%7C%20Android-818cf8?style=flat-square" alt="Cross Platform" />
+    <img src="https://img.shields.io/badge/Platform-Win%20%7C%20Mac-818cf8?style=flat-square" alt="Cross Platform" />
     <img src="https://img.shields.io/badge/i18n-9%20languages-a78bfa?style=flat-square" alt="9 languages" />
   </p>
 
@@ -26,6 +26,7 @@
     <a href="#fishing"><strong>⛵ 帆船钓鱼</strong></a> &nbsp;·&nbsp;
     <a href="#mcp"><strong>✦ AI 伴侣 / MCP</strong></a> &nbsp;·&nbsp;
     <a href="#features"><strong>✨ 核心特性</strong></a> &nbsp;·&nbsp;
+    <a href="#skins"><strong>🎨 皮肤套装</strong></a> &nbsp;·&nbsp;
     <a href="#install"><strong>📥 安装</strong></a> &nbsp;·&nbsp;
     <a href="#obs"><strong>🎥 OBS 源</strong></a> &nbsp;·&nbsp;
     <a href="#dev"><strong>🛠️ 开发者</strong></a> &nbsp;·&nbsp;
@@ -171,8 +172,72 @@
 **🎥 OBS 原生透明源**  
 内置 `http://127.0.0.1:27421/obs` Alpha 透明源，免抠像直接作为直播浏览器源，支持「仅 OBS 显示」与视线锚点。
 
-**🌍 9 种界面语言 · 全平台覆盖**  
-简/繁中文、英语、日语、韩语、德语、西班牙语、葡萄牙语（巴西）、俄语随菜单切换；Windows / macOS / Linux / 银河麒麟 V10 / 龙芯 LoongArch64 / Android 均有构建路径。
+**🌍 9 种界面语言 · 双平台覆盖**  
+简/繁中文、英语、日语、韩语、德语、西班牙语、葡萄牙语（巴西）、俄语随菜单切换；Windows / macOS 均有官方安装包与构建路径。
+
+---
+
+<a id="skins"></a>
+
+## 🎨 皮肤套装
+
+菜单「皮肤」Tab 内置 **10 套键帽圈主题套装**。每一套都不只是换键帽颜色：键盘键帽配色、主题造型鼠标、程序化桌垫纹样、宠物身上的帽子 / 小外套 / 耳麦 / 斜挎包 / 尾巴装饰**五件装扮**全部联动，2D / 3D 双引擎通用，缩略图由 Canvas 实时渲染、所见即所得。
+
+顶部「🎄 圣诞套装」卡片支持**一键整套穿戴 / 一键脱下**（恢复经典键鼠与默认配饰），限时活动期间自动点亮「限时」标。
+
+| 套装 | 键帽配色 | 主题鼠标 | 桌垫 |
+| --- | --- | --- | --- |
+| 经典 | 经典黑白灰 | 原色鼠标 | —（含奶油小外套、毛线帽、耳麦、斜挎包与尾巴装饰灯） |
+| 🎄 圣诞礼物 | GMK Noel 奶白 × 红绿撞色 | 礼物盒鼠标 | 雪地桌垫 |
+| 新春红包 | 正红鎏金 | 红包鼠标 | 祥云桌垫 |
+| 奥莉薇 | GMK Olivia 奶油白灰粉 | — | 樱花瓣桌垫 |
+| 蓝武士 | 武士蓝白 | 篮球鼠标 | 分体键盘布局 |
+| 复古9009 | GMK 9009 米白珊瑚粉 | 滚球鼠标 | 圆点桌垫 |
+| 便当 | 暖奶白蓝绿便当配色 | 三角饭团鼠标 | 格纹桌垫 |
+| 模拟梦境 | 蒸汽波粉青渐变 | 卡带鼠标 | 分体键盘布局 |
+| 深海夜航 | 深海军蓝 × 荧光青刻字 | 蓝鲸鼠标 | 星海桌垫 |
+| 葡萄苏打 | 葡萄紫 × 薰衣草修饰 | 气泡水鼠标 | 葡萄气泡桌垫 |
+
+### 🎭 实装效果预览
+
+以「可可」「团团」两位伙伴为例，10 套套装实机渲染效果一览：
+
+<p align="center">
+  <img src="design-concepts/可可3D套装/可可-10套装拼图.png" width="49%" alt="可可 · 10 套装实装拼图" />
+  <img src="design-concepts/团团3D套装/团团-10套装拼图.png" width="49%" alt="团团 · 10 套装实装拼图" />
+</p>
+
+<details>
+<summary>🖼️ <b>展开查看逐套装大图（可可 / 团团）</b></summary>
+
+<br />
+
+| 套装 | 可可 | 团团 |
+| --- | --- | --- |
+| 经典 | <img src="design-concepts/可可3D套装/可可-classic.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-classic.png" width="220" /> |
+| 🎄 圣诞礼物 | <img src="design-concepts/可可3D套装/可可-christmas.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-christmas.png" width="220" /> |
+| 新春红包 | <img src="design-concepts/可可3D套装/可可-cny.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-cny.png" width="220" /> |
+| 奥莉薇 | <img src="design-concepts/可可3D套装/可可-olivia.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-olivia.png" width="220" /> |
+| 蓝武士 | <img src="design-concepts/可可3D套装/可可-striker.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-striker.png" width="220" /> |
+| 复古9009 | <img src="design-concepts/可可3D套装/可可-retro.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-retro.png" width="220" /> |
+| 便当 | <img src="design-concepts/可可3D套装/可可-bento.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-bento.png" width="220" /> |
+| 模拟梦境 | <img src="design-concepts/可可3D套装/可可-analog.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-analog.png" width="220" /> |
+| 深海夜航 | <img src="design-concepts/可可3D套装/可可-abyss.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-abyss.png" width="220" /> |
+| 葡萄苏打 | <img src="design-concepts/可可3D套装/可可-grape.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-grape.png" width="220" /> |
+
+</details>
+
+### 🧷 毛绒挂饰系列
+
+宠物身侧常显挂绳 + 同色登山扣与织带吊牌，挂饰本体可换 6 款毛绒角色：
+
+- 🦄 **独角兽** · 🌸 **粉帽** · 🐸 **青蛙** · 🎩 **礼帽** · 💗 **墨镜** · 🎄 **圣诞**
+- 挂绳六色可选：晴空蓝 / 墨黑 / 森绿 / 岩灰 / 樱粉 / 蜜橙
+
+### 🎥 直播画面同步换装
+
+OBS 透明源支持皮肤参数，直播观众看到的就是你换好的套装，例如：
+`http://127.0.0.1:27421/obs?kbskin=christmas&charm=plush-cat-christmas&collar=christmas`
 
 **🪶 Rust + Tauri v2 轻量常驻**  
 透明无边框置顶窗口、不抢焦点、开机自启与后台更新检查，前端 TypeScript + Vite，原生键鼠捕获在 Rust 侧完成。
@@ -221,10 +286,6 @@ http://127.0.0.1:27421/obs
 | --- | --- | --- |
 | 🪟 **Windows 10/11** | `build.bat tauri` | Tauri v2 依赖 WebView2；老系统先装微软官方引导程序 |
 | 🍎 **macOS** | `./build.sh tauri`（正式包）/ `./build.sh fast`（日常快速包） | 首次打开需按系统提示允许辅助功能 / 输入监控等权限 |
-| 🐧 **Linux x64** | `npm run tauri:build` | 需 WebKitGTK 运行时 |
-| 🐉 **银河麒麟 V10 SP1 / UOS** | `scripts/build-kylin-v10-deb.sh [tag] [arch]` | 专用 GTK3 + WebKitGTK-4.0（glibc 2.31）.deb |
-| 🖥️ **龙芯 LoongArch64** | `scripts/build-loongarch64-uos20.sh` | 配套 sysroot 脚本 `scripts/build-loongarch64-abi1-sysroot.py` |
-| 📱 **Android** | `npm run build:android-web` + `android/` 工程 | Web 资源构建入口 `android-web.html` |
 
 <details>
 <summary>❓ <b>展开查看各平台常见问题</b></summary>
@@ -239,9 +300,6 @@ http://127.0.0.1:27421/obs
 
 **🍎 macOS：无法验证开发者 / 已损坏**  
 对下载得到的 `KeyShiba.app` 执行一次 `xattr -cr <App 路径>` 后重新打开即可解除隔离。随后在「系统设置 → 隐私与安全性」里为 KeyShiba 勾选 **辅助功能** 与 **输入监控**，否则无法捕获全局键鼠。
-
-**🐧 Linux / 麒麟：运行时依赖**  
-`.deb` 依赖 `libwebkit2gtk-4.0-37`、`libgtk-3-0`（推荐 `libayatana-appindicator3-1`）；全局键鼠捕获依赖 X11，Wayland 会话下可能受桌面环境的输入隔离限制。
 
 **🎮 全屏游戏 / 强反作弊网游**  
 开玩前点托盘「暂停监听并隐藏（游戏反作弊护航）」，或在设置里绑定暂停快捷键；恢复时再按一次即可。
@@ -260,7 +318,7 @@ http://127.0.0.1:27421/obs
 
 <br />
 
-前置环境：Node.js 18+、Rust（`cargo`）、各平台 Tauri v2 系统依赖（Windows WebView2 / macOS Xcode CLT / Linux WebKitGTK）。
+前置环境：Node.js 18+、Rust（`cargo`）、各平台 Tauri v2 系统依赖（Windows WebView2 / macOS Xcode CLT）。
 
 ```bash
 git clone https://gitee.com/zhang_fengbo/keyshiba.git
@@ -279,11 +337,9 @@ npm run tauri:build    # 桌面应用打包
 | `npm run dev` / `npm run build` | Vite 开发 / 前端生产构建 |
 | `npm run tauri:dev` / `npm run tauri:build` | Tauri 开发 / 打包 |
 | `npm run tauri:build:fast` | 快速 release（`release-fast` profile，减少打包目标） |
-| `npm run build:linux` | 麒麟 / Linux 前端构建 |
-| `npm run build:android-web` | Android Web 资源构建 |
 | `npm run preview` | 预览已构建的 `dist/` |
-| `build.bat [web\|tauri\|linux\|android]` | Windows 一键构建（缺省 `web`） |
-| `./build.sh [web\|fast\|tauri\|dev\|linux\|android\|clean]` | macOS / Linux 一键构建（缺省 `web`） |
+| `build.bat [web\|tauri]` | Windows 一键构建（缺省 `web`） |
+| `./build.sh [web\|fast\|tauri\|dev\|clean]` | macOS 一键构建（缺省 `web`） |
 | `scripts/macos-codesign.sh` | macOS 发布签名脚本 |
 | `scripts/test-*.mjs` | 2D 数学、换班兼容、按键气泡、OBS 视线锚点、Agent 标签等冒烟测试 |
 | `node scripts/christmas-skin.test.mjs` | 圣诞套装专项回归（两套引擎 / 伙伴一致性 / 菜单联动 / 文案 / 桌面端白名单） |
@@ -294,8 +350,6 @@ npm run tauri:build    # 桌面应用打包
 | --- | --- |
 | `src/` | 前端与 2D 矢量 / 3D Three.js 渲染引擎、皮肤、换班、钓鱼、MCP 伴侣 UI |
 | `src-tauri/` | Rust / Tauri v2 桌面壳、全局键鼠捕获、MCP / OBS 本地服务、隐私与游戏检测 |
-| `src-kylin/` | 银河麒麟 V10 适配（GTK3 + WebKitGTK-4.0） |
-| `android/` | Android 端工程 |
 | `locales/` | 9 种界面语言文案 |
 | `scripts/` | 构建、图标、签名与冒烟测试脚本 |
 | `promo/` | 宣传素材（如抖音竖屏展示页 `promo/douyin.html`，`npm run dev` 后访问即用） |
