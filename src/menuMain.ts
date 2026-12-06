@@ -1,7 +1,8 @@
 import './style.css';
 import { drawSkinThumbs, syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
-import { normalizeDeskSkinId } from './deskSkins';
+import { deskSkins, normalizeDeskSkinId, type DeskSkinId } from './deskSkins';
 import { CHARM_ORDER, normalizeCharmId, resolveCharm, type CharmSkin } from './charmSkins';
+import { SKIN_SETS, getSkinSet, normalizePetOutfit, type SkinSetDef } from './petOutfits';
 import type { CollarColorId } from './catEngine3d';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -32,6 +33,7 @@ import {
   isWindowsPlatform,
   localizeBreedName,
   normalizeLanguageSetting,
+  getActiveLocale,
   onLocaleLoaded,
   setActiveLocale,
   setActiveLocaleAsync,
@@ -68,6 +70,7 @@ interface AppSettings {
   keyboardSkin?: string;
   mouseSkin?: string;
   charm?: string;
+  petOutfit?: string;
   keyboardOrientation: KeyboardOrientation;
   privacyPasswordGuard: boolean;
   tailKeyMode: TailKeyMode;
@@ -194,11 +197,10 @@ function saveInteractCollapsed(state: Record<InteractSectionId, boolean>): void 
   }
 }
 
-type SkinsSectionId = 'kb-skins' | 'mouse-skins' | 'charms';
+type SkinsSectionId = 'sets' | 'charms';
 const SKINS_COLLAPSED_STORAGE_KEY = 'keyshiba_skins_collapsed_v1';
 const DEFAULT_SKINS_COLLAPSED: Record<SkinsSectionId, boolean> = {
-  'kb-skins': true,
-  'mouse-skins': true,
+  sets: false,
   charms: true,
 };
 
@@ -1112,7 +1114,7 @@ function syncInteractCollapseUI(): void {
   });
 }
 
-/** 皮肤 Tab 三分区（键盘/鼠标/挂饰）折叠同步 + 折叠时显示当前选择摘要。 */
+/** 皮肤 Tab 分区（套装/挂饰）折叠同步 + 折叠时显示当前选择摘要。 */
 function syncSkinsCollapseUI(): void {
   (Object.keys(skinsCollapsed) as SkinsSectionId[]).forEach((sectionId) => {
     const collapsed = skinsCollapsed[sectionId];
@@ -1121,21 +1123,155 @@ function syncSkinsCollapseUI(): void {
     if (card) card.classList.toggle('is-collapsed', collapsed);
     if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
   });
-  const kbPill = document.getElementById('kb-skins-summary-pill');
-  const mousePill = document.getElementById('mouse-skins-summary-pill');
+  const setsPill = document.getElementById('sets-summary-pill');
   const charmPill = document.getElementById('charms-summary-pill');
-  if (kbPill) {
-    kbPill.textContent = t(`menu.skin_${normalizeDeskSkinId(settings.keyboardSkin)}`);
-    kbPill.classList.toggle('hidden', !skinsCollapsed['kb-skins']);
-  }
-  if (mousePill) {
-    mousePill.textContent = t(`menu.skin_${normalizeDeskSkinId(settings.mouseSkin)}`);
-    mousePill.classList.toggle('hidden', !skinsCollapsed['mouse-skins']);
+  if (setsPill) {
+    const appliedSet = SKIN_SETS.find((s) => isSkinSetApplied(s));
+    setsPill.textContent = appliedSet ? t(appliedSet.nameKey) : '';
+    setsPill.classList.toggle('hidden', !skinsCollapsed.sets || !appliedSet);
   }
   if (charmPill) {
     const charm = resolveCharm(settings.charm);
     charmPill.textContent = charm.id === 'none' ? '' : t(charm.nameKey);
     charmPill.classList.toggle('hidden', !skinsCollapsed.charms || charm.id === 'none');
+  }
+}
+
+/** 当前设置是否与套装定义完全一致（含宠物装扮），用于「已穿戴」态。 */
+function isSkinSetApplied(def: SkinSetDef): boolean {
+  const charmOk = def.charm
+    ? normalizeCharmId(settings.charm) === def.charm
+    : normalizeCharmId(settings.charm) === 'none';
+  const collarOk = (settings.collarColor ?? 'none') === (def.collar ?? 'none');
+  const outfitOk = def.outfit
+    ? normalizePetOutfit(settings.petOutfit) === def.id
+    : normalizePetOutfit(settings.petOutfit) === 'none';
+  return (
+    normalizeDeskSkinId(settings.keyboardSkin) === def.keyboardSkin &&
+    normalizeDeskSkinId(settings.mouseSkin) === def.mouseSkin &&
+    charmOk &&
+    collarOk &&
+    outfitOk
+  );
+}
+
+/** 套装卡合成缩略图：桌垫底色 + 键帽排布 + 鼠标剪影 + 宠物装扮色点。 */
+function drawSkinSetThumb(canvas: HTMLCanvasElement, def: SkinSetDef): void {
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  const resolveSkin = (id: DeskSkinId) => deskSkins[id];
+  const skin = resolveSkin(def.keyboardSkin);
+  const kb = skin.keyboard;
+  const mouse = resolveSkin(def.mouseSkin).mouse;
+  // classic 无桌垫：用键盘中性色画底板占位
+  const matBase = skin.mat?.base ?? kb.plate;
+  const matEdge = skin.mat?.edge ?? kb.shell;
+  g.clearRect(0, 0, w, h);
+  // 桌垫底
+  g.fillStyle = matBase;
+  this_roundRect(g, 6, 10, w - 12, h - 20, 10);
+  g.fill();
+  g.strokeStyle = matEdge;
+  g.lineWidth = 1.4;
+  this_roundRect(g, 6, 10, w - 12, h - 20, 10);
+  g.stroke();
+  // 键盘：三排键帽 + 修饰键
+  const capY = 20;
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 9; i++) {
+      const isMod = row === 2 && i < 3;
+      g.fillStyle = isMod ? kb.modTop : kb.capTop;
+      this_roundRect(g, 16 + i * 11 + row * 3, capY + row * 9, 9, 7, 2);
+      g.fill();
+    }
+  }
+  // 鼠标剪影
+  g.fillStyle = mouse.base;
+  g.beginPath();
+  g.ellipse(w - 44, h / 2 + 2, 13, 19, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = mouse.seamStrong;
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.moveTo(w - 44, h / 2 - 16);
+  g.lineTo(w - 44, h / 2 - 2);
+  g.stroke();
+  // 宠物装扮色点：帽/外套/包/尾灯
+  const outfit = def.outfit;
+  if (outfit) {
+    const dots = [
+      outfit.hat?.accent ?? outfit.hat?.main,
+      outfit.jacket?.main,
+      outfit.bag?.strap,
+      outfit.tailLight?.glow,
+    ].filter(Boolean) as string[];
+    dots.forEach((c, i) => {
+      g.fillStyle = c;
+      g.beginPath();
+      g.arc(18 + i * 11, h - 19, 3.6, 0, Math.PI * 2);
+      g.fill();
+    });
+  }
+}
+
+function this_roundRect(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+/** 渲染「套装」折叠区的卡片列表（语言切换或首次进入时重建）。 */
+function renderSkinSetCards(): void {
+  const grid = document.getElementById('sets-grid');
+  if (!grid) return;
+  const lang = getActiveLocale();
+  if (grid.childElementCount === SKIN_SETS.length && grid.dataset.lang === lang) return;
+  grid.dataset.lang = lang;
+  grid.innerHTML = '';
+  for (const def of SKIN_SETS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'set-card';
+    card.dataset.set = def.id;
+    const thumb = document.createElement('canvas');
+    thumb.className = 'set-thumb';
+    thumb.width = 150;
+    thumb.height = 58;
+    thumb.setAttribute('aria-hidden', 'true');
+    drawSkinSetThumb(thumb, def);
+    const body = document.createElement('span');
+    body.className = 'set-card-body';
+    const name = document.createElement('span');
+    name.className = 'set-card-name';
+    name.dataset.i18n = def.nameKey;
+    name.textContent = t(def.nameKey);
+    const desc = document.createElement('span');
+    desc.className = 'set-card-desc';
+    desc.dataset.i18n = def.descKey;
+    desc.textContent = t(def.descKey);
+    body.appendChild(name);
+    body.appendChild(desc);
+    const applyBtn = document.createElement('span');
+    applyBtn.className = 'set-apply-btn';
+    applyBtn.dataset.i18n = 'menu.set_apply';
+    applyBtn.textContent = t('menu.set_apply');
+    card.appendChild(thumb);
+    card.appendChild(body);
+    card.appendChild(applyBtn);
+    grid.appendChild(card);
   }
 }
 
@@ -1585,26 +1721,19 @@ function syncUI(): void {
     btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
   });
 
-  // 圣诞套装卡片：一键后按钮变为「已穿戴」态，且与三张分卡的选中态联动
-  const christmasSetBtn = document.getElementById('btn-christmas-set');
-  if (christmasSetBtn) {
-    const setApplied =
-      settings.charm === 'plush-cat-christmas' &&
-      collarColor === 'christmas' &&
-      normalizeDeskSkinId(settings.keyboardSkin) === 'christmas' &&
-      normalizeDeskSkinId(settings.mouseSkin) === 'christmas';
-    christmasSetBtn.classList.toggle('active', setApplied);
-    christmasSetBtn.textContent = setApplied ? t('menu.christmas_set_remove') : t('menu.christmas_set_apply');
-  }
-
-  // 限时高亮：12/15 - 1/6 期间显示「限时」小标（卡片常驻，方便提前体验）
-  const christmasLimitedEl = document.getElementById('christmas-set-limited');
-  if (christmasLimitedEl) {
-    const now = new Date();
-    const inSeason =
-      (now.getMonth() === 11 && now.getDate() >= 15) || (now.getMonth() === 0 && now.getDate() <= 6);
-    christmasLimitedEl.classList.toggle('hidden', !inSeason);
-  }
+  // 套装卡片：一键后按钮变为「已穿戴」态，卸载恢复经典默认
+  renderSkinSetCards();
+  document.querySelectorAll<HTMLButtonElement>('[data-set]').forEach((btn) => {
+    const def = getSkinSet(btn.dataset.set ?? '');
+    if (!def) return;
+    const applied = isSkinSetApplied(def);
+    btn.classList.toggle('active', applied);
+    const actionBtn = btn.querySelector<HTMLButtonElement>('.set-apply-btn');
+    if (actionBtn) {
+      actionBtn.textContent = applied ? t('menu.set_active') : t('menu.set_apply');
+      actionBtn.classList.toggle('active', applied);
+    }
+  });
 
   const isDafeiyu = settings.catBreed === 'dafeiyu';
   const curBreedId = (settings.catBreed || 'black').trim();
@@ -1926,7 +2055,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-kbskin], [data-mouseskin], [data-charm], [data-tailmode], [data-fpscap], [data-livechroma], [data-christmas-set]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-set], [data-charm], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
@@ -2026,29 +2155,29 @@ async function bootstrap(): Promise<void> {
         return;
       }
 
-      const christmasSetAttr = target.dataset.christmasSet;
-      if (christmasSetAttr === 'apply') {
-        // 一键整套开关：穿戴 = 圣诞挂饰（帽+衣）+ 红白条纹围巾 + Noel 键帽 + 礼盒鼠标；
-        // 脱下 = 恢复默认（经典键鼠、无围巾、无挂饰，桌垫随键盘皮肤回落）
-        const setApplied =
-          settings.charm === 'plush-cat-christmas' &&
-          settings.collarColor === 'christmas' &&
-          normalizeDeskSkinId(settings.keyboardSkin) === 'christmas' &&
-          normalizeDeskSkinId(settings.mouseSkin) === 'christmas';
-        if (setApplied) {
-          void applySettingsPatch({
-            charm: 'none',
-            collarColor: 'none',
-            keyboardSkin: 'classic',
-            mouseSkin: 'classic',
-          });
-        } else {
-          void applySettingsPatch({
-            charm: 'plush-cat-christmas',
-            collarColor: 'christmas',
-            keyboardSkin: 'christmas',
-            mouseSkin: 'christmas',
-          });
+      const setAttr = target.dataset.set;
+      if (setAttr) {
+        // 套装一键开关：穿戴 = 键鼠皮肤 + 挂饰/围巾 + 宠物装扮五件一并写入；
+        // 脱下 = 恢复经典默认（经典键鼠、无围巾、无挂饰、无装扮）
+        const def = getSkinSet(setAttr);
+        if (def) {
+          if (isSkinSetApplied(def)) {
+            void applySettingsPatch({
+              keyboardSkin: 'classic',
+              mouseSkin: 'classic',
+              charm: 'none',
+              collarColor: 'none',
+              petOutfit: 'none',
+            });
+          } else {
+            void applySettingsPatch({
+              keyboardSkin: def.keyboardSkin,
+              mouseSkin: def.mouseSkin,
+              charm: def.charm ?? 'none',
+              collarColor: def.collar ?? 'none',
+              petOutfit: def.outfit ? def.id : 'none',
+            });
+          }
         }
         return;
       }
@@ -2062,18 +2191,6 @@ async function bootstrap(): Promise<void> {
       const finish = target.dataset.finish;
       if (finish === 'black' || finish === 'white') {
         void applySettingsPatch({ whiteKeyboard: finish === 'white' });
-        return;
-      }
-
-      const kbSkinAttr = target.dataset.kbskin;
-      if (kbSkinAttr) {
-        void applySettingsPatch({ keyboardSkin: normalizeDeskSkinId(kbSkinAttr) });
-        return;
-      }
-
-      const mouseSkinAttr = target.dataset.mouseskin;
-      if (mouseSkinAttr) {
-        void applySettingsPatch({ mouseSkin: normalizeDeskSkinId(mouseSkinAttr) });
         return;
       }
 

@@ -42,12 +42,23 @@ import {
   mergeStaticGeometries,
   mix,
   smoothstep,
+  makeRoundedSlabGeo,
   type GamepadInputState,
 } from './keyboard3d';
 import type { DeskSkinId } from './deskSkins';
 import type { CatNameTagConfig } from './catNameTag';
 import { getTagFontFamily, NAME_TAG_PALETTE, NAME_TAG_STRAPS, sanitizeTagName } from './catNameTag';
 import { CatNameTag3D } from './catNameTag3d';
+import {
+  getSkinSet,
+  normalizePetOutfit,
+  type PetOutfitBag,
+  type PetOutfitDef,
+  type PetOutfitEarMuffs,
+  type PetOutfitHat,
+  type PetOutfitId,
+  type PetOutfitTailLight,
+} from './petOutfits';
 
 export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green' | 'christmas';
 
@@ -1878,6 +1889,20 @@ export class KeyShibaEngine3D {
   private crownGroup: THREE.Group | null = null;
   private crownVisible = false;
   private plushGroup: THREE.Group | null = null;
+  // —— 套装·宠物装扮（帽子/耳麦挂头部、斜挎包挂 scarfGroup、尾巴灯挂 scene） ——
+  private petOutfitId: PetOutfitId = 'none';
+  private outfitBuiltFor: PetOutfitId | null = null;
+  private outfitHeadGroup: THREE.Group | null = null;
+  private outfitBagGroup: THREE.Group | null = null;
+  private outfitMuffsActive = false;
+  private outfitTailLightOn = false;
+  private readonly outfitTailLight = new THREE.Group();
+  private outfitTailLightGlowMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  private outfitTailLightShellMat = new THREE.MeshBasicMaterial({ color: '#888888' });
+  // 圣诞毛衣材质引用：套装外套直接复用该几何换主题色
+  private sweaterCoatMat!: THREE.MeshBasicMaterial;
+  private sweaterTrimMat!: THREE.MeshBasicMaterial;
+  private sweaterBellMat!: THREE.MeshBasicMaterial;
   private readonly treatPouchTexCache = new Map<TreatFlavor, THREE.CanvasTexture>();
   private readonly treatPureeTexCache = new Map<TreatFlavor, THREE.CanvasTexture>();
   private treatActive = false;
@@ -2258,6 +2283,10 @@ export class KeyShibaEngine3D {
           new THREE.MeshBasicMaterial({ color: '#e8b45c' }),
           SCARF_LIFT + 0.002,
         ) as THREE.MeshBasicMaterial;
+        // 材质引用留存：套装外套复用毛衣几何换主题色（this.sweaterCoatMat 等）
+        this.sweaterCoatMat = sweaterMat;
+        this.sweaterTrimMat = trimMat;
+        this.sweaterBellMat = bellMat;
         // 一整片红色外套壳：沿身体半径逐层采样，覆盖围巾下方到腹部（连续衣身，不是多条红圈）
         const Y_LEVELS = [-0.20, -0.26, -0.32, -0.38, -0.44, -0.50, -0.56, -0.62];
         const A_STEPS = 24;
@@ -4227,6 +4256,8 @@ export class KeyShibaEngine3D {
       if (this.crownGroup) this.crownGroup.visible = false;
       this.scarfGroup.visible = false;
       this.applyPlushAccessories(skin);
+      // 换肤后套装装扮按新物种降级/重建（大肥鱼独立造型在此分支提前返回）
+      this.rebuildOutfitForSkin();
       return;
     }
     if (this.crownGroup) this.crownGroup.visible = this.crownVisible;
@@ -4297,6 +4328,8 @@ export class KeyShibaEngine3D {
       e.mat.uniforms.uLimbalAmt.value = p.isDarkFur ? 0.22 : 0.56;
     }
     this.applyPlushAccessories(skin);
+    // 换肤后套装装扮按新头型/体型重新适配（帽檐高度、包位、尾灯显隐）
+    this.rebuildOutfitForSkin();
     this.wakeRendering();
   }
 
@@ -5481,6 +5514,257 @@ export class KeyShibaEngine3D {
       }
       this.wakeRendering();
     }
+  }
+
+  /** 当前套装的装扮五件参数（'none' → null）。 */
+  private outfitDef(): PetOutfitDef | null {
+    return this.petOutfitId === 'none' ? null : (getSkinSet(this.petOutfitId)?.outfit ?? null);
+  }
+
+  /** 头部装扮（帽子+耳麦）的等比缩放：与挂饰组同一套适配规则（头半宽/0.64，犬类椭球头另算）。 */
+  private outfitHeadFit(): number {
+    const contour = this.currentContour;
+    const isDog = contour.morphology === 'dog';
+    const headHalfW = isDog ? KeyShibaEngine3D.DOG_HEAD_RX * contour.headWidth : 0.64 * contour.headWidth;
+    return clamp(headHalfW / 0.64, 0.72, 1.45);
+  }
+
+  /**
+   * 套装·宠物装扮：帽子 + 耳麦挂 headMount（复用挂饰组的等比缩放与「帽檐高于眼线」约束），
+   * 外套复用圣诞毛衣几何换主题色，斜挎包挂 scarfGroup（随身体摆动），
+   * 尾巴装饰灯挂 scene 并在姿态同步时吸附 tailCurve 尾尖。
+   */
+  public setPetOutfit(raw: string): void {
+    const next = normalizePetOutfit(raw);
+    if (next === this.outfitBuiltFor) return;
+    this.petOutfitId = next;
+    this.outfitBuiltFor = next;
+    this.rebuildOutfitForSkin();
+    this.wakeRendering();
+  }
+
+  /** 换肤/体型变化后重建装扮（帽/耳麦随头型重新适配，外套/尾灯按体型显隐）。 */
+  private rebuildOutfitForSkin(): void {
+    const def = this.outfitDef();
+    const isFish = this.currentSkin?.id === 'dafeiyu';
+    this.rebuildOutfitHeadGear(def, isFish);
+    this.refreshOutfitJacket(def, isFish);
+    this.rebuildOutfitBag(def, isFish);
+    this.refreshOutfitTailLight(def, isFish);
+  }
+
+  private rebuildOutfitHeadGear(def: PetOutfitDef | null, isFish: boolean): void {
+    if (this.outfitHeadGroup) {
+      this.headMount.remove(this.outfitHeadGroup);
+      disposePlushGroupResources(this.outfitHeadGroup);
+      this.outfitHeadGroup = null;
+    }
+    this.outfitMuffsActive = false;
+    if (!def || isFish) return;
+    // 头上已有挂饰头饰（圣诞帽/连帽/礼帽等）时不再叠戴套装帽子，避免双重帽
+    const charmHat = this.currentSkin?.headwear;
+    const group = new THREE.Group();
+    // 帽子与耳麦分子组：帽檐高度（不挡眼）断言只针对帽体，耳罩本就位于耳侧
+    const hatGroup = new THREE.Group();
+    hatGroup.name = 'outfit-hat';
+    if (def.hat && !charmHat) {
+      this.buildOutfitHat(hatGroup, def.hat);
+    }
+    const muffsGroup = new THREE.Group();
+    muffsGroup.name = 'outfit-muffs';
+    if (def.earMuffs) {
+      this.buildOutfitEarMuffs(muffsGroup, def.earMuffs);
+      this.outfitMuffsActive = true;
+    }
+    if (hatGroup.children.length) group.add(hatGroup);
+    if (muffsGroup.children.length) group.add(muffsGroup);
+    if (group.children.length === 0) return;
+    const fit = this.outfitHeadFit();
+    group.scale.setScalar(fit);
+    // 犬类头部整体前移（独立于连续猫身 Lathe），帽子同步前移才能罩住头
+    if (this.currentContour.morphology === 'dog') group.position.z = KeyShibaEngine3D.DOG_HEAD_CZ * Z_SCALE;
+    this.outfitHeadGroup = group;
+    this.headMount.add(group);
+  }
+
+  private buildOutfitHat(group: THREE.Group, hat: PetOutfitHat): void {
+    const mainMat = new THREE.MeshBasicMaterial({ color: hat.main });
+    const accentMat = new THREE.MeshBasicMaterial({ color: hat.accent });
+    if (hat.style === 'beanie') {
+      // 毛线帽：浅碗壳（下缘 0.14，高于眼线）+ 翻折帽边 + 顶球
+      const shell = new THREE.Mesh(
+        new THREE.SphereGeometry(0.64, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        mainMat,
+      );
+      shell.scale.set(1.0, 0.82, Z_SCALE);
+      shell.position.set(0, 0.14, 0);
+      group.add(shell);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.585, 0.062, 10, 32), accentMat);
+      band.rotation.x = Math.PI / 2;
+      band.scale.set(1, Z_SCALE, 1);
+      band.position.set(0, 0.17, 0);
+      group.add(band);
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), accentMat);
+      pom.position.set(0, 0.66, 0);
+      group.add(pom);
+    } else if (hat.style === 'sailor') {
+      // 水手帽：平顶盘 + 宽帽檐 + 荧光缎带（帽檐 0.30，远高于眼线）
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.022, 28), mainMat);
+      brim.scale.set(1, 1, Z_SCALE);
+      brim.position.set(0, 0.30, 0);
+      group.add(brim);
+      const crown = new THREE.Mesh(
+        new THREE.SphereGeometry(0.55, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        mainMat,
+      );
+      crown.scale.set(1, 0.60, Z_SCALE);
+      crown.position.set(0, 0.34, 0);
+      group.add(crown);
+      const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.50, 0.036, 8, 28), accentMat);
+      ribbon.rotation.x = Math.PI / 2;
+      ribbon.scale.set(1, Z_SCALE, 1);
+      ribbon.position.set(0, 0.36, 0);
+      group.add(ribbon);
+    } else {
+      // 贝雷帽：压扁圆盘微斜 + 帽口包边 + 顶蒂
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.60, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        mainMat,
+      );
+      dome.scale.set(1.02, 0.36, Z_SCALE);
+      dome.position.set(0, 0.42, 0);
+      dome.rotation.z = 0.06;
+      group.add(dome);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.045, 8, 30), accentMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.scale.set(1, Z_SCALE, 1);
+      rim.position.set(0, 0.43, 0);
+      group.add(rim);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.06, 10), accentMat);
+      stem.position.set(0, 0.64, 0);
+      group.add(stem);
+    }
+  }
+
+  private buildOutfitEarMuffs(group: THREE.Group, muffs: PetOutfitEarMuffs): void {
+    // 主题配色耳麦：头带拱 + 左右耳罩（替默认耳机，见 headset 动画的 outfitMuffsActive 分支）
+    const shellMat = new THREE.MeshBasicMaterial({ color: muffs.shell });
+    const cushionMat = new THREE.MeshBasicMaterial({ color: muffs.cushion });
+    const bandArc = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.030, 8, 24, Math.PI), shellMat);
+    bandArc.position.set(0, 0.30, 0);
+    group.add(bandArc);
+    for (const side of [-1, 1] as const) {
+      const cup = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 12), shellMat);
+      cup.scale.set(1, 1.18, 0.62);
+      cup.position.set(side * 0.655, 0.02, 0.01);
+      group.add(cup);
+      const cushion = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 10), cushionMat);
+      cushion.scale.set(1, 1.2, 0.6);
+      cushion.position.set(side * 0.585, 0.02, 0.01);
+      group.add(cushion);
+    }
+  }
+
+  private refreshOutfitJacket(def: PetOutfitDef | null, isFish: boolean): void {
+    if (!this.sweaterGroup.parent) return;
+    const santa = this.currentSkin?.headwear === 'santa-set';
+    const outfitJacket = !!def?.jacket && !santa;
+    // 大肥鱼为独立物种造型，外套沿旧规则降级
+    this.sweaterGroup.visible = !isFish && (santa || outfitJacket);
+    if (outfitJacket && def?.jacket) {
+      this.sweaterCoatMat.color.set(def.jacket.main);
+      this.sweaterTrimMat.color.set(def.jacket.trim);
+      this.sweaterBellMat.color.set(def.jacket.trim);
+    } else if (santa) {
+      // 圣诞挂饰自带外套：恢复默认红白金配色
+      this.sweaterCoatMat.color.set('#c43b31');
+      this.sweaterTrimMat.color.set('#f6f1e6');
+      this.sweaterBellMat.color.set('#e8b45c');
+    }
+  }
+
+  private rebuildOutfitBag(def: PetOutfitDef | null, isFish: boolean): void {
+    if (this.outfitBagGroup) {
+      this.scarfGroup.remove(this.outfitBagGroup);
+      disposePlushGroupResources(this.outfitBagGroup);
+      this.outfitBagGroup = null;
+    }
+    if (!def?.bag || isFish) return;
+    const bag: PetOutfitBag = def.bag;
+    const group = new THREE.Group();
+    const strapMat = new THREE.MeshBasicMaterial({ color: bag.strap });
+    const bodyMat = new THREE.MeshBasicMaterial({ color: bag.body });
+    const accentMat = new THREE.MeshBasicMaterial({ color: bag.accent });
+    // 肩带：从右肩斜跨到左髋，逐点按身体半径外扩（与毛衣壳同一采样方式，贴身不悬空）
+    const strapY0 = -0.18;
+    const strapY1 = -0.64;
+    const radiusAt = (y: number) => this.radiusAtY(this.collarY + y) + 0.032;
+    const strapPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      const y = mix(strapY0, strapY1, t);
+      const a = mix(-1.06, 1.06, t);
+      const r = radiusAt(y);
+      strapPts.push(new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r * Z_SCALE));
+    }
+    const strapCurve = new THREE.CatmullRomCurve3(strapPts);
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 24, 0.026, 8), strapMat));
+    // 包袋：挂在肩带前下段，随包位旋转朝前
+    const aBag = 0.78;
+    const yBag = -0.56;
+    const rBag = radiusAt(yBag);
+    const pouch = new THREE.Mesh(makeRoundedSlabGeo(0.30, 0.11, 0.30, 0.05, 0), bodyMat);
+    pouch.position.set(Math.sin(aBag) * rBag * 0.98, yBag, (Math.cos(aBag) * rBag + 0.075) * Z_SCALE);
+    pouch.rotation.y = -aBag * 0.5;
+    group.add(pouch);
+    const flap = new THREE.Mesh(makeRoundedSlabGeo(0.30, 0.026, 0.12, 0.04, 0), accentMat);
+    flap.position.set(Math.sin(aBag) * rBag * 0.98, yBag + 0.105, (Math.cos(aBag) * rBag + 0.128) * Z_SCALE);
+    flap.rotation.y = -aBag * 0.5;
+    group.add(flap);
+    const buckle = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), accentMat);
+    buckle.position.set(Math.sin(aBag) * rBag * 0.98, yBag + 0.03, (Math.cos(aBag) * rBag + 0.135) * Z_SCALE);
+    group.add(buckle);
+    this.outfitBagGroup = group;
+    this.scarfGroup.add(group);
+  }
+
+  private refreshOutfitTailLight(def: PetOutfitDef | null, isFish: boolean): void {
+    if (!this.outfitTailLight.parent && !isFish) {
+      this.scene.add(this.outfitTailLight);
+    }
+    const light = def?.tailLight;
+    if (!light || isFish) {
+      this.outfitTailLightOn = false;
+      this.outfitTailLight.visible = false;
+      return;
+    }
+    const tl: PetOutfitTailLight = light;
+    this.buildOutfitTailLightMeshes();
+    this.outfitTailLightOn = true;
+    this.outfitTailLight.visible = true;
+    this.outfitTailLightGlowMat.color.set(tl.glow);
+    this.outfitTailLightShellMat.color.set(tl.shell);
+    const haloMat = this.outfitTailLight.userData.haloMat as THREE.MeshBasicMaterial | undefined;
+    if (haloMat) haloMat.color.set(tl.glow);
+  }
+
+  private buildOutfitTailLightMeshes(): void {
+    if (this.outfitTailLight.children.length > 0) return;
+    // 内核发光球 + 外层光晕 + 包壳环（场景无动态光，用 Basic 高亮色模拟发光）
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), this.outfitTailLightGlowMat);
+    this.outfitTailLight.add(core);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    this.outfitTailLight.userData.haloMat = haloMat;
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), haloMat);
+    this.outfitTailLight.add(halo);
+    const shell = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.014, 8, 18), this.outfitTailLightShellMat);
+    shell.rotation.x = Math.PI / 2;
+    this.outfitTailLight.add(shell);
   }
 
   public setTabletActive(active: boolean): void {
@@ -8540,7 +8824,8 @@ export class KeyShibaEngine3D {
     }
 
     // 5b) Smooth drop-on gaming headset animation + reactive KeyShiba-lime/cyan RGB earcup glow!
-    const hsVal = clamp(this.sHeadset.step(this.headsetOn ? 1 : 0, dt), 0, 1.18);
+    // 套装耳麦激活时让位给主题配色耳麦（不叠戴）
+    const hsVal = clamp(this.sHeadset.step(this.headsetOn && !this.outfitMuffsActive ? 1 : 0, dt), 0, 1.18);
     if (hsVal > 0.015) {
       this.headsetGroup.visible = true;
       const settled = Math.min(1, hsVal);
@@ -8904,6 +9189,14 @@ export class KeyShibaEngine3D {
         (u, out) => this.tailCurve.getPoint(u, out),
         (u) => this.tailRadiusAt(u),
       );
+    }
+    // 套装·尾巴装饰灯：逐帧吸附 tailCurve 尾尖（随尾巴摆动）；尾巴收起时同步隐藏
+    if (this.outfitTailLightOn) {
+      this.outfitTailLight.visible = showTail;
+      if (showTail) {
+        const tip = this.tailCurve.points[this.tailCurve.points.length - 1];
+        this.outfitTailLight.position.copy(tip);
+      }
     }
 
     // 9) Sleek Unified KeyShiba Arms + Cozy Tucked Idle Belly Paws + Privacy Eye-Cover / Gamepad / Scruff / Edge-Peek Grip / Groom / Stretch / Knead!

@@ -21,6 +21,7 @@ import {
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { DEFAULT_BUILTIN_CATS, PLUSH_CHARM_CATS, type CatSkinConfig } from './catSkins';
 import { normalizeCharmId } from './charmSkins';
+import { normalizePetOutfit, type PetOutfitId } from './petOutfits';
 import {
   buildNameTagConfigForCat,
   resolveCatNameTagEntry,
@@ -99,6 +100,7 @@ interface AppSettings {
   keyboardSkin?: string;
   mouseSkin?: string;
   charm?: string;
+  petOutfit?: PetOutfitId;
   keyboardOrientation: KeyboardOrientation;
   privacyPasswordGuard: boolean;
   tailKeyMode: TailKeyMode;
@@ -241,6 +243,7 @@ let settings: AppSettings = {
   keyboardSkin: 'classic',
   mouseSkin: 'classic',
   charm: 'none',
+  petOutfit: 'none',
   keyboardOrientation: 'cat',
   privacyPasswordGuard: true,
   tailKeyMode: 'smart',
@@ -1535,6 +1538,7 @@ function syncEngine3DState(): void {
     }),
   );
   engine3d.setHeadphones(shouldWearHeadphonesNow());
+  engine3d.setPetOutfit(normalizePetOutfit(settings.petOutfit));
   engine3d.setTabletActive(shouldUseTabletNow());
   engine3d.setGamepadActive(shouldUseGamepadNow());
   engine3d.setGameActive(gameActive || gpuEcoActive);
@@ -1582,6 +1586,7 @@ function syncEngine2DState(): void {
   engine.showKeyBubbles = settings.showKeyBubbles;
   engine.setCatAppearance(displayCat?.id ?? nextCatId, displayCat);
   engine.setHeadphones(shouldWearHeadphonesNow());
+  engine.setPetOutfit(normalizePetOutfit(settings.petOutfit));
   engine.setNameTag(
     buildNameTagConfigForCat({
       catId: activeCat?.id ?? settings.catBreed,

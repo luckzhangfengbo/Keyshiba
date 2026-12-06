@@ -555,10 +555,22 @@ pub fn normalize_charm(raw: &str) -> String {
 
 pub fn normalize_desk_skin(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "christmas" | "cny" | "olivia" | "striker" | "retro" | "bento" | "analog" => {
-            raw.trim().to_ascii_lowercase()
-        }
+        "christmas" | "cny" | "olivia" | "striker" | "retro" | "bento" | "analog" | "abyss"
+        | "grape" => raw.trim().to_ascii_lowercase(),
         _ => "classic".to_string(),
+    }
+}
+
+pub fn default_pet_outfit() -> String {
+    "none".to_string()
+}
+
+/// 宠物装扮白名单（与 src/petOutfits.ts 的 SKIN_SETS 对齐）。
+pub fn normalize_pet_outfit(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "classic" | "christmas" | "cny" | "olivia" | "striker" | "retro" | "bento" | "analog"
+        | "abyss" | "grape" => raw.trim().to_ascii_lowercase(),
+        _ => "none".to_string(),
     }
 }
 
@@ -711,6 +723,8 @@ pub struct AppSettings {
     pub mouse_skin: String,
     #[serde(default = "default_charm")]
     pub charm: String,
+    #[serde(default = "default_pet_outfit")]
+    pub pet_outfit: String,
     #[serde(default = "default_keyboard_orientation")]
     pub keyboard_orientation: String,
     #[serde(default = "default_privacy_password_guard")]
@@ -797,6 +811,7 @@ impl Default for AppSettings {
             keyboard_skin: default_keyboard_skin(),
             mouse_skin: default_mouse_skin(),
             charm: default_charm(),
+            pet_outfit: default_pet_outfit(),
             keyboard_orientation: default_keyboard_orientation(),
             privacy_password_guard: default_privacy_password_guard(),
             tail_key_mode: default_tail_key_mode(),
@@ -874,6 +889,7 @@ pub fn load_settings() -> AppSettings {
             parsed.keyboard_skin = normalize_desk_skin(&parsed.keyboard_skin);
             parsed.mouse_skin = normalize_desk_skin(&parsed.mouse_skin);
             parsed.charm = normalize_charm(&parsed.charm);
+            parsed.pet_outfit = normalize_pet_outfit(&parsed.pet_outfit);
             parsed.tail_key_mode = normalize_tail_key_mode(&parsed.tail_key_mode);
             parsed.tail_key_ids = normalize_tail_key_ids(&parsed.tail_key_ids);
             parsed.render_mode = normalize_render_mode(&parsed.render_mode);

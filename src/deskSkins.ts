@@ -18,7 +18,16 @@ export type DeskMouseShape =
   | 'onigiri'
   | 'cassette';
 
-export type DeskMatMotif = 'snow' | 'clouds' | 'petals' | 'hex' | 'dots' | 'bento' | 'grid';
+export type DeskMatMotif =
+  | 'snow'
+  | 'clouds'
+  | 'petals'
+  | 'hex'
+  | 'dots'
+  | 'bento'
+  | 'grid'
+  | 'deepsea'
+  | 'grape';
 
 export interface DeskKeyboardPalette {
   /** 键帽顶面（mac: finish.top / 非 mac: '#f8f8f5'） */
@@ -181,6 +190,8 @@ export const DESK_SKIN_ORDER = [
   'retro',
   'bento',
   'analog',
+  'abyss',
+  'grape',
 ] as const;
 export type DeskSkinId = (typeof DESK_SKIN_ORDER)[number];
 
@@ -539,6 +550,106 @@ export const deskSkins: Record<DeskSkinId, DeskSkin> = {
     wristRest: null,
     kbPreview: ['#d8d0e0', '#d8d2c3', '#7ac0c8', '#e58aa0'],
     mousePreview: ['#e3dccc', '#efe9da', '#e58aa0', '#5d437e'],
+  },
+
+  // 深海夜航 Abyssal Night：深海军蓝底座 + 月白键帽 + 荧光青修饰，星空鲸鱼桌垫 + 圆润深蓝鼠标
+  abyss: {
+    id: 'abyss',
+    nameKey: 'menu.skin_abyss',
+    descKey: 'menu.skin_desc_abyss',
+    keyboard: {
+      pressedInk: '#0a1420',
+      capTop: '#f2f0e6',
+      capSide: '#c9c6b6',
+      capInk: '#123049',
+      modTop: '#37f5d8',
+      modSide: '#1fb9a2',
+      orangeTop: '#37f5d8',
+      orangeSide: '#1fb9a2',
+      plate: '#132c44',
+      shell: '#0b1d33',
+      shellEdge: '#1e3c5c',
+      underShadow: '#040d18',
+      side3d: '#c9c6b6',
+      base3d: '#0e2338',
+      bezel3d: '#173152',
+      plate3d: '#132c44',
+    },
+    mouse: {
+      base: '#1e3c5c',
+      palmTop: '#17304b',
+      palmBottom: '#0e2338',
+      button: '#1c3a58',
+      seam: 'rgba(55, 245, 216, 0.40)',
+      seamStrong: 'rgba(55, 245, 216, 0.55)',
+      wheelHousing: '#37f5d8',
+      wheel: '#f2f0e6',
+      outline: '#04121f',
+      legend: 'rgba(55, 245, 216, 0.75)',
+      trim: '#37f5d8',
+      trim2: '#f2f0e6',
+    },
+    mouseShape: 'oval',
+    mat: {
+      base: '#0b1d33',
+      baseGradient: ['#0e2340', '#081527'],
+      edge: '#1e3c5c',
+      motif: 'deepsea',
+      motifColors: ['#37f5d8', '#f2f0e6', 'rgba(55, 245, 216, 0.35)'],
+    },
+    wristRest: '#122a45',
+    kbPreview: ['#0b1d33', '#f2f0e6', '#37f5d8', '#1e3c5c'],
+    mousePreview: ['#17304b', '#1c3a58', '#37f5d8', '#f2f0e6'],
+  },
+
+  // 葡萄苏打 Grape Soda：葡萄紫底座 + 气泡白键帽 + 薰衣草修饰，气泡桌垫 + 圆润紫色鼠标
+  grape: {
+    id: 'grape',
+    nameKey: 'menu.skin_grape',
+    descKey: 'menu.skin_desc_grape',
+    keyboard: {
+      pressedInk: '#2a1140',
+      capTop: '#f6f2ff',
+      capSide: '#d5caea',
+      capInk: '#5b2a86',
+      modTop: '#c9a6f2',
+      modSide: '#a37fd0',
+      orangeTop: '#ff9ecb',
+      orangeSide: '#d573a6',
+      plate: '#3b1a5c',
+      shell: '#5b2a86',
+      shellEdge: '#7c48b4',
+      underShadow: '#1c0a2e',
+      side3d: '#d5caea',
+      base3d: '#4b2169',
+      bezel3d: '#6a3a97',
+      plate3d: '#3b1a5c',
+    },
+    mouse: {
+      base: '#a37fd0',
+      palmTop: '#6a3fa0',
+      palmBottom: '#4b2169',
+      button: '#7c48b4',
+      seam: 'rgba(246, 242, 255, 0.45)',
+      seamStrong: 'rgba(246, 242, 255, 0.62)',
+      wheelHousing: '#f6f2ff',
+      wheel: '#c9a6f2',
+      outline: '#1c0a2e',
+      legend: 'rgba(246, 242, 255, 0.78)',
+      trim: '#c9a6f2',
+      trim2: '#f6f2ff',
+    },
+    mouseShape: 'oval',
+    mat: {
+      base: '#5b2a86',
+      baseGradient: ['#6a3fa0', '#3b1a5c'],
+      edge: '#8a5cb8',
+      motif: 'grape',
+      motifColors: ['#c9a6f2', '#f6f2ff', 'rgba(201, 166, 242, 0.4)'],
+    },
+    wristRest: '#4b2169',
+    kbPreview: ['#5b2a86', '#f6f2ff', '#c9a6f2', '#ff9ecb'],
+    mousePreview: ['#6a3fa0', '#7c48b4', '#c9a6f2', '#f6f2ff'],
   },
 };
 

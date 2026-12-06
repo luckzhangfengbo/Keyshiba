@@ -930,36 +930,24 @@
             <span class="panel-intro-no">03</span>
             <div class="panel-intro-copy">
               <strong>给桌面换个心情</strong>
-              <span>键帽圈经典配色主题 · 专属鼠标造型与桌垫</span>
+              <span>键鼠 + 桌垫 + 宠物装扮 · 一键整套穿戴</span>
             </div>
-            <span class="panel-intro-paw">🎨</span>
+            <span class="panel-intro-paw">🧩</span>
           </div>
 
-          <!-- 节日套装：一键穿戴（挂饰+围巾+键盘+鼠标），限时高亮 -->
-          <section class="menu-card christmas-set-card" id="christmas-set-card">
-            <div class="christmas-set-head">
-              <span class="christmas-set-emoji" aria-hidden="true">🎄</span>
-              <span class="card-title-group">
-                <span class="card-title" data-i18n="menu.christmas_set">圣诞套装 · 冬日礼物局</span>
-                <span class="christmas-set-limited hidden" id="christmas-set-limited" data-i18n="menu.christmas_set_limited">限时</span>
-              </span>
-            </div>
-            <p class="christmas-set-desc" data-i18n="menu.christmas_set_desc">圣诞帽 + 小外套 + 红白条纹围巾，配 Noel 键帽、礼物盒鼠标与雪花桌垫，一键全套换装。</p>
-            <button class="christmas-set-btn" id="btn-christmas-set" data-christmas-set="apply" type="button" data-i18n="menu.christmas_set_apply">一键穿戴</button>
-          </section>
-
-          <section class="menu-card collapsible-section is-collapsed" id="kb-skin-card" data-collapse-card="kb-skins">
+          <!-- 套装：一键整套（键鼠 + 桌垫 + 宠物装扮五件），卡片由 menuMain 从 SKIN_SETS 动态渲染 -->
+          <section class="menu-card collapsible-section" id="sets-card" data-collapse-card="sets">
             <button
               class="card-head section-collapse-head"
-              data-collapse-toggle="kb-skins"
+              data-collapse-toggle="sets"
               type="button"
-              aria-expanded="false"
+              aria-expanded="true"
               data-i18n-title="menu.section_toggle_title"
               title="展开 / 折叠"
             >
               <span class="card-title-group">
-                <span class="card-title" data-i18n="menu.section_kb_skins">⌨️ 键盘皮肤</span>
-                <span class="section-summary-pill" id="kb-skins-summary-pill"></span>
+                <span class="card-title" data-i18n="menu.section_sets">🧩 套装</span>
+                <span class="section-summary-pill" id="sets-summary-pill"></span>
               </span>
               <span class="card-head-right">
                 <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -968,97 +956,7 @@
               </span>
             </button>
             <div class="section-collapse-body">
-            <div class="skin-grid" id="kb-skin-grid">
-              <button class="skin-card active" data-kbskin="classic" type="button" aria-pressed="true">
-                <canvas class="skin-thumb" data-thumb-skin="classic" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_classic">经典</span>
-              </button>
-              <button class="skin-card" data-kbskin="christmas" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="christmas" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_christmas">圣诞礼物</span>
-              </button>
-              <button class="skin-card" data-kbskin="cny" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="cny" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_cny">新春红包</span>
-              </button>
-              <button class="skin-card" data-kbskin="olivia" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="olivia" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_olivia">奥莉薇</span>
-              </button>
-              <button class="skin-card" data-kbskin="striker" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="striker" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_striker">蓝武士</span>
-              </button>
-              <button class="skin-card" data-kbskin="retro" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="retro" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_retro">复古9009</span>
-              </button>
-              <button class="skin-card" data-kbskin="bento" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="bento" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_bento">便当</span>
-              </button>
-              <button class="skin-card" data-kbskin="analog" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="analog" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_analog">模拟梦境</span>
-              </button>
-            </div>
-            </div>
-          </section>
-
-          <section class="menu-card collapsible-section is-collapsed" id="mouse-skin-card" data-collapse-card="mouse-skins">
-            <button
-              class="card-head section-collapse-head"
-              data-collapse-toggle="mouse-skins"
-              type="button"
-              aria-expanded="false"
-              data-i18n-title="menu.section_toggle_title"
-              title="展开 / 折叠"
-            >
-              <span class="card-title-group">
-                <span class="card-title" data-i18n="menu.section_mouse_skins">🖱️ 鼠标皮肤</span>
-                <span class="section-summary-pill" id="mouse-skins-summary-pill"></span>
-              </span>
-              <span class="card-head-right">
-                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M6 9l6 6 6-6"></path>
-                </svg>
-              </span>
-            </button>
-            <div class="section-collapse-body">
-            <div class="skin-grid" id="mouse-skin-grid">
-              <button class="skin-card active" data-mouseskin="classic" type="button" aria-pressed="true">
-                <canvas class="skin-thumb" data-thumb-skin="classic" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_classic">经典</span>
-              </button>
-              <button class="skin-card" data-mouseskin="christmas" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="christmas" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_christmas">圣诞礼物</span>
-              </button>
-              <button class="skin-card" data-mouseskin="cny" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="cny" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_cny">新春红包</span>
-              </button>
-              <button class="skin-card" data-mouseskin="olivia" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="olivia" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_olivia">奥莉薇</span>
-              </button>
-              <button class="skin-card" data-mouseskin="striker" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="striker" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_striker">蓝武士</span>
-              </button>
-              <button class="skin-card" data-mouseskin="retro" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="retro" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_retro">复古9009</span>
-              </button>
-              <button class="skin-card" data-mouseskin="bento" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="bento" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_bento">便当</span>
-              </button>
-              <button class="skin-card" data-mouseskin="analog" type="button" aria-pressed="false">
-                <canvas class="skin-thumb" data-thumb-skin="analog" width="150" height="58" aria-hidden="true"></canvas>
-                <span class="skin-card-name" data-i18n="menu.skin_analog">模拟梦境</span>
-              </button>
-            </div>
+            <div class="set-grid" id="sets-grid"></div>
             </div>
           </section>
 

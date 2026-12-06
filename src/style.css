@@ -1129,73 +1129,96 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   flex-shrink: 0;
 }
 
-/* 节日套装一键穿戴卡片（皮肤 Tab 顶部） */
-.menu-card.christmas-set-card {
-  gap: 5px;
-  padding: 8px 10px;
-  background:
-    radial-gradient(120% 150% at 85% -20%, rgba(196, 59, 49, 0.22), transparent 60%),
-    radial-gradient(120% 150% at 0% 120%, rgba(47, 107, 79, 0.20), transparent 55%),
-    rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(196, 59, 49, 0.38);
-}
-
-.christmas-set-head {
-  display: flex;
-  align-items: center;
+/* 套装折叠区：一键整套卡片（键鼠 + 桌垫 + 宠物装扮五件） */
+.set-grid {
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 6px;
 }
 
-.christmas-set-emoji {
-  font-size: 14px;
-  line-height: 1;
-}
-
-.christmas-set-limited {
-  font-size: 8.5px;
-  line-height: 1;
-  padding: 2.5px 6px;
-  border-radius: 999px;
-  color: #ffe9b8;
-  background: linear-gradient(120deg, #c43b31, #8f2a23);
-  border: 1px solid rgba(232, 180, 92, 0.55);
-}
-
-.christmas-set-limited.hidden {
-  display: none;
-}
-
-.christmas-set-desc {
-  margin: 0;
-  font-size: 9.5px;
-  line-height: 1.5;
-  color: rgba(78, 52, 43, 0.72);
-}
-
-.christmas-set-btn {
+.set-card {
+  display: grid;
+  grid-template-columns: 84px 1fr auto;
+  align-items: center;
+  gap: 8px;
   appearance: none;
-  border: 1px solid rgba(232, 180, 92, 0.6);
-  border-radius: 8px;
-  padding: 5.5px 10px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #fff4dd;
-  background: linear-gradient(120deg, #c43b31, #a53028);
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(107, 67, 30, 0.16);
   cursor: pointer;
-  transition: filter 0.15s ease, transform 0.1s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
 }
 
-.christmas-set-btn:hover {
-  filter: brightness(1.12);
+.set-card:hover {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(107, 67, 30, 0.36);
 }
 
-.christmas-set-btn:active {
+.set-card:active {
   transform: translateY(1px);
 }
 
-.christmas-set-btn.active {
-  background: linear-gradient(120deg, #2f6b4f, #24523c);
-  border-color: rgba(134, 239, 172, 0.5);
+.set-card.active {
+  background: rgba(55, 245, 216, 0.14);
+  border-color: rgba(20, 150, 130, 0.6);
+}
+
+.set-thumb {
+  width: 84px;
+  height: 34px;
+  border-radius: 7px;
+  display: block;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.set-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.set-card-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b431e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.set-card-desc {
+  font-size: 9px;
+  line-height: 1.4;
+  color: rgba(107, 67, 30, 0.72);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.set-apply-btn {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 4.5px 9px;
+  border-radius: 8px;
+  color: #f2f0e6;
+  background: linear-gradient(120deg, #5b2a86, #44206a);
+  border: 1px solid rgba(201, 166, 242, 0.45);
+  transition: filter 0.15s ease;
+}
+
+.set-card:hover .set-apply-btn {
+  filter: brightness(1.15);
+}
+
+.set-apply-btn.active {
+  color: #0d1117;
+  background: linear-gradient(120deg, #37f5d8, #23c9b0);
+  border-color: rgba(55, 245, 216, 0.6);
 }
 
 .menu-card-sliders {

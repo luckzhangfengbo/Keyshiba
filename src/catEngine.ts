@@ -30,6 +30,12 @@ import { catAudio, sampleTailYowlMouth } from './audio';
 import { debugLog } from './debugLog';
 import { t } from './i18n';
 import { isLightColor, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
+import {
+  getSkinSet,
+  normalizePetOutfit,
+  type PetOutfitDef,
+  type PetOutfitId,
+} from './petOutfits';
 
 /** 挂饰叠加到内置角色的头饰/挂绳数据（2D 内置绘制路径专用，来自合并后的皮肤）。 */
 type CharmWearSource = Pick<
@@ -348,6 +354,8 @@ export class KeyShibaEngine {
   private crownVisible = false;
   /** 挂饰叠加：内置角色（经典小黑/布偶猫等）佩戴的头饰/挂绳数据。 */
   private charmWear: CharmWearSource | null = null;
+  /** 套装·宠物装扮五件（帽子/外套/耳麦/斜挎包/尾巴灯），2D 与 3D 共用注册表。 */
+  private petOutfitId: PetOutfitId = 'none';
   private whiteKeyboard = false;
   private keyboardSkinId: DeskSkinId = 'classic';
   private mouseSkinId: DeskSkinId = 'classic';
@@ -5570,6 +5578,13 @@ export class KeyShibaEngine {
       if (peekP > 0.02 && !fishingRc) ctx.globalAlpha = Math.max(0, 1 - peekP * 1.9);
       this.drawTail(ctx);
       ctx.restore();
+      // 套装·尾巴装饰灯：画在尾巴之上，吸附 liveTailCurvePts 尾尖随摆动
+      const tailPts = this.liveTailCurvePts;
+      if (tailPts && tailPts.length >= 2) {
+        const tip = tailPts[tailPts.length - 1];
+        const prev = tailPts[tailPts.length - 2];
+        this.drawOutfitTailLight2D(ctx, tip.x, tip.y, Math.atan2(tip.y - prev.y, tip.x - prev.x));
+      }
     }
 
     // Layer 3: Exact measured spine-deformable cat silhouette (ears, cheeks, neck, pear belly, grounded hind feet, eyes & tiny whiskers)
@@ -5582,6 +5597,8 @@ export class KeyShibaEngine {
       if (this.isChristmasWearActive()) {
         this.drawChristmasSweater2D(ctx, breath, purrShift);
       }
+      // 套装·宠物装扮身体层：主题外套 + 斜挎包（与毛衣同图层顺序）
+      this.drawOutfitBody(ctx, breath, purrShift);
     };
     const drawScarf = () => {
       const neckPt = this.spinePoint(0.38, breath);
@@ -6540,7 +6557,7 @@ export class KeyShibaEngine {
       ctx.restore();
     };
 
-    this.drawHeadphonesBack(ctx);
+    if (!this.outfitEarMuffs2DActive()) this.drawHeadphonesBack(ctx);
     drawOneEar(-1, lTwitch);
     drawOneEar(1, rTwitch);
 
@@ -6626,10 +6643,15 @@ export class KeyShibaEngine {
 
     // 6) Expressive eyes (lemon-chartreuse for Black Cat / luminous sapphire-blue for Ragdoll!)
     this.drawEyes(ctx, wShift, -1);
-    this.drawHeadphonesFront(ctx);
+    if (!this.outfitEarMuffs2DActive()) this.drawHeadphonesFront(ctx);
     // 挂饰叠加（内置角色）：头饰画在表情之上（连帽/礼帽/墨镜/青蛙帽）
     if (this.charmWear?.headwear) {
       this.drawPlushHeadwear(ctx, this.charmWear, wShift);
+    }
+    // 套装·宠物装扮：主题帽子与耳麦（头上有挂饰头饰时帽子让位）
+    this.drawOutfitHat2D(ctx, wShift, 1);
+    if (this.outfitEarMuffs2DActive()) {
+      this.drawOutfitEarMuffs2D(ctx, 1);
     }
 
     ctx.restore(); // end head
@@ -10002,7 +10024,7 @@ export class KeyShibaEngine {
       ctx.restore();
     };
 
-    this.drawHeadphonesBack(ctx);
+    if (!this.outfitEarMuffs2DActive()) this.drawHeadphonesBack(ctx);
     drawCustomEar(-1, lTwitch);
     drawCustomEar(1, rTwitch);
 
@@ -10205,7 +10227,12 @@ export class KeyShibaEngine {
 
     this.drawCustomEyes(ctx, s, wShift, -1 + contour.eyeOffsetY * 11.0);
     this.drawPlushHeadwear(ctx, s, wShift, contour.headWidth);
-    this.drawHeadphonesFront(ctx);
+    // 套装·宠物装扮：主题帽子与耳麦（头上有挂饰头饰时帽子让位）
+    this.drawOutfitHat2D(ctx, wShift, contour.headWidth);
+    if (this.outfitEarMuffs2DActive()) {
+      this.drawOutfitEarMuffs2D(ctx, contour.headWidth);
+    }
+    if (!this.outfitEarMuffs2DActive()) this.drawHeadphonesFront(ctx);
 
     ctx.restore();
     ctx.restore();
@@ -10501,6 +10528,292 @@ export class KeyShibaEngine {
     return this.customSkin?.headwear === 'santa-set';
   }
 
+  /** 套装·宠物装扮五件参数（'none' → null）。 */
+  private outfitDef(): PetOutfitDef | null {
+    return this.petOutfitId === 'none' ? null : (getSkinSet(this.petOutfitId)?.outfit ?? null);
+  }
+
+  /** 当前头饰（挂饰叠加或皮肤自带），套装帽子让位避免双重帽。 */
+  private activeHeadwear2D(): string | null {
+    return this.charmWear?.headwear ?? this.customSkin?.headwear ?? null;
+  }
+
+  /** 套装·宠物装扮：2D 与 3D 共用注册表，绘制时按 contour/体型自适应。 */
+  public setPetOutfit(raw: string): void {
+    const next = normalizePetOutfit(raw);
+    if (next === this.petOutfitId) return;
+    this.petOutfitId = next;
+    this.wakeCat(performance.now());
+  }
+
+  private hexShade(hex: string, k: number): string {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return hex;
+    const v = parseInt(m[1], 16);
+    const r = Math.round(((v >> 16) & 255) * k);
+    const g = Math.round(((v >> 8) & 255) * k);
+    const b = Math.round((v & 255) * k);
+    return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+  }
+
+  /** 套装身体层：主题外套 + 斜挎包（图层与圣诞毛衣一致：身体之后、爪子之前）。 */
+  private drawOutfitBody(ctx: CanvasRenderingContext2D, breath: number, purrShift: number): void {
+    const def = this.outfitDef();
+    if (!def || this.catBreed === 'dafeiyu') return;
+    const santa = this.isChristmasWearActive();
+    if (def.jacket && !santa) {
+      const j = def.jacket;
+      this.drawChristmasSweater2D(ctx, breath, purrShift, {
+        main: j.main,
+        dark: this.hexShade(j.main, 0.7),
+        trim: j.trim,
+        accent: j.trim,
+      });
+    }
+    if (def.bag) {
+      this.drawOutfitBag2D(ctx, breath, purrShift, def.bag);
+    }
+  }
+
+  /**
+   * 套装·斜挎包：肩带从右肩斜跨到左髋（贴身体轮廓采样，不悬空不穿模），
+   * 包袋挂在肩带前下段，随身体呼吸/侧倾移动。图层在爪子之前。
+   */
+  private drawOutfitBag2D(
+    ctx: CanvasRenderingContext2D,
+    breath: number,
+    purrShift: number,
+    bag: { body: string; strap: string; accent: string },
+  ): void {
+    const contour = this.customSkin?.contour;
+    const hwScale = contour?.headWidth ?? 1;
+    const chubby = contour?.bodyChubbiness ?? 1;
+    const bellySwell = 1 + this.sleepAmount * 0.085 - Math.min(1, this.scruffAmount) * 0.14;
+    const sliceHw = (tt: number): number => {
+      const slices = BODY_SLICES;
+      if (tt <= slices[0].t) return slices[0].hw;
+      for (let i = 1; i < slices.length; i++) {
+        if (tt <= slices[i].t) {
+          const a = slices[i - 1];
+          const b = slices[i];
+          const k = (tt - a.t) / (b.t - a.t);
+          return a.hw + (b.hw - a.hw) * k;
+        }
+      }
+      return slices[slices.length - 1].hw;
+    };
+    const mult = (tt: number): number =>
+      tt <= 0.4 ? hwScale * 0.48 + chubby * 0.52 : chubby * (tt > 0.45 ? bellySwell : 1);
+    const edge = (tt: number, side: 1 | -1): Vec2 => {
+      const sp = this.spinePoint(tt, breath);
+      return { x: sp.x + purrShift + side * (sliceHw(tt) * mult(tt) + 1.2), y: sp.y };
+    };
+
+    const shoulder = edge(0.47, 1);
+    const hip = edge(0.76, -1);
+    const mid = { x: (shoulder.x + hip.x) * 0.5 + purrShift * 0.2, y: (shoulder.y + hip.y) * 0.5 - 4 };
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    // 肩带（双描边：深色底 + 亮面高光）
+    ctx.strokeStyle = this.hexShade(bag.strap, 0.75);
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x, shoulder.y);
+    ctx.quadraticCurveTo(mid.x, mid.y, hip.x, hip.y);
+    ctx.stroke();
+    ctx.strokeStyle = bag.strap;
+    ctx.lineWidth = 6.4;
+    ctx.stroke();
+    // 包袋：挂在肩带 55% 处（前下段），圆角矩形 + 翻盖 + 扣饰
+    const bx = mid.x - (mid.x - hip.x) * 0.18;
+    const by = mid.y + (hip.y - mid.y) * 0.14;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(-0.08);
+    ctx.fillStyle = bag.body;
+    ctx.strokeStyle = this.hexShade(bag.body, 0.62);
+    ctx.lineWidth = 1.6;
+    this.roundRectPath2D(ctx, -17, -14, 34, 30, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = bag.accent;
+    this.roundRectPath2D(ctx, -17, -14, 34, 12, 7);
+    ctx.fill();
+    ctx.strokeStyle = this.hexShade(bag.body, 0.62);
+    ctx.lineWidth = 1.4;
+    this.roundRectPath2D(ctx, -17, -14, 34, 12, 7);
+    ctx.stroke();
+    ctx.fillStyle = bag.accent;
+    ctx.beginPath();
+    ctx.arc(0, 2.5, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  private roundRectPath2D(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number,
+  ): void {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  /** 套装·帽子：毛线帽/水手帽/贝雷帽（头部局部坐标系，帽底缘高于眼线，不遮表情）。 */
+  private drawOutfitHat2D(ctx: CanvasRenderingContext2D, wShift: number, fit: number): void {
+    const def = this.outfitDef();
+    const hat = def?.hat;
+    if (!hat || this.catBreed === 'dafeiyu' || this.activeHeadwear2D()) return;
+    const main = hat.main;
+    const dark = this.hexShade(hat.main, 0.7);
+    ctx.save();
+    ctx.scale(fit, fit);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+    ctx.lineWidth = 1.6;
+    if (hat.style === 'beanie') {
+      ctx.fillStyle = main;
+      ctx.beginPath();
+      ctx.moveTo(-42, -28);
+      ctx.quadraticCurveTo(-44, -58, -22, -66);
+      ctx.quadraticCurveTo(0, -74, 22, -66);
+      ctx.quadraticCurveTo(44, -58, 42, -28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = hat.accent;
+      this.roundRectPath2D(ctx, -44, -34, 88, 13, 6.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = hat.accent;
+      ctx.strokeStyle = dark;
+      ctx.beginPath();
+      ctx.ellipse(wShift * 0.3, -72, 9.5, 9.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (hat.style === 'sailor') {
+      // 平顶盘 + 宽帽檐 + 缎带
+      ctx.fillStyle = main;
+      ctx.beginPath();
+      ctx.ellipse(0, -40, 45, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-33, -41);
+      ctx.quadraticCurveTo(-33, -62, -18, -66);
+      ctx.quadraticCurveTo(0, -72, 18, -66);
+      ctx.quadraticCurveTo(33, -62, 33, -41);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = hat.accent;
+      ctx.fillRect(-33, -48, 66, 6);
+      ctx.strokeStyle = dark;
+      ctx.strokeRect(-33, -48, 66, 6);
+    } else {
+      // 贝雷帽：微斜圆盘 + 包边 + 顶蒂
+      ctx.save();
+      ctx.rotate(0.07);
+      ctx.fillStyle = main;
+      ctx.beginPath();
+      ctx.ellipse(wShift * 0.2 + 4, -48, 41, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = hat.accent;
+      ctx.beginPath();
+      ctx.ellipse(wShift * 0.2 + 4, -40, 41, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = hat.accent;
+      ctx.beginPath();
+      ctx.ellipse(wShift * 0.2 + 4, -68, 4.5, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /** 套装·主题配色耳麦：头带拱 + 左右耳罩（激活时默认耳机让位，见 drawHeadphonesFront 调用点）。 */
+  private outfitEarMuffs2DActive(): boolean {
+    const def = this.outfitDef();
+    return !!def?.earMuffs && this.catBreed !== 'dafeiyu';
+  }
+
+  private drawOutfitEarMuffs2D(ctx: CanvasRenderingContext2D, fit: number): void {
+    const def = this.outfitDef();
+    const muffs = def?.earMuffs;
+    if (!muffs || this.catBreed === 'dafeiyu') return;
+    ctx.save();
+    ctx.scale(fit, fit);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+    ctx.lineWidth = 1.6;
+    // 头带拱（画在耳罩之后）
+    ctx.strokeStyle = this.hexShade(muffs.shell, 0.8);
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(-41, -14);
+    ctx.quadraticCurveTo(0, -58, 41, -14);
+    ctx.stroke();
+    for (const sgn of [-1, 1] as const) {
+      ctx.fillStyle = muffs.shell;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(sgn * 41, -14, 12.5, 15.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = muffs.cushion;
+      ctx.beginPath();
+      ctx.ellipse(sgn * 37.5, -14, 7.5, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** 套装·尾巴装饰灯：吸附尾尖随摆动，发光内核 + 光晕 + 包壳环。 */
+  private drawOutfitTailLight2D(
+    ctx: CanvasRenderingContext2D,
+    endX: number,
+    endY: number,
+    tipAngle: number,
+  ): void {
+    const def = this.outfitDef();
+    const light = def?.tailLight;
+    if (!light || this.catBreed === 'dafeiyu') return;
+    ctx.save();
+    ctx.translate(endX, endY);
+    ctx.rotate(tipAngle);
+    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, 17);
+    grd.addColorStop(0, light.glow);
+    grd.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = light.glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = light.shell;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   /**
    * 圣诞三件套·小外套（大肥鱼同款效果）：沿身体轮廓包住整个上身，
    * 红色针织外套 + 白色羊羔绒下摆 + 深红门襟 + 金色铃铛扣。
@@ -10508,14 +10821,19 @@ export class KeyShibaEngine {
    * 外扩 2.4px 形成「包裹」感，任何伙伴（猫/狗/熊猫/熊）都不会穿帮。
    * 图层顺序与围巾一致（身体之后、爪子之前），围巾压住领口。
    */
-  private drawChristmasSweater2D(ctx: CanvasRenderingContext2D, breath: number, purrShift: number): void {
+  private drawChristmasSweater2D(
+    ctx: CanvasRenderingContext2D,
+    breath: number,
+    purrShift: number,
+    colors?: { main: string; dark: string; trim: string; accent: string },
+  ): void {
     const contour = this.customSkin?.contour;
     const hwScale = contour?.headWidth ?? 1;
     const chubby = contour?.bodyChubbiness ?? 1;
-    const red = '#c43b31';
-    const redDark = '#8f2a23';
-    const cream = '#f6f1e6';
-    const gold = '#e8b45c';
+    const red = colors?.main ?? '#c43b31';
+    const redDark = colors?.dark ?? '#8f2a23';
+    const cream = colors?.trim ?? '#f6f1e6';
+    const gold = colors?.accent ?? '#e8b45c';
 
     // 与身体渲染完全一致的半宽计算（内置路径系数为 1，自定义路径按 contour 缩放）
     const bellySwell = 1 + this.sleepAmount * 0.085 - Math.min(1, this.scruffAmount) * 0.14;

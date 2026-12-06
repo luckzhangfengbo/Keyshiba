@@ -204,6 +204,111 @@ export function paintDeskMatCanvas(g: CanvasRenderingContext2D, w: number, h: nu
       g.ellipse(rand() * w, rand() * h, 2.6, 2.6, 0, 0, Math.PI * 2);
       g.fill();
     }
+  } else if (motif === 'deepsea') {
+    // 深海夜航：星点 + 星座连线 + 鲸鱼剪影 + 发光浮游生物
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = seeds[1] ?? '#f2f0e6';
+      g.globalAlpha = 0.25 + rand() * 0.65;
+      g.beginPath();
+      g.arc(rand() * w, rand() * h, 0.8 + rand() * 1.6, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    // 两条星座连线（荧光青）
+    const drawConstellation = (pts: [number, number][]) => {
+      g.strokeStyle = seeds[0] ?? '#37f5d8';
+      g.lineWidth = 1.2;
+      g.globalAlpha = 0.65;
+      g.beginPath();
+      pts.forEach(([px, py], idx) => (idx ? g.lineTo(px, py) : g.moveTo(px, py)));
+      g.stroke();
+      g.fillStyle = seeds[0] ?? '#37f5d8';
+      for (const [px, py] of pts) {
+        g.beginPath();
+        g.arc(px, py, 2.2, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    };
+    drawConstellation([
+      [w * 0.08, h * 0.2],
+      [w * 0.17, h * 0.3],
+      [w * 0.28, h * 0.24],
+      [w * 0.34, h * 0.38],
+      [w * 0.24, h * 0.46],
+    ]);
+    drawConstellation([
+      [w * 0.66, h * 0.62],
+      [w * 0.75, h * 0.7],
+      [w * 0.87, h * 0.66],
+      [w * 0.92, h * 0.78],
+    ]);
+    // 鲸鱼剪影（右下，比背景略亮）
+    const whaleX = w * 0.62;
+    const whaleY = h * 0.24;
+    const whaleR = Math.min(w, h) * 0.16;
+    g.fillStyle = 'rgba(55, 245, 216, 0.14)';
+    g.beginPath();
+    g.ellipse(whaleX, whaleY, whaleR, whaleR * 0.52, -0.12, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.moveTo(whaleX - whaleR * 0.94, whaleY - whaleR * 0.1);
+    g.quadraticCurveTo(whaleX - whaleR * 1.3, whaleY - whaleR * 0.6, whaleX - whaleR * 0.78, whaleY - whaleR * 0.52);
+    g.quadraticCurveTo(whaleX - whaleR * 0.92, whaleY - whaleR * 0.24, whaleX - whaleR * 0.94, whaleY - whaleR * 0.1);
+    g.fill();
+    // 发光浮游生物
+    for (let i = 0; i < 12; i++) {
+      const fx = rand() * w;
+      const fy = rand() * h;
+      const fr = 2 + rand() * 3.4;
+      const grd = g.createRadialGradient(fx, fy, 0, fx, fy, fr * 3);
+      grd.addColorStop(0, seeds[0] ?? '#37f5d8');
+      grd.addColorStop(1, 'rgba(55, 245, 216, 0)');
+      g.fillStyle = grd;
+      g.beginPath();
+      g.arc(fx, fy, fr * 3, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = seeds[2] ?? 'rgba(55, 245, 216, 0.9)';
+      g.beginPath();
+      g.arc(fx, fy, fr * 0.7, 0, Math.PI * 2);
+      g.fill();
+    }
+  } else if (motif === 'grape') {
+    // 葡萄苏打：上升气泡 + 冰块高光 + 波点
+    for (let i = 0; i < 34; i++) {
+      const bx = rand() * w;
+      const by = rand() * h;
+      const br = 2 + rand() * 7;
+      g.strokeStyle = seeds[0] ?? '#c9a6f2';
+      g.globalAlpha = 0.35 + rand() * 0.4;
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.arc(bx, by, br, 0, Math.PI * 2);
+      g.stroke();
+      g.fillStyle = seeds[1] ?? '#f6f2ff';
+      g.globalAlpha = 0.5;
+      g.beginPath();
+      g.arc(bx - br * 0.35, by - br * 0.35, br * 0.28, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 1;
+    }
+    // 冰块（斜置圆角方块高光）
+    for (let i = 0; i < 5; i++) {
+      const ix = rand() * (w - 60) + 30;
+      const iy = rand() * (h - 60) + 30;
+      const ir = 12 + rand() * 10;
+      g.save();
+      g.translate(ix, iy);
+      g.rotate(rand() * Math.PI);
+      g.fillStyle = 'rgba(246, 242, 255, 0.16)';
+      roundRectPath(g, -ir, -ir * 0.7, ir * 2, ir * 1.4, 4);
+      g.fill();
+      g.strokeStyle = seeds[2] ?? 'rgba(201, 166, 242, 0.6)';
+      g.lineWidth = 1.2;
+      roundRectPath(g, -ir, -ir * 0.7, ir * 2, ir * 1.4, 4);
+      g.stroke();
+      g.restore();
+    }
   } else if (motif === 'grid') {
     g.strokeStyle = 'rgba(93, 67, 126, 0.4)';
     g.lineWidth = 1.2;

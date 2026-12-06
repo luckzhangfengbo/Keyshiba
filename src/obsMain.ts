@@ -24,6 +24,7 @@ import {
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
 import { normalizeDeskSkinId } from './deskSkins';
 import { normalizeCharmId } from './charmSkins';
+import { normalizePetOutfit, type PetOutfitId } from './petOutfits';
 import { onLocaleLoaded, setActiveLocale } from './i18n';
 import type { CollarColorId, KeyShibaEngine3D } from './catEngine3d';
 import type { GamepadInputState } from './keyboard3d';
@@ -70,6 +71,7 @@ interface ObsAppSettings {
   keyboardSkin?: string;
   mouseSkin?: string;
   charm?: string;
+  petOutfit?: string;
   catNameTags?: CatNameTagMap;
   headphoneMode?: ObsHeadphoneMode;
   tabletMode?: 'auto' | 'mouse' | 'tablet';
@@ -195,6 +197,11 @@ const overrideCharmRaw = params.get('charm')?.trim() || null;
 const overrideCharm: string | null = overrideCharmRaw ? normalizeCharmId(overrideCharmRaw) : null;
 const overrideKbSkin = params.get('kbskin')?.trim() || null;
 const overrideMouseSkin = params.get('mouseskin')?.trim() || null;
+// 预览参数：?outfit=abyss|grape|…（套装·宠物装扮五件）
+const overrideOutfitRaw = params.get('outfit')?.trim() || null;
+const overrideOutfit: PetOutfitId | null = overrideOutfitRaw
+  ? normalizePetOutfit(overrideOutfitRaw)
+  : null;
 const overrideNameTagRaw = params.get('nametag');
 const overrideNameTag: string | null =
   overrideNameTagRaw !== null ? sanitizeTagName(overrideNameTagRaw) : null;
@@ -446,6 +453,7 @@ function syncObs3D(
     engine3d.setCollar(activeCat?.id === 'dafeiyu' ? 'none' : collar);
     engine3d.setNameTag(nameTagCfg);
     engine3d.setHeadphones(computeObsHeadphonesOn(activeCat));
+    engine3d.setPetOutfit(overrideOutfit ?? normalizePetOutfit(currentSettings.petOutfit));
     engine3d.setTabletActive(computeObsTabletOn(activeCat));
     engine3d.setGamepadActive(computeObsGamepadOn(activeCat));
     if (!currentSettings.trackpadEnabled) lastPadPoints = [];
@@ -582,6 +590,7 @@ function applyState(): void {
   appliedObsCatSkin = activeCat ? { ...activeCat } : null;
 
   engine.setHeadphones(computeObsHeadphonesOn(activeCat));
+  engine.setPetOutfit(overrideOutfit ?? normalizePetOutfit(currentSettings.petOutfit));
   engine.setNameTag(nameTagCfg);
   engine.setTabletActive(computeObsTabletOn(activeCat));
   engine.setGamepadActive(computeObsGamepadOn(activeCat));

@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>KeyShiba Outfit Fit Audit</title>
+    <style>
+      body { margin: 0; background: #20242e; color: #eee; font: 12px/1.5 monospace; }
+      canvas { display: block; width: 360px; height: 220px; background: #303642; }
+      #c3d { margin-top: 6px; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c2d" width="360" height="220"></canvas>
+    <canvas id="c3d" width="360" height="220"></canvas>
+    <script type="module">
+      import * as THREE from 'three';
+      import { KeyShibaEngine } from '/src/catEngine.ts';
+      import { KeyShibaEngine3D } from '/src/catEngine3d.ts';
+      import { DEFAULT_BUILTIN_CATS } from '/src/catSkins.ts';
+      import { getSkinSet } from '/src/petOutfits.ts';
+
+      const CATS = [
+        DEFAULT_BUILTIN_CATS[0],
+        DEFAULT_BUILTIN_CATS[1],
+        { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', furColor: '#e89844', accentColor: '#ff9f43', builtin: true },
+        { ...DEFAULT_BUILTIN_CATS[0], id: 'calico', name: '三花猫', furColor: '#fbf7f0', accentColor: '#ff7eb3', builtin: true },
+        { ...DEFAULT_BUILTIN_CATS[0], id: 'tuxedo', name: '奶牛猫', furColor: '#1a1b1f', accentColor: '#d0d7de', builtin: true },
+        { ...DEFAULT_BUILTIN_CATS[0], id: 'siamese', name: '暹罗猫', furColor: '#eee5d8', accentColor: '#c9a679', builtin: true },
+        DEFAULT_BUILTIN_CATS[2],
+        ...DEFAULT_BUILTIN_CATS.slice(3),
+      ];
+
+      const e2 = new KeyShibaEngine(document.getElementById('c2d'));
+      const e3 = new KeyShibaEngine3D(document.getElementById('c3d'), { embedded: false });
+      e2.start();
+      e3.start();
+
+      // 记录 2D 一帧内用到的 fill/stroke 颜色，验证五件装扮确实绘制
+      const usedColors = new Set();
+      const origFill = CanvasRenderingContext2D.prototype.fill;
+      const origStroke = CanvasRenderingContext2D.prototype.stroke;
+      CanvasRenderingContext2D.prototype.fill = function (...a) {
+        if (typeof this.fillStyle === 'string') usedColors.add(this.fillStyle.toLowerCase());
+        return origFill.apply(this, a);
+      };
+      CanvasRenderingContext2D.prototype.stroke = function (...a) {
+        if (typeof this.strokeStyle === 'string') usedColors.add(this.strokeStyle.toLowerCase());
+        return origStroke.apply(this, a);
+      };
+
+      let current = { breed: 'black', outfit: 'none', skin: CATS[0] };
+      window.__setup = (breed, outfit, mode) => {
+        const skin = CATS.find((c) => c.id === breed) || CATS[0];
+        current = { breed: skin.id, outfit, skin };
+        e2.setCatAppearance(skin.id, skin);
+        e2.setPetOutfit(outfit);
+        e3.setCatSkin(skin);
+        e3.setPetOutfit(outfit);
+        e3.setRenderStyle('3d');
+        usedColors.clear();
+        return mode;
+      };
+      window.__cats = CATS.map((c) => c.id);
+      // 只换伙伴、不重设装扮：验证 setCatSkin 会按新头型/体型重建装扮
+      window.__switchBreed = (breed) => {
+        const skin = CATS.find((c) => c.id === breed) || CATS[0];
+        current = { breed: skin.id, outfit: current.outfit, skin };
+        e2.setCatAppearance(skin.id, skin);
+        e3.setCatSkin(skin);
+        usedColors.clear();
+      };
+
+      /** 8 项几何/绘制断言；返回 {pass, checks, values} */
+      window.__audit = () => {
+        const a = e3;
+        const any3 = a;
+        const def = getSkinSet(current.outfit)?.outfit ?? null;
+        const isFish = current.breed === 'dafeiyu';
+        const checks = {};
+        const vals = {};
+        const head = any3.outfitHeadGroup;
+        const bag = any3.outfitBagGroup;
+        const light = any3.outfitTailLight;
+        const muffs = any3.outfitMuffsActive;
+        const scale = head ? head.scale.x : null;
+        const contour = any3.currentContour;
+        const dog = contour && contour.morphology === 'dog';
+        const expScale = contour
+          ? Math.min(1.45, Math.max(0.72, (dog ? any3.constructor.DOG_HEAD_RX : 0.64) * contour.headWidth / 0.64))
+          : 1;
+
+        // T1 帽檐高于眼线（headMount 局部坐标 y > 0.105），只测帽体子组
+        let hatMinY = null;
+        const hatGroup = head ? head.getObjectByName('outfit-hat') : null;
+        if (hatGroup) {
+          const localBox = new THREE.Box3();
+          hatGroup.children.forEach((m) => {
+            m.updateMatrix();
+            const g = m.geometry;
+            if (g) { g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(m.matrix); localBox.union(b); }
+          });
+          hatMinY = localBox.min.y;
+          vals.hatMinY = +hatMinY.toFixed(3);
+        }
+        checks.T1 = isFish ? !hatGroup : (def && def.hat ? !!hatGroup && hatMinY >= 0.10 : true);
+
+        // T2 等比缩放且在适配区间
+        vals.scale = scale;
+        vals.expScale = +expScale.toFixed(3);
+        checks.T2 = isFish ? !head : (head ? Math.abs(scale - expScale) < 0.001 && scale >= 0.72 && scale <= 1.45 : true);
+
+        // T3 斜挎包贴身：包袋中心与身体半径差 < 0.20
+        let bagGap = null;
+        if (bag) {
+          const pouch = bag.children.find((m) => m.geometry && m.geometry.type === 'ExtrudeGeometry');
+          if (pouch) {
+            const r = any3.radiusAtY(any3.collarY + pouch.position.y);
+            bagGap = Math.abs(Math.hypot(pouch.position.x, pouch.position.z / 1.0) - r);
+            vals.bagGap = +bagGap.toFixed(3);
+          }
+        }
+        checks.T3 = isFish ? !bag : (def && def.bag ? !!bag && bagGap !== null && bagGap < 0.22 : !bag);
+
+        // T4 尾巴灯吸附尾尖
+        let tipGap = null;
+        if (light && light.visible) {
+          const pts = any3.tailCurve.points;
+          const tip = pts[pts.length - 1];
+          tipGap = light.position.distanceTo(tip);
+          vals.tipGap = +tipGap.toFixed(4);
+        }
+        checks.T4 = isFish ? !light.visible : (def && def.tailLight ? !!light.visible && tipGap !== null && tipGap < 0.01 : !light.visible);
+
+        // T5 耳麦不叠戴
+        vals.headsetVisible = any3.headsetGroup.visible;
+        checks.T5 = isFish ? true : (muffs ? !any3.headsetGroup.visible : true);
+
+        // T6 卸载对称（圣诞套装走挂饰无 outfit 定义、大肥鱼独立物种降级：都应为「无装扮组」）
+        const noOutfitByDesign = isFish || !def;
+        checks.T6 = noOutfitByDesign
+          ? !head && !bag && !light.visible && !muffs
+          : !!head || !!bag || !!light.visible;
+
+        // T7 特殊体型（大肥鱼独立物种降级）
+        checks.T7 = isFish
+          ? (!head && !bag && !light.visible && !muffs)
+          : true;
+
+        // T8 2D 五件绘制：调色板颜色至少命中 3 种（鱼=0 种）
+        const palette = new Set();
+        if (def) {
+          if (def.hat) { palette.add(def.hat.main.toLowerCase()); palette.add(def.hat.accent.toLowerCase()); }
+          if (def.jacket) { palette.add(def.jacket.main.toLowerCase()); palette.add(def.jacket.trim.toLowerCase()); }
+          if (def.bag) { palette.add(def.bag.body.toLowerCase()); palette.add(def.bag.strap.toLowerCase()); palette.add(def.bag.accent.toLowerCase()); }
+          if (def.tailLight) { palette.add(def.tailLight.glow.toLowerCase()); }
+        }
+        let hits = 0;
+        palette.forEach((c) => { if (usedColors.has(c)) hits++; });
+        vals.colorHits = hits;
+        vals.paletteSize = palette.size;
+        checks.T8 = (isFish || !def) ? hits === 0 : hits >= 3;
+
+        const pass = Object.values(checks).every(Boolean);
+        return { pass, checks, values: vals, breed: current.breed, outfit: current.outfit };
+      };
+      window.__usedColors = () => [...usedColors];
+      window.__e3 = e3;
+      window.__e2 = e2;
+
+      /** 新皮肤桌垫审计：覆盖键盘/鼠标/触控板 + 四角不出画（NDC）。 */
+      window.__matAudit = (skin, layout, scale, pad) => {
+        e3.setKeyboardConfig(layout, 'cat', false);
+        e3.setDeskSkin(skin, skin);
+        e3.setTrackpad(pad);
+        e3.setRenderScale(scale);
+        const d = e3.desk;
+        d.boardGroup.updateMatrixWorld(true);
+        d.mouseShape.updateMatrixWorld(true);
+        d.padGroup.updateMatrixWorld(true);
+        e3.camera.updateMatrixWorld(true);
+        const mat = d.deskMatMesh;
+        if (!mat) return { pass: false, issue: 'no-mat' };
+        const mb = new THREE.Box3().setFromObject(mat);
+        const kb = new THREE.Box3().setFromObject(d.boardGroup);
+        const ms = new THREE.Box3().setFromObject(d.mouseShape);
+        const issues = [];
+        const covers = (b, tag) => {
+          if (mb.min.x > b.min.x + 0.005) issues.push(tag + '-left');
+          if (mb.max.x < b.max.x - 0.005) issues.push(tag + '-right');
+          if (mb.min.z > b.min.z + 0.005) issues.push(tag + '-far');
+          if (mb.max.z < b.max.z - 0.005) issues.push(tag + '-near');
+        };
+        covers(kb, 'kb');
+        covers(ms, 'mouse');
+        if (pad) {
+          const pb = new THREE.Box3().setFromObject(d.padGroup);
+          pb.translate(new THREE.Vector3().copy(d.padHome).sub(d.mouseGroup.position));
+          covers(pb, 'pad');
+        }
+        // 桌垫四角投影到相机 NDC（描边被切会超出 [-1,1]）
+        let maxNdc = 0;
+        for (const x of [mb.min.x, mb.max.x]) for (const z of [mb.min.z, mb.max.z]) {
+          const p = new THREE.Vector3(x, mb.max.y, z).project(e3.camera);
+          maxNdc = Math.max(maxNdc, Math.abs(p.x), Math.abs(p.y));
+        }
+        if (maxNdc > 1.02) issues.push('mat-out-' + maxNdc.toFixed(3));
+        return { pass: issues.length === 0, issues, maxNdc: +maxNdc.toFixed(3), matW: +(mb.max.x - mb.min.x).toFixed(2) };
+      };
+    </script>
+  </body>
+</html>
