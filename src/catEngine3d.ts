@@ -5625,6 +5625,24 @@ export class KeyShibaEngine3D {
       ribbon.scale.set(1, Z_SCALE, 1);
       ribbon.position.set(0, 0.36, 0);
       group.add(ribbon);
+    } else if (hat.style === 'witch') {
+      // 女巫尖帽：宽帽檐（0.34，高于眼线）+ 高锥尖顶 + 橙色帽带 + 方扣
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.79, 0.022, 30), mainMat);
+      brim.scale.set(1, 1, Z_SCALE);
+      brim.position.set(0, 0.34, 0);
+      group.add(brim);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.52, 22), mainMat);
+      cone.position.set(0.02, 0.60, 0);
+      cone.rotation.z = 0.10;
+      group.add(cone);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.315, 0.028, 8, 28), accentMat);
+      band.rotation.x = Math.PI / 2;
+      band.scale.set(1, Z_SCALE, 1);
+      band.position.set(0.01, 0.39, 0);
+      group.add(band);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.064, 0.024), accentMat);
+      buckle.position.set(0.01, 0.39, 0.335 * Z_SCALE);
+      group.add(buckle);
     } else {
       // 贝雷帽：压扁圆盘微斜 + 帽口包边 + 顶蒂
       const dome = new THREE.Mesh(

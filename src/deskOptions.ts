@@ -90,6 +90,10 @@ function drawMiniMouseThumb(
       g.closePath();
     },
     cassette: () => roundRectPath(g, -9.5, -6.5, 19, 13, 2),
+    pumpkin: () => {
+      g.beginPath();
+      g.ellipse(0, 0, 9.5, 10.5, 0, 0, Math.PI * 2);
+    },
   };
 
   trace[skin.mouseShape]();
@@ -149,6 +153,40 @@ function drawMiniMouseThumb(
         g.arc(rx, -1.5, 1.8, 0, Math.PI * 2);
         g.fill();
       }
+      break;
+    case 'pumpkin':
+      // 瓜棱 + 三角眼 + 锯齿嘴 + 小绿梗
+      g.strokeStyle = trim;
+      g.lineWidth = 0.9;
+      for (const k of [-0.34, 0.34]) {
+        g.beginPath();
+        g.moveTo(k * 9.5, -8.5);
+        g.quadraticCurveTo(k * 3, 0, k * 9.5, 8.5);
+        g.stroke();
+      }
+      g.fillStyle = trim;
+      for (const sgn of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(sgn * 4.6, 1.2);
+        g.lineTo(sgn * 1.6, 1.2);
+        g.lineTo(sgn * 3.1, 4);
+        g.closePath();
+        g.fill();
+      }
+      g.beginPath();
+      g.moveTo(-3.6, 6.4);
+      g.lineTo(-1.8, 4.8);
+      g.lineTo(0, 6.4);
+      g.lineTo(1.8, 4.8);
+      g.lineTo(3.6, 6.4);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = trim2;
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(0, -10.2);
+      g.lineTo(1.2, -12.4);
+      g.stroke();
       break;
     default:
       break;

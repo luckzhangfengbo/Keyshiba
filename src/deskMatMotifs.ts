@@ -152,6 +152,91 @@ export function paintDeskMatCanvas(g: CanvasRenderingContext2D, w: number, h: nu
     g.lineTo(smX - 2.4, smY - 7.2);
     g.closePath();
     g.fill();
+  } else if (motif === 'spooky') {
+    // 南瓜之夜：四角蛛网 + 散落小南瓜 + 弯月与蝙蝠剪影
+    const web = (cx: number, cy: number, radius: number, fx: number, fy: number): void => {
+      g.save();
+      g.translate(cx, cy);
+      g.scale(fx, fy);
+      g.strokeStyle = seeds[0] ?? '#b98be0';
+      g.globalAlpha = 0.45;
+      g.lineWidth = 1.1;
+      for (let i = 0; i <= 4; i++) {
+        const a = (i / 4) * Math.PI * 0.5;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+        g.stroke();
+      }
+      for (const rr of [0.38, 0.68, 0.94]) {
+        g.beginPath();
+        g.arc(0, 0, radius * rr, 0, Math.PI * 0.5);
+        g.stroke();
+      }
+      g.restore();
+      g.globalAlpha = 1;
+    };
+    web(8, 8, Math.min(w, h) * 0.36, 1, 1);
+    web(w - 8, h - 8, Math.min(w, h) * 0.3, -1, -1);
+    // 小南瓜：橙色瓜身 + 纵向瓜棱 + 深色小梗
+    for (let i = 0; i < 7; i++) {
+      const px = 26 + rand() * (w - 52);
+      const py = 22 + rand() * (h - 44);
+      const pr = 5 + rand() * 4;
+      g.fillStyle = seeds[1] ?? '#e8792b';
+      g.globalAlpha = 0.9;
+      g.beginPath();
+      g.ellipse(px, py, pr, pr * 0.82, 0, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 1;
+      g.strokeStyle = 'rgba(43, 26, 16, 0.5)';
+      g.lineWidth = 1;
+      for (const k of [-0.34, 0.34]) {
+        g.beginPath();
+        g.moveTo(px + pr * k, py - pr * 0.68);
+        g.quadraticCurveTo(px + pr * k * 0.3, py, px + pr * k, py + pr * 0.68);
+        g.stroke();
+      }
+      g.strokeStyle = seeds[2] ?? '#f3e7ce';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(px, py - pr * 0.75);
+      g.lineTo(px + 1.6, py - pr * 1.25);
+      g.stroke();
+    }
+    // 弯月：骨白圆 + 垫底色小圆挖出月牙
+    const moonX = w * 0.8;
+    const moonY = h * 0.22;
+    const moonR = Math.min(w, h) * 0.078;
+    g.fillStyle = seeds[2] ?? '#f3e7ce';
+    g.globalAlpha = 0.85;
+    g.beginPath();
+    g.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = mat.base;
+    g.beginPath();
+    g.arc(moonX + moonR * 0.55, moonY - moonR * 0.35, moonR * 0.88, 0, Math.PI * 2);
+    g.fill();
+    // 蝙蝠剪影
+    const bat = (bx: number, by: number, s: number): void => {
+      g.fillStyle = seeds[0] ?? '#b98be0';
+      g.globalAlpha = 0.75;
+      g.beginPath();
+      g.moveTo(bx, by);
+      g.quadraticCurveTo(bx - s * 0.6, by - s * 0.55, bx - s, by + s * 0.1);
+      g.quadraticCurveTo(bx - s * 0.52, by + s * 0.16, bx - s * 0.44, by + s * 0.46);
+      g.quadraticCurveTo(bx - s * 0.18, by + s * 0.18, bx, by + s * 0.3);
+      g.quadraticCurveTo(bx + s * 0.18, by + s * 0.18, bx + s * 0.44, by + s * 0.46);
+      g.quadraticCurveTo(bx + s * 0.52, by + s * 0.16, bx + s, by + s * 0.1);
+      g.quadraticCurveTo(bx + s * 0.6, by - s * 0.55, bx, by);
+      g.closePath();
+      g.fill();
+      g.globalAlpha = 1;
+    };
+    bat(w * 0.36, h * 0.16, 9);
+    bat(w * 0.56, h * 0.3, 6.5);
+    bat(w * 0.2, h * 0.72, 7.5);
   } else if (motif === 'petals') {
     for (let i = 0; i < 22; i++) {
       drawPetals(g, rand() * w, rand() * h, 5 + rand() * 4, rand() * 360, seeds[i % seeds.length]);

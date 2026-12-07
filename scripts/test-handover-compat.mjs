@@ -580,7 +580,7 @@ test('handover memory optimization: compact non-readback guest atlas, single thr
   }
 });
 
-test('handover rapid consecutive switches: O(1) GPU canvas pool reuse, abort cancellation, and zero growth across 10 switches', async () => {
+test('handover rapid consecutive switches: O(1) GPU canvas pool reuse, abort cancellation, and zero growth across 12 switches', async () => {
   const env = installFakeDom({ throwGetImageData: false });
   try {
     const nativeBody = makeFakeArt(821, 561);
@@ -602,10 +602,10 @@ test('handover rapid consecutive switches: O(1) GPU canvas pool reuse, abort can
     assert.equal(abortedRes, null);
     assert.equal(getCanvasPoolSize(), 0);
 
-    // 2) Rapidly cycle through all 5 colored guests twice (10 switches total)
+    // 2) Rapidly cycle through all 6 colored guests twice (12 switches total)
     const sequence = [
-      'calico', 'orange-tabby', 'tuxedo', 'ragdoll', 'siamese',
-      'calico', 'orange-tabby', 'tuxedo', 'ragdoll', 'siamese',
+      'calico', 'orange-tabby', 'tuxedo', 'ragdoll', 'siamese', 'tabby',
+      'calico', 'orange-tabby', 'tuxedo', 'ragdoll', 'siamese', 'tabby',
     ];
     let afterFirstPassGpuCanvases = 0;
     for (let i = 0; i < sequence.length; i++) {

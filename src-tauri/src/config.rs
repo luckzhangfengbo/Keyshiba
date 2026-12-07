@@ -331,6 +331,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "black" => "KeyShiba",
             "ragdoll" => "朵朵",
             "orange-tabby" => "大橘",
+            "tabby" => "虎斑",
             "calico" => "花卷",
             "tuxedo" => "奥利奥",
             "siamese" => "煤球",
@@ -344,6 +345,7 @@ pub fn default_cat_tag_name_for_locale(cat_id: &str, locale: &str) -> &'static s
             "black" => "KeyShiba",
             "ragdoll" => "Latte",
             "orange-tabby" => "Mango",
+            "tabby" => "Tiger",
             "calico" => "Mochi",
             "tuxedo" => "Oreo",
             "siamese" => "Mocha",
@@ -556,7 +558,7 @@ pub fn normalize_charm(raw: &str) -> String {
 pub fn normalize_desk_skin(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
         "christmas" | "cny" | "olivia" | "striker" | "retro" | "bento" | "analog" | "abyss"
-        | "grape" => raw.trim().to_ascii_lowercase(),
+        | "grape" | "halloween" => raw.trim().to_ascii_lowercase(),
         _ => "classic".to_string(),
     }
 }
@@ -569,7 +571,7 @@ pub fn default_pet_outfit() -> String {
 pub fn normalize_pet_outfit(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
         "classic" | "christmas" | "cny" | "olivia" | "striker" | "retro" | "bento" | "analog"
-        | "abyss" | "grape" => raw.trim().to_ascii_lowercase(),
+        | "abyss" | "grape" | "halloween" => raw.trim().to_ascii_lowercase(),
         _ => "none".to_string(),
     }
 }
@@ -1535,6 +1537,7 @@ mod tests {
         assert_eq!(default_cat_tag_name("black"), "KeyShiba");
         assert_eq!(default_cat_tag_name("ragdoll"), "朵朵");
         assert_eq!(default_cat_tag_name("orange-tabby"), "大橘");
+        assert_eq!(default_cat_tag_name("tabby"), "虎斑");
         assert_eq!(default_cat_tag_name("calico"), "花卷");
         assert_eq!(default_cat_tag_name("tuxedo"), "奥利奥");
         assert_eq!(default_cat_tag_name("siamese"), "煤球");
@@ -1542,6 +1545,7 @@ mod tests {
         assert_eq!(default_cat_tag_name_for_locale("black", "en-US"), "KeyShiba");
         assert_eq!(default_cat_tag_name_for_locale("ragdoll", "en-US"), "Latte");
         assert_eq!(default_cat_tag_name_for_locale("orange-tabby", "en-US"), "Mango");
+        assert_eq!(default_cat_tag_name_for_locale("tabby", "en-US"), "Tiger");
         assert_eq!(default_cat_tag_name_for_locale("calico", "en-US"), "Mochi");
         assert_eq!(default_cat_tag_name_for_locale("tuxedo", "ja-JP"), "Oreo");
         assert_eq!(default_cat_tag_name_for_locale("siamese", "de-DE"), "Mocha");

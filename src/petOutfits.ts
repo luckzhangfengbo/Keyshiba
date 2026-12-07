@@ -12,6 +12,7 @@ export type PetOutfitId =
   | 'none'
   | 'classic'
   | 'christmas'
+  | 'halloween'
   | 'cny'
   | 'olivia'
   | 'striker'
@@ -21,7 +22,7 @@ export type PetOutfitId =
   | 'abyss'
   | 'grape';
 
-export type PetOutfitHatStyle = 'beanie' | 'sailor' | 'beret';
+export type PetOutfitHatStyle = 'beanie' | 'sailor' | 'beret' | 'witch';
 
 export interface PetOutfitHat {
   style: PetOutfitHatStyle;
@@ -76,9 +77,8 @@ export interface SkinSetDef extends SkinSetCollar {
 
 const OUTFIT_NONE: PetOutfitDef | null = null;
 
-/** 10 款套装：8 款现有键鼠皮肤升级 + 2 款全新主题（深海夜航 / 葡萄苏打）。 */
-export const SKIN_SETS: SkinSetDef[] = [
-  {
+/** 11 款套装：8 款现有键鼠皮肤升级 + 3 款全新主题（深海夜航 / 葡萄苏打 / 南瓜之夜）。 */
+export const SKIN_SETS: SkinSetDef[] = [  {
     id: 'classic',
     nameKey: 'menu.skin_classic',
     descKey: 'menu.skin_desc_classic',
@@ -102,6 +102,21 @@ export const SKIN_SETS: SkinSetDef[] = [
     charm: 'plush-cat-christmas',
     collar: 'christmas',
     outfit: OUTFIT_NONE,
+  },
+  {
+    id: 'halloween',
+    nameKey: 'menu.skin_halloween',
+    descKey: 'menu.skin_desc_halloween',
+    keyboardSkin: 'halloween',
+    mouseSkin: 'halloween',
+    collar: 'none',
+    outfit: {
+      hat: { style: 'witch', main: '#4e2a6b', accent: '#e8792b' },
+      jacket: { main: '#e8792b', trim: '#2c2733' },
+      earMuffs: { shell: '#4e2a6b', cushion: '#e8792b' },
+      bag: { body: '#2c2733', strap: '#e8792b', accent: '#a8e05f' },
+      tailLight: { glow: '#a8e05f', shell: '#2c2733' },
+    },
   },
   {
     id: 'cny',

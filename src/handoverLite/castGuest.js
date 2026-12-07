@@ -3,8 +3,8 @@ import { installActors } from './actors.js';
 import { createGuestCoatAtlas } from './guestCoatTurn.js';
 import { isPooledCanvas } from './canvasPool.js';
 
-const colorfulCats = new Set(['siamese', 'ragdoll', 'orange-tabby', 'calico', 'tuxedo']);
-const motionCoatCats = new Set(['orange-tabby', 'calico', 'tuxedo']);
+const colorfulCats = new Set(['siamese', 'ragdoll', 'orange-tabby', 'calico', 'tuxedo', 'tabby']);
+const motionCoatCats = new Set(['orange-tabby', 'calico', 'tuxedo', 'tabby']);
 
 function shrinkOwnedCanvas(el) {
   if (el && typeof el.getContext === 'function' && !isPooledCanvas(el)) {

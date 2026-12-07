@@ -1442,6 +1442,29 @@ mod tests {
         assert!(!is_newer_version("v4.3.9", "4.4.0"));
     }
 
+    /// 版本一致性守卫：运行时版本必须与 Cargo.toml / tauri.conf.json / package.json 同步，
+    /// 否则升级检测（is_newer_version）和界面显示的版本号会出现偏差。
+    #[test]
+    fn current_version_matches_manifests() {
+        let cargo_toml = include_str!("../Cargo.toml");
+        let expected = format!("version = \"{}\"", CURRENT_VERSION);
+        assert!(
+            cargo_toml.contains(&expected),
+            "Cargo.toml 与 updater::CURRENT_VERSION 不同步（应为 {expected}）"
+        );
+        let tauri_conf = include_str!("../tauri.conf.json");
+        let expected_json = format!("\"version\": \"{}\"", CURRENT_VERSION);
+        assert!(
+            tauri_conf.contains(&expected_json),
+            "tauri.conf.json 与 updater::CURRENT_VERSION 不同步（应为 {expected_json}）"
+        );
+        let package_json = include_str!("../../package.json");
+        assert!(
+            package_json.contains(&expected_json),
+            "package.json 与 updater::CURRENT_VERSION 不同步（应为 {expected_json}）"
+        );
+    }
+
     #[test]
     fn sha256_extraction_validates_hex() {
         let valid = Some("sha256:05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950".to_string());

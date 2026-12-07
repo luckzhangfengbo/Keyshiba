@@ -1,10 +1,10 @@
 <div align="center">
-  <img src="src-tauri/icons/128x128.png" alt="KeyShiba 码字柴" width="96" height="96" />
+  <img src="src-tauri/icons/128x128.png" alt="KeyShiba 码字柴 · 圣诞团团头像" width="96" height="96" />
 
   <h1>KeyShiba 码字柴 — 开源 2D / 3D 桌面打字伙伴 &amp; AI 编程伴侣</h1>
 
   <p>
-    <strong>免费开源的透明置顶桌面宠物 · 按哪个键爪子就落在哪个键上 · 十位伙伴轮班上岗 · 实时显示 AI Agent 任务进度 · 输密码自动捂眼 · OBS 免抠像直播源</strong><br />
+    <strong>免费开源的透明置顶桌面宠物 · 按哪个键爪子就落在哪个键上 · 十一位伙伴轮班上岗 · 实时显示 AI Agent 任务进度 · 输密码自动捂眼 · OBS 免抠像直播源</strong><br />
     <sub>轻量 Rust + Tauri v2 打造 · 2D 矢量手绘 / 3D 体积光影双引擎 · 65 / 98 / 108 / MacBook 四套真实键位 · 一条指令捏出自家伙伴 · 右键即复制 MCP 配置 · 键盘敲满 500 下出海钓鱼</sub>
   </p>
 
@@ -12,10 +12,12 @@
     <strong>界面内置 9 种语言</strong>：简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Português (BR) · Русский · Deutsch
   </p>
 
+  <p><sub>🎅 应用图标、托盘图标与安装包图标统一采用「团团（团子熊猫）」圣诞装头像</sub></p>
+
   <p>
     <a href="https://gitee.com/zhang_fengbo/keyshiba"><img src="https://img.shields.io/badge/Gitee-zhang_fengbo%2Fkeyshiba-C71D23?style=flat-square" alt="Gitee 仓库" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/version-1.0.0-orange?style=flat-square" alt="Version 1.0.0" />
+    <img src="https://img.shields.io/badge/version-1.0.3-orange?style=flat-square" alt="Version 1.0.3" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Platform-Win%20%7C%20Mac-818cf8?style=flat-square" alt="Cross Platform" />
     <img src="https://img.shields.io/badge/i18n-9%20languages-a78bfa?style=flat-square" alt="9 languages" />
@@ -55,7 +57,7 @@
 | 在密码框里输入 | 自动双手捂眼，并暂停按键计数与记录 |
 | 进全屏游戏 / 打开重型 CAD | 自动识别前台应用；一键「暂停监听并隐藏」卸载底层钩子，护航强反作弊网游 |
 | 让 AI 写代码 | 头顶气泡实时显示 `💻 写代码` · `🧠 思考` · `⏳ 等你确认` · `✅ 完工` · `❌ 报错` |
-| 打开菜单换装 | 十位伙伴换班 + 圣诞套装一键穿戴/一键脱下，键盘、鼠标、桌垫、挂饰、围巾、名牌全套可换 |
+| 打开菜单换装 | 十一位伙伴换班 + 圣诞套装一键穿戴/一键脱下，键盘、鼠标、桌垫、挂饰、围巾、名牌全套可换 |
 | 打开 OBS | 添加浏览器源即享原生 Alpha 透明通道，免绿幕抠像 |
 
 > 想立刻验证上面的每一种行为，跑一遍 [开发者指南](#dev) 里的两条 dev 命令即可。
@@ -151,8 +153,8 @@
 
 ## ✨ 核心特性
 
-**🐾 十位伙伴轮班，不是一张贴图**  
-经典小黑 · 暖奶茶布偶猫 · 大橘猫 · 三花猫 · 奶牛猫 · 暹罗猫 · 精灵伙伴大肥鱼 · 柯基 · 团子熊猫 · 可可熊，每位都有独立 2D / 3D 形象、体型与性格，换班自带登场动画与叫声。
+**🐾 十一位伙伴轮班，不是一张贴图**  
+经典小黑 · 暖奶茶布偶猫 · 大橘猫 · 虎斑猫 · 三花猫 · 奶牛猫 · 暹罗猫 · 精灵伙伴大肥鱼 · 柯基 · 团子熊猫 · 可可熊，每位都有独立 2D / 3D 形象、体型与性格，换班自带登场动画与叫声。
 
 **🎨 2D 矢量 / 3D 体积光影双引擎**  
 2D 手绘路线极简省电，3D 路线由 Three.js + 自定义毛发着色器绘制立体毛绒与真实键盘模型，随时切换。
@@ -181,7 +183,7 @@
 
 ## 🎨 皮肤套装
 
-菜单「皮肤」Tab 内置 **10 套键帽圈主题套装**。每一套都不只是换键帽颜色：键盘键帽配色、主题造型鼠标、程序化桌垫纹样、宠物身上的帽子 / 小外套 / 耳麦 / 斜挎包 / 尾巴装饰**五件装扮**全部联动，2D / 3D 双引擎通用，缩略图由 Canvas 实时渲染、所见即所得。
+菜单「皮肤」Tab 内置 **11 套键帽圈主题套装**。每一套都不只是换键帽颜色：键盘键帽配色、主题造型鼠标、程序化桌垫纹样、宠物身上的帽子 / 小外套 / 耳麦 / 斜挎包 / 尾巴装饰**五件装扮**全部联动，2D / 3D 双引擎通用，缩略图由 Canvas 实时渲染、所见即所得。
 
 顶部「🎄 圣诞套装」卡片支持**一键整套穿戴 / 一键脱下**（恢复经典键鼠与默认配饰），限时活动期间自动点亮「限时」标。
 
@@ -197,10 +199,11 @@
 | 模拟梦境 | 蒸汽波粉青渐变 | 卡带鼠标 | 分体键盘布局 |
 | 深海夜航 | 深海军蓝 × 荧光青刻字 | 蓝鲸鼠标 | 星海桌垫 |
 | 葡萄苏打 | 葡萄紫 × 薰衣草修饰 | 气泡水鼠标 | 葡萄气泡桌垫 |
+| 🎃 南瓜之夜 | 炭紫 × 南瓜橙修饰 × 鬼火绿强调 | 南瓜灯鼠标 | 蛛网桌垫（配女巫尖帽五件装扮） |
 
 ### 🎭 实装效果预览
 
-以「可可」「团团」两位伙伴为例，10 套套装实机渲染效果一览：
+以「可可」「团团」两位伙伴为例，已出图的 10 套套装实机渲染效果一览（第 11 套「🎃 南瓜之夜」为新增，实机图待补）：
 
 <p align="center">
   <img src="design-concepts/可可3D套装/可可-10套装拼图.png" width="49%" alt="可可 · 10 套装实装拼图" />
@@ -224,6 +227,7 @@
 | 模拟梦境 | <img src="design-concepts/可可3D套装/可可-analog.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-analog.png" width="220" /> |
 | 深海夜航 | <img src="design-concepts/可可3D套装/可可-abyss.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-abyss.png" width="220" /> |
 | 葡萄苏打 | <img src="design-concepts/可可3D套装/可可-grape.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-grape.png" width="220" /> |
+| 🎃 南瓜之夜（新增） | 待补实机图 | 待补实机图 |
 
 </details>
 
@@ -263,7 +267,7 @@ http://127.0.0.1:27421/obs
 
 | 参数 | 取值 | 作用 |
 | --- | --- | --- |
-| `breed` | `black` / `ragdoll` / `orange-tabby` / `calico` / `tuxedo` / `siamese` / `dafeiyu` / `corgi` / `mochi-panda` / `cocoa-bear` | 指定伙伴 |
+| `breed` | `black` / `ragdoll` / `orange-tabby` / `tabby` / `calico` / `tuxedo` / `siamese` / `dafeiyu` / `corgi` / `mochi-panda` / `cocoa-bear` | 指定伙伴 |
 | `mode` | `2d` / `3d` / `3d-flat` | 渲染引擎 |
 | `charm` | 挂饰 ID（如 `plush-cat-christmas` / `none`） | 覆盖挂饰 |
 | `collar` | `none` / `red` / `blue` / `pink` / `green` / `christmas` | 覆盖围巾色 |
@@ -343,6 +347,7 @@ npm run tauri:build    # 桌面应用打包
 | `scripts/macos-codesign.sh` | macOS 发布签名脚本 |
 | `scripts/test-*.mjs` | 2D 数学、换班兼容、按键气泡、OBS 视线锚点、Agent 标签等冒烟测试 |
 | `node scripts/christmas-skin.test.mjs` | 圣诞套装专项回归（两套引擎 / 伙伴一致性 / 菜单联动 / 文案 / 桌面端白名单） |
+| `node scripts/halloween-skin.test.mjs` | 万圣节套装专项回归（注册 / 色板 / 纹样 / 2D-3D 渲染分支 / 9 语言 / 白名单） |
 
 **目录结构**
 

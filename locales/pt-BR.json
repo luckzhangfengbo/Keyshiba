@@ -298,6 +298,8 @@
     "skin_desc_abyss": "Teclas azul-marinho com legendas verde-água · mouse baleia · mousepad estelar, com boné marinheiro, casaco, abafadores, tiracolo e luz de cauda · com look de pet de cinco peças",
     "skin_grape": "Uva Soda",
     "skin_desc_grape": "Teclas roxo-uva com detalhes lavanda · mouse soda · mousepad de bolhas, com boina, casaco, abafadores, tiracolo e luz de cauda · com look de pet de cinco peças",
+    "skin_halloween": "Noite de Abóbora",
+    "skin_desc_halloween": "Teclas laranja-abóbora com detalhes roxo-bruxa · mouse abóbora · mousepad de teias, com chapéu de bruxa, casaco, abafadores, tiracolo e luz de cauda · com look de pet de cinco peças",
     "skin_desc_classic": "Teclas monocromáticas clássicas · mouse original · sem mousepad, com casaco creme, gorro, abafadores, tiracolo e luz de cauda · com look de pet de cinco peças"
   },
   "privacy": {
@@ -308,6 +310,7 @@
     "black": "Gato Preto",
     "ragdoll": "Ragdoll",
     "orange-tabby": "Laranja Tigrado",
+    "tabby": "Tigrado Marrom",
     "calico": "Tricolor",
     "tuxedo": "Frajola",
     "siamese": "Siamês",

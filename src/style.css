@@ -2953,6 +2953,13 @@ html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-art svg {
   width: 52px;
   height: 52px;
 }
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .menu-hero-art img.menu-hero-avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
 @keyframes shiba-float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-3px); }

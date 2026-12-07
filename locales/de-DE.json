@@ -298,6 +298,8 @@
     "skin_desc_abyss": "Marineblaue Tastenkappen mit Neon-Aqua-Legenden · Wal-Maus · Sternenmatte, mit Matrosenmütze, Jacke, Ohrenschützern, Umhängetasche und Licht am Schwanz · inkl. fünfteiligem Haustier-Outfit",
     "skin_grape": "Traubensaft",
     "skin_desc_grape": "Traubenlila Tastenkappen mit Lavendel-Akzenten · Soda-Maus · Traubenblasen-Matte, mit Baskenmütze, Jacke, Ohrenschützern, Umhängetasche und Licht am Schwanz · inkl. fünfteiligem Haustier-Outfit",
+    "skin_halloween": "Kürbisnacht",
+    "skin_desc_halloween": "Kürbisorangene Tastenkappen mit Hexenlila-Akzenten · Kürbislaternen-Maus · Spinnennetz-Matte, mit Hexenhut, Jacke, Ohrenschützern, Umhängetasche und Licht am Schwanz · inkl. fünfteiligem Haustier-Outfit",
     "skin_desc_classic": "Klassische Monochrom-Tastenkappen · Standardmaus · ohne Matte, mit Creme-Jacke, Mütze, Ohrenschützern, Umhängetasche und Schwanzlicht · inkl. fünfteiligem Haustier-Outfit"
   },
   "privacy": {
@@ -308,6 +310,7 @@
     "black": "Schwarze Katze",
     "ragdoll": "Ragdoll",
     "orange-tabby": "Roter Tiger",
+    "tabby": "Getigerte Katze",
     "calico": "Glückskatze",
     "tuxedo": "Tuxedo-Katze",
     "siamese": "Siamkatze",

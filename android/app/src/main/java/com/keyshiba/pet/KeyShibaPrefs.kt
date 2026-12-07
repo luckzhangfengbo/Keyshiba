@@ -58,6 +58,7 @@ object KeyShibaPrefs {
         KeyShibaSkinOption("black", "🐈‍⬛", "小黑", 0xFFC8F538.toInt()),
         KeyShibaSkinOption("ragdoll", "🐱", "布偶猫", 0xFF7AC7FF.toInt()),
         KeyShibaSkinOption("orange-tabby", "🍊", "大橘猫", 0xFFFFAE42.toInt()),
+        KeyShibaSkinOption("tabby", "🐯", "虎斑猫", 0xFFC9B27A.toInt()),
         KeyShibaSkinOption("calico", "🌸", "三花猫", 0xFFFF88B5.toInt()),
         KeyShibaSkinOption("tuxedo", "🐄", "奶牛猫", 0xFFD8E2F0.toInt()),
         KeyShibaSkinOption("siamese", "🤎", "暹罗猫", 0xFFD4A373.toInt()),

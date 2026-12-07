@@ -16,7 +16,8 @@ export type DeskMouseShape =
   | 'basketball'
   | 'retroball'
   | 'onigiri'
-  | 'cassette';
+  | 'cassette'
+  | 'pumpkin';
 
 export type DeskMatMotif =
   | 'snow'
@@ -27,7 +28,8 @@ export type DeskMatMotif =
   | 'bento'
   | 'grid'
   | 'deepsea'
-  | 'grape';
+  | 'grape'
+  | 'spooky';
 
 export interface DeskKeyboardPalette {
   /** 键帽顶面（mac: finish.top / 非 mac: '#f8f8f5'） */
@@ -184,6 +186,7 @@ const CLASSIC_MOUSE: DeskMousePalette = {
 export const DESK_SKIN_ORDER = [
   'classic',
   'christmas',
+  'halloween',
   'cny',
   'olivia',
   'striker',
@@ -255,6 +258,55 @@ export const deskSkins: Record<DeskSkinId, DeskSkin> = {
     wristRest: '#c43b31',
     kbPreview: ['#e7dfcd', '#f6f1e6', '#c43b31', '#2f6b4f'],
     mousePreview: ['#d8453c', '#f3ead8', '#e8b45c', '#5a1f1a'],
+  },
+
+  // 南瓜之夜 Pumpkin Night：炭紫主键 + 南瓜橙修饰 + 鬼火绿强调，配南瓜灯鼠标与蛛网桌垫
+  halloween: {
+    id: 'halloween',
+    nameKey: 'menu.skin_halloween',
+    descKey: 'menu.skin_desc_halloween',
+    keyboard: {
+      pressedInk: '#1a1220',
+      capTop: '#2c2733',
+      capSide: '#1b1721',
+      capInk: '#f3e7ce',
+      modTop: '#e8792b',
+      modSide: '#c25a16',
+      orangeTop: '#8fd14a',
+      orangeSide: '#5fa328',
+      plate: '#4a2f63',
+      shell: '#3a2550',
+      shellEdge: '#5e3a7c',
+      underShadow: '#120a1c',
+      side3d: '#1b1721',
+      base3d: '#2a1738',
+      bezel3d: '#3a2550',
+      plate3d: '#4a2f63',
+    },
+    mouse: {
+      base: '#8a3e10',
+      palmTop: '#f08a2e',
+      palmBottom: '#c25a16',
+      button: '#2b1a10',
+      seam: 'rgba(43, 26, 16, 0.62)',
+      seamStrong: 'rgba(43, 26, 16, 0.74)',
+      wheelHousing: '#2b1a10',
+      wheel: '#a8e05f',
+      outline: '#3a1e08',
+      legend: 'rgba(243, 231, 206, 0.85)',
+      trim: '#2b1a10',
+      trim2: '#86c24a',
+    },
+    mouseShape: 'pumpkin',
+    mat: {
+      base: '#231a2e',
+      edge: '#4e2a6b',
+      motif: 'spooky',
+      motifColors: ['#b98be0', '#e8792b', '#f3e7ce'],
+    },
+    wristRest: '#4e2a6b',
+    kbPreview: ['#3a2550', '#2c2733', '#e8792b', '#8fd14a'],
+    mousePreview: ['#f08a2e', '#2b1a10', '#a8e05f', '#3a1e08'],
   },
 
   // 新春红包：米金白主键 + 正红修饰 + 金色强调，配红包鼠标与红金云纹桌垫

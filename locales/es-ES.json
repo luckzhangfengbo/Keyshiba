@@ -298,6 +298,8 @@
     "skin_desc_abyss": "Teclas azul marino con leyendas aguamarina · ratón ballena · alfombrilla estelar, con gorra marinera, chaqueta, orejeras, bandolera y luz de cola · con conjunto de cinco piezas para la mascota",
     "skin_grape": "Grape Soda",
     "skin_desc_grape": "Teclas morado uva con acentos lavanda · ratón soda · alfombrilla de burbujas, con boina, chaqueta, orejeras, bandolera y luz de cola · con conjunto de cinco piezas para la mascota",
+    "skin_halloween": "Noche de Calabaza",
+    "skin_desc_halloween": "Teclas naranja calabaza con acentos morado bruja · ratón calabaza · alfombrilla de telarañas, con gorro de bruja, chaqueta, orejeras, bandolera y luz de cola · con conjunto de cinco piezas para la mascota",
     "skin_desc_classic": "Teclas monocromáticas clásicas · ratón original · sin alfombrilla, con chaqueta crema, gorro, orejeras, bandolera y luz de cola · con conjunto de cinco piezas para la mascota"
   },
   "privacy": {
@@ -308,6 +310,7 @@
     "black": "Gato Negro",
     "ragdoll": "Ragdoll",
     "orange-tabby": "Gato Naranja",
+    "tabby": "Gato Atigrado",
     "calico": "Calicó",
     "tuxedo": "Gato Esmoquin",
     "siamese": "Siamés",

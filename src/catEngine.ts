@@ -8137,7 +8137,8 @@ export class KeyShibaEngine {
     grad.addColorStop(1, pal.palmBottom);
 
     let traceBody: (() => void) | null = null;
-    const embeddedWheel = shape === 'retroball' || shape === 'onigiri' || shape === 'basketball';
+    const embeddedWheel =
+      shape === 'retroball' || shape === 'onigiri' || shape === 'basketball' || shape === 'pumpkin';
 
     switch (shape) {
       case 'gift': {
@@ -8333,6 +8334,63 @@ export class KeyShibaEngine {
         ctx.stroke();
         break;
       }
+      case 'pumpkin': {
+        traceBody = () => {
+          ctx.beginPath();
+          ctx.ellipse(0, -1, 18.5, 20, 0, 0, Math.PI * 2);
+        };
+        traceBody();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        // 瓜棱（纵向阴影线，让圆球有南瓜的分瓣感）
+        ctx.strokeStyle = 'rgba(58, 30, 8, 0.42)';
+        ctx.lineWidth = 1.5;
+        for (const k of [-0.62, -0.22, 0.22, 0.62]) {
+          ctx.beginPath();
+          ctx.moveTo(k * 18.5, -16.5);
+          ctx.quadraticCurveTo(k * 5.5, -1, k * 18.5, 15.5);
+          ctx.stroke();
+        }
+        // 顶部瓜梗 + 小叶
+        ctx.strokeStyle = trim2;
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -19.5);
+        ctx.quadraticCurveTo(1.2, -24.5, 4.4, -26);
+        ctx.stroke();
+        ctx.fillStyle = trim2;
+        ctx.beginPath();
+        ctx.ellipse(7.4, -24.8, 3.8, 1.9, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+        // 三角眼 + 锯齿嘴
+        ctx.fillStyle = trim;
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(sgn * 9.4, -4.6);
+          ctx.lineTo(sgn * 3.4, -4.6);
+          ctx.lineTo(sgn * 6.4, 0.4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.moveTo(-8.8, 4.4);
+        ctx.lineTo(-5.8, 2.2);
+        ctx.lineTo(-2.9, 5.2);
+        ctx.lineTo(0, 2.2);
+        ctx.lineTo(2.9, 5.2);
+        ctx.lineTo(5.8, 2.2);
+        ctx.lineTo(8.8, 4.4);
+        ctx.lineTo(6.6, 8.8);
+        ctx.lineTo(-6.6, 8.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = pal.outline;
+        ctx.lineWidth = 1.5;
+        traceBody();
+        ctx.stroke();
+        break;
+      }
       default:
         break;
     }
@@ -8375,6 +8433,22 @@ export class KeyShibaEngine {
         ctx.beginPath();
         ctx.ellipse(0, -3, 3.2, 3.2, 0, 0, Math.PI * 2);
         ctx.fill();
+      } else if (shape === 'pumpkin') {
+        // 滚轮按下：南瓜嘴透出鬼火绿光
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(-8.8, 4.4);
+        ctx.lineTo(-5.8, 2.2);
+        ctx.lineTo(-2.9, 5.2);
+        ctx.lineTo(0, 2.2);
+        ctx.lineTo(2.9, 5.2);
+        ctx.lineTo(5.8, 2.2);
+        ctx.lineTo(8.8, 4.4);
+        ctx.lineTo(6.6, 8.8);
+        ctx.lineTo(-6.6, 8.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
     }
     if (!embeddedWheel) {
@@ -10721,6 +10795,58 @@ export class KeyShibaEngine {
       ctx.fillRect(-33, -48, 66, 6);
       ctx.strokeStyle = dark;
       ctx.strokeRect(-33, -48, 66, 6);
+    } else if (hat.style === 'witch') {
+      // 女巫尖帽：宽帽檐 + 微弯尖顶 + 橙色帽带 + 金属方扣（全部位于眼线以上）
+      ctx.fillStyle = main;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, -44, 52, 10.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 帽檐内圈高光
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, -46.5, 40, 6.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // 尖顶：底缘 -44、尖端偏右上方，帽尖轻弯
+      ctx.fillStyle = main;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-26, -44);
+      ctx.bezierCurveTo(-22, -68, -10, -88, 4, -98);
+      ctx.bezierCurveTo(12, -94, 18, -74, 26, -44);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 帽身高光
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-15, -54);
+      ctx.quadraticCurveTo(-8, -74, 3, -88);
+      ctx.stroke();
+      // 橙色帽带（贴锥体底缘的斜带）
+      ctx.fillStyle = hat.accent;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-23, -55);
+      ctx.quadraticCurveTo(0, -59, 23, -52);
+      ctx.lineTo(22.5, -46.5);
+      ctx.quadraticCurveTo(0, -53, -22.5, -49);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 金属方扣（帽带正中）
+      ctx.fillStyle = '#2c2733';
+      this.roundRectPath2D(ctx, -4.6, -55.6, 9.2, 7.4, 1.6);
+      ctx.fill();
+      ctx.fillStyle = hat.accent;
+      this.roundRectPath2D(ctx, -2.6, -53.8, 5.2, 3.8, 1);
+      ctx.fill();
     } else {
       // 贝雷帽：微斜圆盘 + 包边 + 顶蒂
       ctx.save();

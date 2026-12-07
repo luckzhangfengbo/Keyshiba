@@ -2118,6 +2118,62 @@ export class KeyboardAndMouse3D {
         grp.add(reel, hub);
       }
     });
+
+    // 南瓜灯：分瓣南瓜球 + 绿梗 + 前脸三角眼与锯齿嘴
+    addShape('pumpkin', (grp) => {
+      const mp = deskSkins.halloween.mouse;
+      const bodyR = 0.095;
+      const yScale = 0.78;
+      const zScale = 1.06;
+      const centerY = 0.075;
+      const sph = new THREE.SphereGeometry(bodyR, 26, 18);
+      this.tintGeoVertical(sph, mp.palmTop, mp.palmBottom);
+      const body = new THREE.Mesh(sph, new THREE.MeshBasicMaterial({ vertexColors: true }));
+      body.scale.set(1, yScale, zScale);
+      body.position.y = centerY;
+      grp.add(body);
+      // 瓜棱：绕竖轴均布的三道深色细环
+      const ribMat = new THREE.MeshBasicMaterial({ color: '#8f3d0c' });
+      const ribGeo = new THREE.TorusGeometry(bodyR, 0.0038, 6, 40);
+      for (let i = 0; i < 3; i++) {
+        const rib = new THREE.Mesh(ribGeo, ribMat);
+        rib.rotation.y = (i * Math.PI) / 3;
+        rib.scale.set(1, yScale, zScale);
+        rib.position.y = centerY;
+        grp.add(rib);
+      }
+      // 绿梗 + 小叶
+      const stemMat = new THREE.MeshBasicMaterial({ color: mp.trim2 ?? '#86c24a' });
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.018, 0.052, 10), stemMat);
+      stem.position.set(0.004, centerY + bodyR * yScale + 0.018, 0);
+      stem.rotation.z = -0.16;
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), stemMat);
+      leaf.scale.set(1, 0.22, 0.55);
+      leaf.position.set(0.042, centerY + bodyR * yScale + 0.012, 0.006);
+      leaf.rotation.z = 0.3;
+      grp.add(stem, leaf);
+      // 三角眼 + 弯月嘴（贴前脸曲面外侧）
+      const faceMat = new THREE.MeshBasicMaterial({ color: mp.trim ?? '#2b1a10' });
+      const triGeo = new THREE.BufferGeometry();
+      triGeo.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(
+          [-0.017, 0.016, 0, 0.017, 0.016, 0, 0, -0.013, 0],
+          3,
+        ),
+      );
+      triGeo.computeVertexNormals();
+      for (const sgn of [-1, 1] as const) {
+        const eye = new THREE.Mesh(triGeo, faceMat);
+        eye.position.set(sgn * 0.046, centerY + 0.026, 0.081);
+        eye.rotation.z = sgn * 0.06;
+        grp.add(eye);
+      }
+      const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.0042, 6, 16, Math.PI), faceMat);
+      mouth.position.set(0, centerY - 0.018, 0.093);
+      mouth.rotation.z = Math.PI;
+      grp.add(mouth);
+    });
   }
 
   public setAccentColors(primaryHex: string, rightHex: string): void {

@@ -298,6 +298,8 @@
     "skin_desc_abyss": "Navy caps with neon-aqua legends · whale mouse · starfield desk mat, with sailor hat, jacket, earmuffs, satchel and tail light · with five-piece pet outfit",
     "skin_grape": "Grape Soda",
     "skin_desc_grape": "Grape caps with lavender accents · soda mouse · grape-bubble desk mat, with beret, jacket, earmuffs, satchel and tail light · with five-piece pet outfit",
+    "skin_halloween": "Pumpkin Night",
+    "skin_desc_halloween": "Pumpkin-orange caps with witch-purple mods · jack-o'-lantern mouse · cobweb desk mat, with pointed witch hat, jacket, earmuffs, satchel and tail light · with five-piece pet outfit",
     "skin_desc_classic": "Classic monochrome caps · original mouse · no desk mat, with cream jacket, beanie, earmuffs, satchel and tail light · with five-piece pet outfit"
   },
   "privacy": {
@@ -308,6 +310,7 @@
     "black": "Black Cat",
     "ragdoll": "Ragdoll",
     "orange-tabby": "Orange Tabby",
+    "tabby": "Brown Tabby",
     "calico": "Calico",
     "tuxedo": "Tuxedo",
     "siamese": "Siamese",
