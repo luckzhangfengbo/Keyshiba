@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="src-tauri/icons/128x128.png" alt="KeyShiba 码字柴 · 圣诞团团头像" width="96" height="96" />
+  <img src="src-tauri/icons/128x128.png" alt="KeyShiba 码字柴 · 奶黄团子柴头像" width="96" height="96" />
 
   <h1>KeyShiba 码字柴 — 开源 2D / 3D 桌面打字伙伴 &amp; AI 编程伴侣</h1>
 
@@ -12,7 +12,7 @@
     <strong>界面内置 9 种语言</strong>：简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Português (BR) · Русский · Deutsch
   </p>
 
-  <p><sub>🎅 应用图标、托盘图标与安装包图标统一采用「团团（团子熊猫）」圣诞装头像</sub></p>
+  <p><sub>🐕 应用图标、托盘图标与安装包图标统一采用「奶黄团子柴」头像：珊瑚橘围巾 + 薄荷绿键帽，16px 也能一眼认出</sub></p>
 
   <p>
     <a href="https://gitee.com/zhang_fengbo/keyshiba"><img src="https://img.shields.io/badge/Gitee-zhang_fengbo%2Fkeyshiba-C71D23?style=flat-square" alt="Gitee 仓库" /></a>
@@ -100,6 +100,8 @@
 ```
 
 🐾 **捏完还想微调？** 直接继续对 AI 说 *「把耳朵调粉一点」* / *「左眼改成琥珀色异瞳」* / *「键盘换成 108 键」*，用 `patch_cat` 局部改完立即上屏。纯网页聊天窗无法访问本机 `127.0.0.1`，请使用桌面 AI 客户端。
+
+> 📌 **技术选型记录**：当前自定义宠物仍走程序化几何 + 参数化皮肤（`src/catEngine3d.ts`、`src/furShader3d.ts`、`src/catSkins.ts`），项目**暂不引入** VRM 依赖。若后续出现新的自定义宠物 / VRM 角色模型需求，优先使用 MIT 许可的 **`@pixiv/three-vrm`** 作为 VRM 0.0 / 1.0 模型的加载与驱动层（仓库：`https://github.com/pixiv/three-vrm`）。届时需要单独处理 `.vrm` 模型资产及其授权，现有参数化皮肤链路保持可用。
 
 <details>
 <summary>📋 <b>展开查看手动 MCP JSON（HTTP / Stdio）、10 项内置工具与端点清单</b></summary>
