@@ -1,6 +1,6 @@
 [package]
 name = "keyshiba-pet"
-version = "1.0.4"
+version = "1.0.5"
 description = "Cross-platform desktop cat typing & mouse companion for Windows and macOS"
 authors = ["橙虚得猿"]
 edition = "2021"
