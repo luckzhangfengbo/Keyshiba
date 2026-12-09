@@ -1430,7 +1430,14 @@ export class KeyShibaEngine3D {
   private readonly yowlGroup = new THREE.Group();
   private readonly lickTongueMesh!: THREE.Mesh;
   private readonly catShadow!: THREE.Mesh;
-  private readonly hindPaws: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number }> = [];
+  private readonly hindPaws: Array<{
+    mesh: THREE.Mesh;
+    baseX: number;
+    baseY: number;
+    baseZ: number;
+    outfitCuff: THREE.Group | null;
+    outfitPants: SimpleLimb3D | null;
+  }> = [];
   private readonly tailHitMeshes: THREE.Object3D[] = [];
 
   // Head mount tracks exact head pivot inside the continuous one-piece body mesh
@@ -1582,6 +1589,8 @@ export class KeyShibaEngine3D {
     c1: THREE.Vector3;
     c2: THREE.Vector3;
     hand: THREE.Vector3;
+    outfitCuff: THREE.Group | null;
+    outfitSleeve: SimpleLimb3D | null;
   }> = [];
   private readonly tailLimb: SimpleLimb3D;
   private readonly tailCurve: THREE.CatmullRomCurve3;
@@ -1845,6 +1854,7 @@ export class KeyShibaEngine3D {
   private readonly tmpPawQuatBase = new THREE.Quaternion();
   private readonly tmpPawQuatPriv = new THREE.Quaternion();
   private readonly tmpPawEuler = new THREE.Euler();
+  private readonly tmpTailRingQuat = new THREE.Quaternion();
   private readonly tmpArmOff = new THREE.Vector3();
   private readonly tmpFxPos = new THREE.Vector3();
   private readonly tmpMat4 = new THREE.Matrix4();
@@ -1894,11 +1904,21 @@ export class KeyShibaEngine3D {
   private outfitBuiltFor: PetOutfitId | null = null;
   private outfitHeadGroup: THREE.Group | null = null;
   private outfitBagGroup: THREE.Group | null = null;
+  private outfitBagPivot: THREE.Group | null = null;
   private outfitMuffsActive = false;
   private outfitTailLightOn = false;
   private readonly outfitTailLight = new THREE.Group();
   private outfitTailLightGlowMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   private outfitTailLightShellMat = new THREE.MeshBasicMaterial({ color: '#888888' });
+  // 全身装扮：长袖 / 裤管 / 裤腰 / 爪套 / 脚套 / 尾布套 / 尾环（所有套装共用几何，只换主题色）
+  private readonly outfitPawMainMat = new THREE.MeshBasicMaterial({ color: '#7ac0c8', side: THREE.DoubleSide });
+  private readonly outfitPawTrimMat = new THREE.MeshBasicMaterial({ color: '#ffe3ea', side: THREE.DoubleSide });
+  private readonly outfitTailRingMat = new THREE.MeshBasicMaterial({ color: '#7ac0c8' });
+  private readonly outfitTailRings: THREE.Mesh[] = [];
+  private readonly outfitWaistBandGroup = new THREE.Group();
+  private outfitTailSleeve: SimpleLimb3D | null = null;
+  private outfitFullBodyOn = false;
+  private outfitTailDecorOn = false;
   // 圣诞毛衣材质引用：套装外套直接复用该几何换主题色
   private sweaterCoatMat!: THREE.MeshBasicMaterial;
   private sweaterTrimMat!: THREE.MeshBasicMaterial;
@@ -1984,6 +2004,9 @@ export class KeyShibaEngine3D {
   private dogGhostYaw = 0;
   private readonly handleContextRestored = (): void => {
     this.applyChromaKeyState();
+    // WebGL 上下文恢复后强制重放键盘/鼠标/桌垫与宠物装扮，
+    // 避免驱动在长时间待机回收资源后画面停在默认皮肤。
+    this.reapplySkinState();
     this.wakeRendering();
   };
 
@@ -2077,7 +2100,24 @@ export class KeyShibaEngine3D {
       hp.position.set(bx, by, bz);
       hp.rotation.y = s * 0.24;
       this.catRoot.add(hp);
-      this.hindPaws.push({ mesh: hp, baseX: bx, baseY: by, baseZ: bz });
+      const outfitCuff = this.makeOutfitBand(this.outfitPawMainMat, this.outfitPawTrimMat);
+      hp.add(outfitCuff);
+      // 裤管：从大腿根接到后脚，不再只有脚踝一圈细带。
+      const outfitPants = createCleanLimb(this.catRoot, {
+        segments: 8,
+        radial: 10,
+        fill: this.outfitPawMainMat,
+        capGeoStart: this.capGeoStart,
+        capGeoEnd: this.capGeoEnd,
+        order: 17,
+      });
+      outfitPants.update(
+        (u, out) => out.set(mix(bx * 0.82, bx, u), mix(0.52, by + 0.03, u), mix(bz * 0.58, bz, u)),
+        (u) => mix(0.17, 0.12, u),
+      );
+      outfitPants.fill.mesh.visible = false;
+      for (const c of outfitPants.caps) c.visible = false;
+      this.hindPaws.push({ mesh: hp, baseX: bx, baseY: by, baseZ: bz, outfitCuff, outfitPants });
     }
 
     // 3) Optional 3D Collar + Swinging Gold Bell (off by default to stay 100% pure original KeyShiba!)
@@ -2287,15 +2327,15 @@ export class KeyShibaEngine3D {
         this.sweaterCoatMat = sweaterMat;
         this.sweaterTrimMat = trimMat;
         this.sweaterBellMat = bellMat;
-        // 一整片红色外套壳：沿身体半径逐层采样，覆盖围巾下方到腹部（连续衣身，不是多条红圈）
-        const Y_LEVELS = [-0.20, -0.26, -0.32, -0.38, -0.44, -0.50, -0.56, -0.62];
-        const A_STEPS = 24;
+        // 一整片外套壳：沿身体半径逐层采样，360° 包住胸腹到臀部（连续衣身，不是只包前胸的小围兜）
+        const Y_LEVELS = [-0.20, -0.27, -0.34, -0.41, -0.48, -0.55, -0.60, -0.66];
+        const A_STEPS = 40;
         const coatR = (y: number) => this.radiusAtY(this.collarY + y) + 0.026;
         const positions: number[] = [];
         for (const y of Y_LEVELS) {
           const r = coatR(y);
           for (let i = 0; i <= A_STEPS; i++) {
-            const a = mix(-1.35, 1.35, i / A_STEPS);
+            const a = mix(-Math.PI, Math.PI, i / A_STEPS);
             positions.push(Math.sin(a) * r, y + 0.014 * (1 - Math.cos(a)), Math.cos(a) * r * Z_SCALE);
           }
         }
@@ -2315,18 +2355,20 @@ export class KeyShibaEngine3D {
         this.sweaterGroup.add(coatMesh);
         // 白色羊羔绒下摆
         const trimBand = createCleanLimb(this.sweaterGroup, {
-          segments: 34,
+          segments: 40,
           radial: 10,
           fill: trimMat,
           capGeoStart: this.capGeoStart,
           capGeoEnd: this.capGeoEnd,
+          capStart: false,
+          capEnd: false,
           order: 2,
         });
-        const hemY = -0.62;
+        const hemY = -0.66;
         const hemR = coatR(hemY) + 0.014;
         trimBand.update(
           (t: number, out: THREE.Vector3) => {
-            const a = mix(-1.4, 1.4, t);
+            const a = mix(-Math.PI, Math.PI, t);
             out.set(Math.sin(a) * hemR, hemY + 0.014 * (1 - Math.cos(a)), Math.cos(a) * hemR * Z_SCALE);
           },
           () => 0.046,
@@ -2340,6 +2382,72 @@ export class KeyShibaEngine3D {
         this.sweaterGroup.add(button);
         this.sweaterGroup.visible = false;
         this.scarfGroup.add(this.sweaterGroup);
+
+        // 裤腰 + 裤脚饰边：和长袖/裤管共用主题色，挂围巾节点随身体呼吸。
+        this.outfitWaistBandGroup.visible = false;
+        this.scarfGroup.add(this.outfitWaistBandGroup);
+        // 短裤/胯部衣壳：把外套下摆和裤腰连起来，360° 包住下半身，避免露出一圈黑身体。
+        const shortsLevels = [-0.66, -0.72, -0.78, -0.84];
+        const shortsSteps = 40;
+        const shortsPositions: number[] = [];
+        for (const y of shortsLevels) {
+          const r = this.radiusAtY(this.collarY + y) + 0.030;
+          for (let i = 0; i <= shortsSteps; i++) {
+            const a = mix(-Math.PI, Math.PI, i / shortsSteps);
+            shortsPositions.push(Math.sin(a) * r, y + 0.012 * (1 - Math.cos(a)), Math.cos(a) * r * Z_SCALE);
+          }
+        }
+        const shortsIndices: number[] = [];
+        for (let j = 0; j < shortsLevels.length - 1; j++) {
+          for (let i = 0; i < shortsSteps; i++) {
+            const p = j * (shortsSteps + 1) + i;
+            shortsIndices.push(p, p + 1, p + shortsSteps + 1, p + 1, p + shortsSteps + 2, p + shortsSteps + 1);
+          }
+        }
+        const shortsGeo = new THREE.BufferGeometry();
+        shortsGeo.setAttribute('position', new THREE.Float32BufferAttribute(shortsPositions, 3));
+        shortsGeo.setIndex(shortsIndices);
+        shortsGeo.computeVertexNormals();
+        const shortsMesh = new THREE.Mesh(shortsGeo, this.outfitPawMainMat);
+        shortsMesh.renderOrder = 18;
+        this.outfitWaistBandGroup.add(shortsMesh);
+        const waistY = -0.86;
+        const waistR = (y: number) => this.radiusAtY(this.collarY + y) + 0.030;
+        const waistBand = createCleanLimb(this.outfitWaistBandGroup, {
+          segments: 40,
+          radial: 10,
+          fill: this.outfitPawMainMat,
+          capGeoStart: this.capGeoStart,
+          capGeoEnd: this.capGeoEnd,
+          capStart: false,
+          capEnd: false,
+          order: 20,
+        });
+        waistBand.update(
+          (t, out) => {
+            const a = mix(-Math.PI, Math.PI, t);
+            out.set(Math.sin(a) * waistR(waistY), waistY + 0.012 * (1 - Math.cos(a)), Math.cos(a) * waistR(waistY) * Z_SCALE);
+          },
+          () => 0.052,
+        );
+        const trimY = -0.94;
+        const waistTrim = createCleanLimb(this.outfitWaistBandGroup, {
+          segments: 40,
+          radial: 8,
+          fill: this.outfitPawTrimMat,
+          capGeoStart: this.capGeoStart,
+          capGeoEnd: this.capGeoEnd,
+          capStart: false,
+          capEnd: false,
+          order: 21,
+        });
+        waistTrim.update(
+          (t, out) => {
+            const a = mix(-Math.PI, Math.PI, t);
+            out.set(Math.sin(a) * waistR(trimY), trimY + 0.010 * (1 - Math.cos(a)), Math.cos(a) * waistR(trimY) * Z_SCALE);
+          },
+          () => 0.030,
+        );
       }
     }
 
@@ -2594,6 +2702,29 @@ export class KeyShibaEngine3D {
       capStart: false,
     });
     this.tailHitMeshes.push(this.tailLimb.fill.mesh, ...this.tailLimb.caps);
+    // 套装·尾巴布套 + 主题环：复用同一条 tailCurve，逐帧吸附到尾巴中段。
+    this.outfitTailSleeve = createCleanLimb(this.scene, {
+      segments: 16,
+      radial: 10,
+      fill: this.outfitPawMainMat,
+      capGeoStart: this.capGeoStart,
+      capGeoEnd: this.capGeoEnd,
+      capStart: false,
+      capEnd: false,
+      order: 19,
+    });
+    this.outfitTailSleeve.update(
+      (u, out) => this.tailCurve.getPoint(0.18 + u * 0.66, out),
+      (u) => this.tailRadiusAt(0.18 + u * 0.66) + 0.016,
+    );
+    this.outfitTailSleeve.fill.mesh.visible = false;
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.14, 8, 20), this.outfitTailRingMat);
+      ring.renderOrder = 22;
+      ring.visible = false;
+      this.scene.add(ring);
+      this.outfitTailRings.push(ring);
+    }
 
     // 10) Sleek Unified KeyShiba Arms + Soft Sculpted Plush Paws (tuck neatly onto front belly when idle!)
     const singleToeGeo = new THREE.PlaneGeometry(0.024, 0.28);
@@ -2622,11 +2753,30 @@ export class KeyShibaEngine3D {
       const tuckArc = new THREE.Mesh();
       tuckArc.visible = false;
       this.scene.add(paw);
+      const outfitCuff = this.makeOutfitBand(this.outfitPawMainMat, this.outfitPawTrimMat);
+      this.scene.add(outfitCuff);
+      // 长袖：沿前臂曲线铺满肩到腕，爪套只作为袖口收尾。
+      const outfitSleeve = createCleanLimb(this.scene, {
+        segments: 12,
+        radial: 10,
+        fill: this.outfitPawMainMat,
+        capGeoStart: this.capGeoStart,
+        capGeoEnd: this.capGeoEnd,
+        order: 19,
+      });
+      outfitSleeve.update(
+        (u, out) => out.set(s * (0.54 - 0.26 * u), 0.78 - 0.44 * u, 0.22 + 0.32 * u),
+        (u) => mix(0.136, 0.100, u),
+      );
+      outfitSleeve.fill.mesh.visible = false;
+      for (const c of outfitSleeve.caps) c.visible = false;
       this.arms.push({
         s,
         limb,
         paw,
         tuckArc,
+        outfitCuff,
+        outfitSleeve,
         // Cozy mid-lower plush flank shoulder (matches approved 2D 0.65/±43 proportions — shorter, cuter arms!)
         shoulderLocal: new THREE.Vector3(s * 0.54, 0.78, 0.22),
         shoulder: new THREE.Vector3(),
@@ -2850,6 +3000,51 @@ export class KeyShibaEngine3D {
 
     this.headsetGroup.visible = false;
     this.headMount.add(this.headsetGroup);
+  }
+
+  /** 通用爪套/脚套：主题色软环 + 撞色收边 + 小扣，复用所有套装。 */
+  private makeOutfitBand(mainMat: THREE.Material, trimMat: THREE.Material): THREE.Group {
+    const group = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.16, 8, 22), mainMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.renderOrder = 22;
+    group.add(ring);
+    const trimRing = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.055, 8, 22), trimMat);
+    trimRing.rotation.x = Math.PI / 2;
+    trimRing.position.y = 0.09;
+    trimRing.renderOrder = 23;
+    group.add(trimRing);
+    const stud = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), trimMat);
+    stud.position.set(0, 0.12, 1.02);
+    stud.renderOrder = 23;
+    group.add(stud);
+    group.visible = false;
+    return group;
+  }
+
+  private setOutfitLimbVisible(limb: SimpleLimb3D | null, visible: boolean): void {
+    if (!limb) return;
+    limb.fill.mesh.visible = visible;
+    for (const c of limb.caps) c.visible = visible;
+  }
+
+  /** 前臂长袖：用与手臂完全相同的曲线，只把半径外扩（装扮本身不做动态）。 */
+  private syncArmOutfitSleeve(
+    arm: { s: -1 | 1; outfitSleeve: SimpleLimb3D | null },
+    point: (u: number, out: THREE.Vector3) => void,
+    radius: (u: number) => number,
+  ): void {
+    const sleeve = arm.outfitSleeve;
+    if (!sleeve) return;
+    const visible = this.outfitFullBodyOn;
+    this.setOutfitLimbVisible(sleeve, visible);
+    if (!visible) return;
+    const t0 = 0.12;
+    const t1 = 0.92;
+    sleeve.update(
+      (u, out) => point(t0 + u * (t1 - t0), out),
+      (u) => radius(t0 + u * (t1 - t0)) + 0.018,
+    );
   }
 
   private makePlushPawGeo(): THREE.SphereGeometry {
@@ -3843,6 +4038,26 @@ export class KeyShibaEngine3D {
         0,
         -tz * 1.4 + Math.sin(this.elapsed * 1.15) * 0.045,
       );
+      // 睡姿会把身体压扁并鼓肚子；外套/挎包挂在围巾节点上，必须跟随同一形变，
+      // 否则会被撑大的躯干吞进去，看起来像「睡觉时衣服没了」。
+      // 装扮本身保持静止（不做呼吸/摆动），只在身体形变时跟随。
+      const outfitSwell = 1 + this.bend.bellySwell * 0.9;
+      const outfitSquash = 1 - this.bend.squash * 0.65;
+      if (this.sweaterGroup.parent) {
+        this.sweaterGroup.scale.set(outfitSwell, outfitSquash, outfitSwell);
+      }
+      if (this.outfitWaistBandGroup.parent) {
+        this.outfitWaistBandGroup.scale.set(outfitSwell, outfitSquash, outfitSwell);
+      }
+      if (this.outfitBagPivot) {
+        const p = this.outfitBagPivot;
+        const baseY = Number(p.userData.baseY ?? p.position.y);
+        const baseYaw = Number(p.userData.baseYaw ?? 0);
+        const baseTilt = Number(p.userData.baseTilt ?? 0);
+        p.scale.set(outfitSwell, outfitSquash, outfitSwell);
+        p.rotation.set(0, baseYaw, baseTilt);
+        p.position.y = baseY;
+      }
     }
   }
 
@@ -3940,6 +4155,10 @@ export class KeyShibaEngine3D {
       this.deepSleepFrozen = false;
       this.lastFrameMs = performance.now();
       this.rafId = requestAnimationFrame(this.renderFrame);
+    }
+    if (!next && !this.disposed) {
+      // 显示休眠期间材质可能在暂停态被更新；醒来第一帧前强制重建一次皮肤状态。
+      this.reapplySkinState();
     }
   }
 
@@ -4364,6 +4583,22 @@ export class KeyShibaEngine3D {
     }
   }
 
+  private setOutfitVisibility(visible: boolean): void {
+    const fullBody = visible && this.outfitFullBodyOn;
+    for (const arm of this.arms) {
+      if (arm.outfitCuff) arm.outfitCuff.visible = fullBody;
+      this.setOutfitLimbVisible(arm.outfitSleeve, fullBody);
+    }
+    for (const hp of this.hindPaws) {
+      if (hp.outfitCuff) hp.outfitCuff.visible = fullBody;
+      this.setOutfitLimbVisible(hp.outfitPants, fullBody);
+    }
+    this.outfitWaistBandGroup.visible = fullBody;
+    this.setOutfitLimbVisible(this.outfitTailSleeve, visible && this.outfitTailDecorOn);
+    for (const ring of this.outfitTailRings) ring.visible = visible && this.outfitTailDecorOn;
+    this.outfitTailLight.visible = visible && this.outfitTailLightOn;
+  }
+
   private setSeatedCatVisible(visible: boolean): void {
     const show = visible;
     this.catRoot.visible = show;
@@ -4374,6 +4609,7 @@ export class KeyShibaEngine3D {
       for (const c of arm.limb.caps) c.visible = show;
       arm.paw.visible = show;
     }
+    this.setOutfitVisibility(show);
     if (!show) {
       this.angerSprite.visible = false;
       this.treatGroup.visible = false;
@@ -4514,19 +4750,20 @@ export class KeyShibaEngine3D {
       arm.hand.copy(pawTrack.pos);
       arm.c1.copy(arm.shoulder).lerp(arm.hand, 0.36);
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72);
-      arm.limb.update(
-        (uu, out) => {
-          const m = 1 - uu;
-          const m2 = m * m;
-          const u2 = uu * uu;
-          out.set(
-            m2 * m * arm.shoulder.x + 3 * m2 * uu * arm.c1.x + 3 * m * u2 * arm.c2.x + u2 * uu * arm.hand.x,
-            m2 * m * arm.shoulder.y + 3 * m2 * uu * arm.c1.y + 3 * m * u2 * arm.c2.y + u2 * uu * arm.hand.y,
-            m2 * m * arm.shoulder.z + 3 * m2 * uu * arm.c1.z + 3 * m * u2 * arm.c2.z + u2 * uu * arm.hand.z,
-          );
-        },
-        (uu) => mix(0.118, 0.082, smoothstep(0.0, 0.88, uu)) * mix(1.0, 0.76, 1 - uu * 0.4) * this.armThicknessMul,
-      );
+      const armPoint = (uu: number, out: THREE.Vector3): void => {
+        const m = 1 - uu;
+        const m2 = m * m;
+        const u2 = uu * uu;
+        out.set(
+          m2 * m * arm.shoulder.x + 3 * m2 * uu * arm.c1.x + 3 * m * u2 * arm.c2.x + u2 * uu * arm.hand.x,
+          m2 * m * arm.shoulder.y + 3 * m2 * uu * arm.c1.y + 3 * m * u2 * arm.c2.y + u2 * uu * arm.hand.y,
+          m2 * m * arm.shoulder.z + 3 * m2 * uu * arm.c1.z + 3 * m * u2 * arm.c2.z + u2 * uu * arm.hand.z,
+        );
+      };
+      const armRadius = (uu: number): number =>
+        mix(0.118, 0.082, smoothstep(0.0, 0.88, uu)) * mix(1.0, 0.76, 1 - uu * 0.4) * this.armThicknessMul;
+      arm.limb.update(armPoint, armRadius);
+      this.syncArmOutfitSleeve(arm, armPoint, armRadius);
       arm.paw.position.set(arm.hand.x, arm.hand.y - 0.010, arm.hand.z + 0.014);
       arm.paw.scale.set(0.120, 0.078, 0.112);
       arm.paw.rotation.set(0, 0, 0);
@@ -4660,6 +4897,7 @@ export class KeyShibaEngine3D {
       for (const c of arm.limb.caps) c.visible = visible;
       arm.paw.visible = visible;
     }
+    this.setOutfitVisibility(visible);
   }
 
   /** Build the 2.5D cardboard-box billboard: a canvas-drawn, four-flap 2D
@@ -5534,9 +5772,9 @@ export class KeyShibaEngine3D {
    * 外套复用圣诞毛衣几何换主题色，斜挎包挂 scarfGroup（随身体摆动），
    * 尾巴装饰灯挂 scene 并在姿态同步时吸附 tailCurve 尾尖。
    */
-  public setPetOutfit(raw: string): void {
+  public setPetOutfit(raw: string, force = false): void {
     const next = normalizePetOutfit(raw);
-    if (next === this.outfitBuiltFor) return;
+    if (!force && next === this.outfitBuiltFor) return;
     this.petOutfitId = next;
     this.outfitBuiltFor = next;
     this.rebuildOutfitForSkin();
@@ -5551,6 +5789,18 @@ export class KeyShibaEngine3D {
     this.refreshOutfitJacket(def, isFish);
     this.rebuildOutfitBag(def, isFish);
     this.refreshOutfitTailLight(def, isFish);
+    // 圣诞套装走挂饰路径（outfit=null），但爪套/尾环仍按红白金主题补齐。
+    const fullBodyDef: PetOutfitDef | null =
+      def ??
+      (this.currentSkin?.headwear === 'santa-set'
+        ? {
+            jacket: { main: '#c43b31', trim: '#f6f1e6' },
+            bag: { body: '#c43b31', strap: '#f6f1e6', accent: '#e8b45c' },
+            tailLight: { glow: '#fff3c9', shell: '#c43b31' },
+          }
+        : null);
+    this.refreshOutfitPawCovers(fullBodyDef, isFish);
+    this.refreshOutfitTailDecor(fullBodyDef, isFish);
   }
 
   private rebuildOutfitHeadGear(def: PetOutfitDef | null, isFish: boolean): void {
@@ -5706,42 +5956,159 @@ export class KeyShibaEngine3D {
       this.scarfGroup.remove(this.outfitBagGroup);
       disposePlushGroupResources(this.outfitBagGroup);
       this.outfitBagGroup = null;
+      this.outfitBagPivot = null;
     }
     if (!def?.bag || isFish) return;
-    const bag: PetOutfitBag = def.bag;
     const group = new THREE.Group();
-    const strapMat = new THREE.MeshBasicMaterial({ color: bag.strap });
-    const bodyMat = new THREE.MeshBasicMaterial({ color: bag.body });
-    const accentMat = new THREE.MeshBasicMaterial({ color: bag.accent });
-    // 肩带：从右肩斜跨到左髋，逐点按身体半径外扩（与毛衣壳同一采样方式，贴身不悬空）
-    const strapY0 = -0.18;
-    const strapY1 = -0.64;
-    const radiusAt = (y: number) => this.radiusAtY(this.collarY + y) + 0.032;
+    // LV 风格的结构包：焦糖老花帆布包身 + 深棕皮革翻盖/提手 + 黄铜五金；
+    // 包体不跟套装换色，否则整只包会被衣服颜色吃掉，失去皮具的层次。
+    const strapMat = new THREE.MeshBasicMaterial({ color: '#4a2d1b' });
+    const bodyMat = new THREE.MeshBasicMaterial({ color: '#9a7343' });
+    const accentMat = new THREE.MeshBasicMaterial({ color: '#7d5330' });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: '#452a19' });
+    const hardwareMat = new THREE.MeshBasicMaterial({ color: '#e7c35a' });
+    // 肩带：从右肩斜跨到左髋，半径要压在外套壳（+0.026~0.030）之外，否则整条会被毛衣吞掉
+    const strapY0 = -0.16;
+    const strapY1 = -0.52;
+    const radiusAt = (y: number) => this.radiusAtY(this.collarY + y) + 0.054;
     const strapPts: THREE.Vector3[] = [];
     for (let i = 0; i <= 8; i++) {
       const t = i / 8;
       const y = mix(strapY0, strapY1, t);
-      const a = mix(-1.06, 1.06, t);
+      const a = mix(-1.04, 0.84, t);
       const r = radiusAt(y);
       strapPts.push(new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r * Z_SCALE));
     }
     const strapCurve = new THREE.CatmullRomCurve3(strapPts);
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 24, 0.026, 8), strapMat));
-    // 包袋：挂在肩带前下段，随包位旋转朝前
+    const strapMesh = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 28, 0.034, 8), strapMat);
+    strapMesh.renderOrder = 24;
+    group.add(strapMesh);
+
+    // 包体：带厚度、侧围、翻盖和五金的结构包；摆动轴放在包体中心。
+    const bagW = 0.41;
+    const bagD = 0.26;
+    const bagH = 0.29;
     const aBag = 0.78;
     const yBag = -0.56;
-    const rBag = radiusAt(yBag);
-    const pouch = new THREE.Mesh(makeRoundedSlabGeo(0.30, 0.11, 0.30, 0.05, 0), bodyMat);
-    pouch.position.set(Math.sin(aBag) * rBag * 0.98, yBag, (Math.cos(aBag) * rBag + 0.075) * Z_SCALE);
-    pouch.rotation.y = -aBag * 0.5;
-    group.add(pouch);
-    const flap = new THREE.Mesh(makeRoundedSlabGeo(0.30, 0.026, 0.12, 0.04, 0), accentMat);
-    flap.position.set(Math.sin(aBag) * rBag * 0.98, yBag + 0.105, (Math.cos(aBag) * rBag + 0.128) * Z_SCALE);
-    flap.rotation.y = -aBag * 0.5;
-    group.add(flap);
-    const buckle = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), accentMat);
-    buckle.position.set(Math.sin(aBag) * rBag * 0.98, yBag + 0.03, (Math.cos(aBag) * rBag + 0.135) * Z_SCALE);
-    group.add(buckle);
+    const rBag = this.radiusAtY(this.collarY + yBag) + 0.032;
+    // 沿身体外法线把包推离外套，避免半个包体埋进衣服里。
+    const outX = Math.sin(aBag);
+    const outZ = Math.cos(aBag) * Z_SCALE;
+    const outLen = Math.hypot(outX, outZ) || 1;
+    const bagX = Math.sin(aBag) * rBag * 0.98 + (outX / outLen) * 0.075;
+    const bagZ = (Math.cos(aBag) * rBag + 0.10) * Z_SCALE + (outZ / outLen) * 0.075;
+    const bagCenterY = yBag + bagH / 2 + 0.005;
+    const baseYaw = -0.55;
+    const baseTilt = -0.05;
+    const bagPivot = new THREE.Group();
+    bagPivot.position.set(bagX, bagCenterY, bagZ);
+    bagPivot.rotation.set(0, baseYaw, baseTilt);
+    bagPivot.userData.baseY = bagCenterY;
+    bagPivot.userData.baseYaw = baseYaw;
+    bagPivot.userData.baseTilt = baseTilt;
+    group.add(bagPivot);
+    this.outfitBagPivot = bagPivot;
+
+    const slab = (w: number, d: number, h: number, r: number, mat: THREE.Material, order = 24): THREE.Mesh => {
+      const geo = makeRoundedSlabGeo(w, d, h, r, 0);
+      geo.translate(0, -h / 2, 0);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = order;
+      return mesh;
+    };
+
+    // 正面圆角轮廓 + 厚度挤出：包体和翻盖从正面看是圆角皮具，不再是一块方板。
+    const frontSlab = (w: number, h: number, d: number, r: number, mat: THREE.Material, order = 24): THREE.Mesh => {
+      const s = new THREE.Shape();
+      const x0 = -w / 2;
+      const y0 = -h / 2;
+      s.moveTo(x0 + r, y0);
+      s.lineTo(x0 + w - r, y0);
+      s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
+      s.lineTo(x0 + w, y0 + h - r);
+      s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
+      s.lineTo(x0 + r, y0 + h);
+      s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
+      s.lineTo(x0, y0 + r);
+      s.quadraticCurveTo(x0, y0, x0 + r, y0);
+      const geo = new THREE.ExtrudeGeometry(s, {
+        depth: d,
+        bevelEnabled: true,
+        bevelThickness: 0.007,
+        bevelSize: 0.007,
+        bevelSegments: 2,
+        curveSegments: 10,
+      });
+      geo.translate(0, 0, -d / 2);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = order;
+      return mesh;
+    };
+
+    const body = frontSlab(bagW, bagH, bagD, 0.055, bodyMat, 24);
+    bagPivot.add(body);
+
+    // 两侧风琴围 + 五金铆钉：侧围比正面深一档，侧转时能看出包体厚度
+    for (const side of [-1, 1] as const) {
+      const gusset = slab(0.052, bagD * 0.90, bagH * 0.88, 0.018, accentMat, 25);
+      gusset.position.set(side * (bagW / 2 - 0.006), 0, 0);
+      bagPivot.add(gusset);
+      const stud = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), hardwareMat);
+      stud.position.set(side * (bagW / 2 + 0.018), 0.025, 0);
+      stud.renderOrder = 28;
+      bagPivot.add(stud);
+    }
+
+    // 顶部皮革包边：抬到帆布顶面之上，从上方俯视时包口是深色皮革而不是露出帆布
+    const topBand = slab(bagW * 1.01, bagD * 0.96, 0.026, 0.024, edgeMat, 26);
+    topBand.position.set(0, bagH / 2 + 0.004, 0);
+    bagPivot.add(topBand);
+
+    // 翻盖：深色皮革盖面压在浅色帆布上，形成「深盖 + 浅身」的立体层次
+    const flapH = 0.138;
+    const flapY = bagH / 2 - flapH / 2 - 0.006;
+    const flapZ = bagD / 2 + 0.022;
+    const flap = frontSlab(bagW * 1.01, flapH, 0.048, 0.044, edgeMat, 27);
+    flap.position.set(0, flapY, flapZ);
+    bagPivot.add(flap);
+
+    // 翻盖皮带 + 金属扣：浅一档的皮革皮带压在盖面上，扣件装在下端
+    const tabH = 0.196;
+    for (const side of [-1, 1] as const) {
+      const tab = frontSlab(0.042, tabH, 0.016, 0.010, accentMat, 29);
+      tab.position.set(side * 0.112, bagH / 2 - tabH / 2 - 0.002, flapZ + 0.030);
+      bagPivot.add(tab);
+      const buckle = frontSlab(0.052, 0.026, 0.014, 0.006, hardwareMat, 31);
+      buckle.position.set(side * 0.112, bagH / 2 - tabH + 0.014, flapZ + 0.036);
+      bagPivot.add(buckle);
+    }
+
+    // 中央金属锁扣：落在盖底正中，压住翻盖下缘
+    const clasp = frontSlab(0.062, 0.046, 0.026, 0.012, hardwareMat, 31);
+    clasp.position.set(0, flapY - flapH / 2 - 0.018, flapZ + 0.026);
+    bagPivot.add(clasp);
+
+    // 底边皮革滚边：沿包底一圈，增加厚度和结构感
+    const bottomPiping = new THREE.Mesh(new THREE.TorusGeometry(bagW / 2 - 0.020, 0.012, 8, 32), edgeMat);
+    bottomPiping.rotation.x = Math.PI / 2;
+    bottomPiping.scale.y = bagD / bagW;
+    bottomPiping.position.y = -bagH / 2 + 0.014;
+    bottomPiping.renderOrder = 26;
+    bagPivot.add(bottomPiping);
+
+    // 顶部提手 + 五金环：提手用比包口浅一档的皮革色，半圆两端压进顶部包边
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.017, 10, 24, Math.PI), accentMat);
+    handle.position.set(0, bagH / 2 + 0.038, 0.020);
+    handle.renderOrder = 27;
+    bagPivot.add(handle);
+    for (const side of [-1, 1] as const) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.007, 8, 16), hardwareMat);
+      ring.position.set(side * 0.086, bagH / 2 + 0.012, 0.020);
+      ring.renderOrder = 30;
+      bagPivot.add(ring);
+    }
+
     this.outfitBagGroup = group;
     this.scarfGroup.add(group);
   }
@@ -5783,6 +6150,24 @@ export class KeyShibaEngine3D {
     const shell = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.014, 8, 18), this.outfitTailLightShellMat);
     shell.rotation.x = Math.PI / 2;
     this.outfitTailLight.add(shell);
+  }
+
+  /** 全身装扮·长袖/裤管/裤腰/爪套：所有套装按外套/挎包主色自动配色，大肥鱼不参与。 */
+  private refreshOutfitPawCovers(def: PetOutfitDef | null, isFish: boolean): void {
+    const main = def?.jacket?.main ?? def?.bag?.body ?? '#7ac0c8';
+    const trim = def?.jacket?.trim ?? def?.bag?.accent ?? '#ffe3ea';
+    this.outfitPawMainMat.color.set(main);
+    this.outfitPawTrimMat.color.set(trim);
+    this.outfitFullBodyOn = !!def && !isFish;
+    this.setOutfitVisibility(this.catRoot.visible);
+  }
+
+  /** 全身装扮·尾巴布套 + 主题环：沿 tailCurve 分段吸附，颜色追随尾灯/外套滚边。 */
+  private refreshOutfitTailDecor(def: PetOutfitDef | null, isFish: boolean): void {
+    const glow = def?.tailLight?.glow ?? def?.jacket?.trim ?? '#ffe3ea';
+    this.outfitTailRingMat.color.set(glow);
+    this.outfitTailDecorOn = !!def && !isFish;
+    this.setOutfitVisibility(this.catRoot.visible);
   }
 
   public setTabletActive(active: boolean): void {
@@ -5863,9 +6248,20 @@ export class KeyShibaEngine3D {
   }
 
   /** 皮肤 Tab：设置键盘/鼠标皮肤（内部按需重建键盘并重刷鼠标材质）。 */
-  public setDeskSkin(keyboardSkin: DeskSkinId, mouseSkin: DeskSkinId): void {
-    this.desk.setDeskSkin(keyboardSkin, mouseSkin);
+  public setDeskSkin(keyboardSkin: DeskSkinId, mouseSkin: DeskSkinId, force = false): void {
+    this.desk.setDeskSkin(keyboardSkin, mouseSkin, force);
     this.wakeRendering();
+  }
+
+  /**
+   * 从深度休眠 / 显示休眠 / WebGL 上下文恢复后重放当前皮肤。
+   * 即使 id 没变也强制重建一次，避免驱动回收 GPU 资源后停在默认外观。
+   */
+  public reapplySkinState(): void {
+    if (this.disposed) return;
+    this.desk.setDeskSkin(this.desk.activeKeyboardSkin, this.desk.activeMouseSkin, true);
+    this.setPetOutfit(this.petOutfitId, true);
+    this.renderSnapshot();
   }
 
   public setTrackpad(enabled: boolean): void {
@@ -8594,6 +8990,24 @@ export class KeyShibaEngine3D {
       );
       hp.mesh.rotation.x = scruff * 0.45;
       hp.mesh.rotation.z = scruff * scruffSwingClamped * 0.14;
+      const outfitOn = this.outfitFullBodyOn && hp.mesh.visible;
+      if (hp.outfitCuff) {
+        hp.outfitCuff.visible = outfitOn;
+        hp.outfitCuff.scale.setScalar(1);
+      }
+      this.setOutfitLimbVisible(hp.outfitPants, outfitOn);
+      if (hp.outfitPants && outfitOn) {
+        const hipX = hp.baseX * (1 - scruff * 0.18);
+        const hipY = 0.54 - scruff * 0.04;
+        const hipZ = hp.baseZ * 0.78 + scruff * 0.03;
+        const foot = hp.mesh.position;
+        hp.outfitPants.update(
+          (u, out) => {
+            out.set(mix(hipX, foot.x, u), mix(hipY, foot.y + 0.03, u), mix(hipZ, foot.z, u));
+          },
+          (u) => mix(0.175, 0.125, u),
+        );
+      }
     }
 
     // 5) Head pose & silky eye tracking (eye-centered radial vector in 'window' mode so tiny
@@ -9214,7 +9628,32 @@ export class KeyShibaEngine3D {
       if (showTail) {
         const tip = this.tailCurve.points[this.tailCurve.points.length - 1];
         this.outfitTailLight.position.copy(tip);
+        const haloMat = this.outfitTailLight.userData.haloMat as THREE.MeshBasicMaterial | undefined;
+        if (haloMat) haloMat.opacity = 0.30;
       }
+    }
+    // 全身装扮·尾巴布套 + 主题环：沿同一条 tailCurve 分段吸附（装扮不做呼吸脉冲）
+    if (this.outfitTailDecorOn) {
+      this.setOutfitLimbVisible(this.outfitTailSleeve, showTail);
+      if (showTail && this.outfitTailSleeve) {
+        this.outfitTailSleeve.update(
+          (u, out) => this.tailCurve.getPoint(0.18 + u * 0.66, out),
+          (u) => this.tailRadiusAt(0.18 + u * 0.66) + 0.016,
+        );
+      }
+      for (let i = 0; i < this.outfitTailRings.length; i++) {
+        const ring = this.outfitTailRings[i];
+        ring.visible = showTail;
+        if (!showTail) continue;
+        const u = 0.26 + i * 0.24;
+        ring.position.copy(this.tailCurve.getPoint(u, this.tmpV1));
+        const tangent = this.tailCurve.getTangent(u, this.tmpV2).normalize();
+        this.tmpTailRingQuat.setFromUnitVectors(this.tmpV3.set(0, 0, 1), tangent);
+        ring.quaternion.copy(this.tmpTailRingQuat);
+        ring.scale.setScalar(this.tailRadiusAt(u) + 0.028);
+      }
+    } else {
+      this.setOutfitLimbVisible(this.outfitTailSleeve, false);
     }
 
     // 9) Sleek Unified KeyShiba Arms + Cozy Tucked Idle Belly Paws + Privacy Eye-Cover / Gamepad / Scruff / Edge-Peek Grip / Groom / Stretch / Knead!
@@ -9500,25 +9939,25 @@ export class KeyShibaEngine3D {
       const wristEndY = arm.hand.y - 0.055 * privacyCover;
       const wristEndZ = arm.hand.z - 0.025 * privacyCover;
 
-      arm.limb.update(
-        (u, out) => {
-          const m = 1 - u;
-          const m2 = m * m;
-          const u2 = u * u;
-          out.set(
-            m2 * m * arm.shoulder.x + 3 * m2 * u * arm.c1.x + 3 * m * u2 * arm.c2.x + u2 * u * wristEndX,
-            m2 * m * arm.shoulder.y + 3 * m2 * u * arm.c1.y + 3 * m * u2 * arm.c2.y + u2 * u * wristEndY,
-            m2 * m * arm.shoulder.z + 3 * m2 * u * arm.c1.z + 3 * m * u2 * arm.c2.z + u2 * u * wristEndZ,
-          );
-        },
-        // Cute chubby plush kitten arms (keep wrist plump & flush across bezel in Edge-Peek!)
-        (u) =>
-          mix(0.118, mix(0.082, 0.094, peek), smoothstep(0.0, 0.88, u)) *
-          this.armThicknessMul *
-          mix(1.0, 0.76, tuck * (1 - u * 0.4)) *
-          mix(1.0, 0.88, scruffBlend * (1 - u * 0.35)) *
-          mix(1.0, 0.96, peek),
-      );
+      const armPoint = (u: number, out: THREE.Vector3): void => {
+        const m = 1 - u;
+        const m2 = m * m;
+        const u2 = u * u;
+        out.set(
+          m2 * m * arm.shoulder.x + 3 * m2 * u * arm.c1.x + 3 * m * u2 * arm.c2.x + u2 * u * wristEndX,
+          m2 * m * arm.shoulder.y + 3 * m2 * u * arm.c1.y + 3 * m * u2 * arm.c2.y + u2 * u * wristEndY,
+          m2 * m * arm.shoulder.z + 3 * m2 * u * arm.c1.z + 3 * m * u2 * arm.c2.z + u2 * u * wristEndZ,
+        );
+      };
+      // Cute chubby plush kitten arms (keep wrist plump & flush across bezel in Edge-Peek!)
+      const armRadius = (u: number): number =>
+        mix(0.118, mix(0.082, 0.094, peek), smoothstep(0.0, 0.88, u)) *
+        this.armThicknessMul *
+        mix(1.0, 0.76, tuck * (1 - u * 0.4)) *
+        mix(1.0, 0.88, scruffBlend * (1 - u * 0.35)) *
+        mix(1.0, 0.96, peek);
+      arm.limb.update(armPoint, armRadius);
+      this.syncArmOutfitSleeve(arm, armPoint, armRadius);
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm,
       // lifted upright covering both eyes in privacy mode, drooping when scruffed, or gripping screen border!
@@ -9549,6 +9988,16 @@ export class KeyShibaEngine3D {
         arm.paw.quaternion.copy(this.tmpPawQuatBase).slerp(this.tmpPawQuatPriv, privacyCover);
       } else {
         arm.paw.rotation.set(baseRx, baseRy, baseRz);
+      }
+      // 全身装扮·前爪套：paw 的 scale/quaternion 在多状态间混合，兄弟节点直接复制最终变换。
+      if (arm.outfitCuff) {
+        arm.outfitCuff.visible = this.outfitFullBodyOn && arm.paw.visible;
+        if (arm.outfitCuff.visible) {
+          arm.outfitCuff.position.copy(arm.paw.position);
+          arm.outfitCuff.position.z -= 0.02;
+          arm.outfitCuff.quaternion.copy(arm.paw.quaternion);
+          arm.outfitCuff.scale.copy(arm.paw.scale).multiplyScalar(1.12);
+        }
       }
     }
 

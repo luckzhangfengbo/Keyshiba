@@ -815,6 +815,14 @@ export class KeyboardAndMouse3D {
   private readonly wheelBaseColor = new THREE.Color('#555966');
   private readonly macSideColor = new THREE.Color();
   public readonly pad = new Trackpad();
+
+  /** 供引擎从深度休眠 / WebGL 上下文恢复后强制重放当前皮肤。 */
+  public get activeKeyboardSkin(): DeskSkinId {
+    return this.keyboardSkinId;
+  }
+  public get activeMouseSkin(): DeskSkinId {
+    return this.mouseSkinId;
+  }
   private readonly padGroup = new THREE.Group();
   private readonly padWidth = 0.75;
   private readonly padDepth = this.padWidth * PAD_DEPTH_RATIO;
@@ -2193,11 +2201,11 @@ export class KeyboardAndMouse3D {
   }
 
   /** 皮肤 Tab：设置键盘/鼠标皮肤并按需重建键盘 / 重刷鼠标材质。 */
-  public setDeskSkin(keyboardSkin: DeskSkinId, mouseSkin: DeskSkinId): void {
-    if (this.keyboardSkinId === keyboardSkin && this.mouseSkinId === mouseSkin) return;
+  public setDeskSkin(keyboardSkin: DeskSkinId, mouseSkin: DeskSkinId, force = false): void {
+    if (!force && this.keyboardSkinId === keyboardSkin && this.mouseSkinId === mouseSkin) return;
     this.keyboardSkinId = keyboardSkin;
     this.mouseSkinId = mouseSkin;
-    this.rebuildBoard(this.layoutId, this.orientation, this.whiteKeyboard);
+    this.rebuildBoard(this.layoutId, this.orientation, this.whiteKeyboard, force);
     this.applyMouseSkin();
   }
 

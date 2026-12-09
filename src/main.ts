@@ -3124,7 +3124,9 @@ async function bootstrap(): Promise<void> {
     const prevLock = lastKnownLockState;
     const prevRenderMode = settings.renderMode;
     previewOpacityOverride = null;
-    settings = ev.payload;
+    // 后端绝大多数广播是完整快照；仍按字段合并，防止偶发部分事件把皮肤字段
+    // 反序列化成默认值，导致长时间待机后重建的引擎回退到经典外观。
+    settings = { ...settings, ...ev.payload };
     if (prevRenderMode === '2d' && settings.renderMode !== '2d') {
       webgl3dUnavailable = false;
     }

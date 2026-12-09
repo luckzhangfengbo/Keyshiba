@@ -3057,7 +3057,8 @@ async function bootstrap(): Promise<void> {
   await listen<AppSettings>('keyshiba-settings', (ev) => {
     const prevWinDisplayId = settings.windowsDisplayId ?? null;
     const prevMacDisplayId = settings.displayId ?? null;
-    settings = ev.payload;
+    // 与主线程一致：按字段合并，避免部分设置事件覆盖当前皮肤选择。
+    settings = { ...settings, ...ev.payload };
     const nextWinDisplayId = settings.windowsDisplayId ?? null;
     const nextMacDisplayId = settings.displayId ?? null;
     syncUI();

@@ -1995,11 +1995,14 @@ export class KeyShibaEngine {
   }
 
   /** 皮肤 Tab：设置键盘/鼠标皮肤（classic 回退既有 macbook finish 行为）。 */
-  public setDeskSkin(keyboardSkin: DeskSkinId, mouseSkin: DeskSkinId): void {
-    if (this.keyboardSkinId === keyboardSkin && this.mouseSkinId === mouseSkin) return;
+  public setDeskSkin(keyboardSkin: DeskSkinId, mouseSkin: DeskSkinId, force = false): void {
+    if (!force && this.keyboardSkinId === keyboardSkin && this.mouseSkinId === mouseSkin) return;
     this.keyboardSkinId = keyboardSkin;
     this.mouseSkinId = mouseSkin;
     this.kbCacheKey = '';
+    // 桌垫缓存键只随键盘皮肤/尺寸变化；强制重刷或换肤时必须一起失效，
+    // 否则长时间待机后从缓存恢复可能拿到旧皮肤纹样。
+    this.matCacheKey = '';
     this.wakeAction();
   }
 
@@ -2490,6 +2493,12 @@ export class KeyShibaEngine {
       this.kbCacheCanvas = null;
       this.kbCacheKey = '';
     }
+    if (this.matCacheCanvas) {
+      this.matCacheCanvas.width = 0;
+      this.matCacheCanvas.height = 0;
+      this.matCacheCanvas = null;
+    }
+    this.matCacheKey = '';
     this.canvas.width = 0;
     this.canvas.height = 0;
   }
@@ -10613,9 +10622,9 @@ export class KeyShibaEngine {
   }
 
   /** 套装·宠物装扮：2D 与 3D 共用注册表，绘制时按 contour/体型自适应。 */
-  public setPetOutfit(raw: string): void {
+  public setPetOutfit(raw: string, force = false): void {
     const next = normalizePetOutfit(raw);
-    if (next === this.petOutfitId) return;
+    if (!force && next === this.petOutfitId) return;
     this.petOutfitId = next;
     this.wakeCat(performance.now());
   }
