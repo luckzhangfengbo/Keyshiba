@@ -215,6 +215,23 @@
               </button>
             </div>
             <div class="breed-chips" id="breed-pills"></div>
+            <div class="breed-import-row">
+              <button
+                class="breed-import-btn"
+                id="btn-import-kspet"
+                type="button"
+                title="导入工坊导出的 .kspet 宠物文件（也可以把文件拖到桌面宠物身上）"
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 16V4"></path>
+                  <path d="m7 9 5-5 5 5"></path>
+                  <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path>
+                </svg>
+                <span>导入宠物</span>
+              </button>
+              <span class="breed-import-status" id="import-kspet-status" role="status"></span>
+              <input type="file" id="import-kspet-file" accept=".kspet,.json,application/json" hidden />
+            </div>
           </section>
 
           <!-- Card 2: Style & Visual Engine (Collapsible, default expanded) -->

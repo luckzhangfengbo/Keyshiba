@@ -25,6 +25,33 @@ fn default_opacity() -> f64 {
     0.85
 }
 
+/// A worn sticker accessory: only the catalogue id plus a per-pet transform is stored, the artwork
+/// is fetched from its original source at runtime and cached by the client.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CatAccessory {
+    pub id: String,
+    /// "headTop" | "face" | "neck" | "tailTip"
+    #[serde(default = "default_accessory_anchor")]
+    pub anchor: String,
+    #[serde(default)]
+    pub offset_x: f64,
+    #[serde(default)]
+    pub offset_y: f64,
+    #[serde(default = "default_accessory_scale")]
+    pub scale: f64,
+    #[serde(default)]
+    pub rotation: f64,
+}
+
+fn default_accessory_anchor() -> String {
+    "headTop".to_string()
+}
+
+fn default_accessory_scale() -> f64 {
+    1.0
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatSkinConfig {
@@ -259,6 +286,10 @@ pub struct CatSkinConfig {
     // Unique pet birthmarks / patches
     #[serde(default)]
     pub spots: Vec<CatSpot>,
+
+    // Sticker accessories worn on the pet (id + transform only, artwork is not embedded)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accessories: Vec<CatAccessory>,
 }
 
 fn default_eye_top() -> String {
@@ -1094,6 +1125,35 @@ pub fn sanitize_and_validate_cat(cat: &mut CatSkinConfig) -> Result<(), String> 
         spot.ry = spot.ry.clamp(1.5, 90.0);
         spot.opacity = spot.opacity.clamp(0.05, 1.0);
     }
+
+    // Accessories come from untrusted files too: cap the count, drop duplicates, keep ids
+    // filesystem-safe and clamp every transform the renderer consumes.
+    cat.accessories.truncate(8);
+    let mut seen_accessories = std::collections::HashSet::new();
+    cat.accessories.retain(|acc| {
+        let id = acc.id.trim().to_string();
+        !id.is_empty() && seen_accessories.insert(id)
+    });
+    for acc in cat.accessories.iter_mut() {
+        acc.id = acc.id.trim().to_string();
+        if acc.id.len() > 48 {
+            return Err("Accessory id is too long (max 48).".to_string());
+        }
+        if !acc
+            .id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return Err(format!("Invalid accessory id '{}'.", acc.id));
+        }
+        if !matches!(acc.anchor.as_str(), "headTop" | "face" | "neck" | "tailTip") {
+            acc.anchor = default_accessory_anchor();
+        }
+        acc.offset_x = acc.offset_x.clamp(-120.0, 120.0);
+        acc.offset_y = acc.offset_y.clamp(-120.0, 120.0);
+        acc.scale = acc.scale.clamp(0.05, 4.0);
+        acc.rotation = acc.rotation.clamp(-180.0, 180.0);
+    }
     Ok(())
 }
 
@@ -1151,6 +1211,146 @@ pub fn delete_custom_cat(id: &str) -> Result<bool, String> {
 pub fn cat_exists(id: &str) -> bool {
     let clean = sanitize_cat_id(id);
     all_cats().iter().any(|c| c.id == clean)
+}
+
+/// `.kspet` v1 payload: a self-describing pet package produced by the workshop.
+/// Metadata fields are kept for round-tripping even though only `skin`/`accessories` are applied.
+#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KsPetFile {
+    pub format: String,
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub license: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub homepage: Option<String>,
+    pub skin: CatSkinConfig,
+    #[serde(default)]
+    pub accessories: Vec<CatAccessory>,
+}
+
+pub const KSPET_MAX_BYTES: usize = 64 * 1024;
+
+fn unique_custom_id(base: &str) -> String {
+    if !cat_exists(base) {
+        return base.to_string();
+    }
+    for suffix_index in 2..1000 {
+        let suffix = format!("-{}", suffix_index);
+        let keep = 36usize.saturating_sub(suffix.len());
+        let stem: String = base.chars().take(keep).collect();
+        let candidate = format!("{}{}", stem.trim_end_matches('-'), suffix);
+        if !cat_exists(&candidate) {
+            return candidate;
+        }
+    }
+    format!("custom-{}", std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0))
+}
+
+/// Imports a workshop-exported `.kspet` JSON string, validates it with the same rules as any
+/// other custom cat, gives it a non-colliding id and stores it. Returns the stored cat.
+pub fn import_kspet(json: &str) -> Result<CatSkinConfig, String> {
+    if json.len() > KSPET_MAX_BYTES {
+        return Err("宠物文件太大了".to_string());
+    }
+    let file: KsPetFile =
+        serde_json::from_str(json).map_err(|e| format!("宠物文件格式不正确：{}", e))?;
+    if file.format != "kspet" {
+        return Err("这个文件不是宠物文件".to_string());
+    }
+    if file.version == 0 || file.version > 1 {
+        return Err("这个宠物文件来自更新的版本，请升级程序后再试".to_string());
+    }
+    let mut cat = file.skin;
+    if !file.accessories.is_empty() {
+        cat.accessories = file.accessories;
+    }
+    if let Some(name) = file.name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        cat.name = name.to_string();
+    }
+    cat.builtin = false;
+    cat.id = sanitize_cat_id(&cat.id);
+    cat.id = unique_custom_id(&cat.id);
+    upsert_custom_cat(cat)
+}
+
+/// Same as [`import_kspet`] but reads the file from disk (used by native file drop).
+pub fn import_kspet_file(path: &str) -> Result<CatSkinConfig, String> {
+    let meta = fs::metadata(path).map_err(|e| format!("找不到宠物文件：{}", e))?;
+    if meta.len() as usize > KSPET_MAX_BYTES {
+        return Err("宠物文件太大了".to_string());
+    }
+    let content = fs::read_to_string(path).map_err(|e| format!("读取宠物文件失败：{}", e))?;
+    import_kspet(&content)
+}
+
+const ACCESSORY_MAX_BYTES: usize = 1024 * 1024;
+
+fn accessory_cache_id(raw: &str) -> Option<String> {
+    let clean = raw.trim().to_ascii_lowercase();
+    if clean.is_empty() || clean.len() > 64 {
+        return None;
+    }
+    if !clean
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return None;
+    }
+    Some(clean)
+}
+
+fn accessory_cache_path(id: &str) -> Option<PathBuf> {
+    Some(
+        crate::config::app_data_dir()
+            .join("accessories")
+            .join(format!("{}.png", accessory_cache_id(id)?)),
+    )
+}
+
+/// Stores an accessory PNG downloaded from the official workshop CDN. Artwork is never bundled
+/// with the app; this is only a local cache so the pet still renders offline.
+pub fn save_accessory_png(id: &str, base64_data: &str) -> Result<(), String> {
+    use base64::Engine;
+    let path = accessory_cache_path(id).ok_or_else(|| "饰品 id 不合法".to_string())?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(base64_data.trim())
+        .map_err(|_| "饰品图片数据损坏".to_string())?;
+    if bytes.is_empty() || bytes.len() > ACCESSORY_MAX_BYTES {
+        return Err("饰品图片大小异常".to_string());
+    }
+    if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        return Err("饰品图片不是 PNG".to_string());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::write(&path, bytes).map_err(|e| e.to_string())
+}
+
+/// Returns a cached accessory as a `data:` URL, or `None` if it has not been cached yet.
+pub fn load_accessory_png(id: &str) -> Option<String> {
+    use base64::Engine;
+    let path = accessory_cache_path(id)?;
+    let bytes = fs::read(path).ok()?;
+    if bytes.is_empty() || bytes.len() > ACCESSORY_MAX_BYTES {
+        return None;
+    }
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Some(format!("data:image/png;base64,{}", encoded))
 }
 
 pub fn cat_schema_guide() -> serde_json::Value {
@@ -1413,5 +1613,97 @@ mod tests {
 
         cat.fur_color = "not-a-color".to_string();
         assert!(sanitize_and_validate_cat(&mut cat).is_err());
+    }
+
+    #[test]
+    fn clamps_sticker_accessories() {
+        let mut cat = builtin_cats().remove(0);
+        cat.accessories = vec![
+            CatAccessory {
+                id: " pixel-shades ".to_string(),
+                anchor: "FACE".to_string(),
+                offset_x: 999.0,
+                offset_y: -999.0,
+                scale: 9.0,
+                rotation: 999.0,
+            },
+            CatAccessory {
+                id: "pixel-shades".to_string(),
+                anchor: "face".to_string(),
+                offset_x: 0.0,
+                offset_y: 0.0,
+                scale: 1.0,
+                rotation: 0.0,
+            },
+        ];
+        sanitize_and_validate_cat(&mut cat).expect("accessories should sanitize");
+        assert_eq!(cat.accessories.len(), 1);
+        let acc = &cat.accessories[0];
+        assert_eq!(acc.id, "pixel-shades");
+        assert_eq!(acc.anchor, "headTop");
+        assert_eq!(acc.offset_x, 120.0);
+        assert_eq!(acc.offset_y, -120.0);
+        assert_eq!(acc.scale, 4.0);
+        assert_eq!(acc.rotation, 180.0);
+    }
+
+    #[test]
+    fn imports_kspet_and_assigns_unique_id() {
+        let old_appdata = std::env::var_os("APPDATA");
+        let dir = std::env::temp_dir().join(format!("keyshiba-kspet-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        std::env::set_var("APPDATA", &dir);
+
+        let json = r##"{
+            "format": "kspet",
+            "version": 1,
+            "name": "导入测试",
+            "skin": { "id": "acc-cat", "name": "acc-cat", "furColor": "#F3E3D0", "eyeColorTop": "#5A94D6" },
+            "accessories": [
+                { "id": "pixel-shades", "anchor": "face", "offsetX": 12, "offsetY": -3, "scale": 1.25, "rotation": 8 },
+                { "id": "pixel-shades", "anchor": "face" }
+            ]
+        }"##;
+
+        let cat = import_kspet(json).expect("first import should succeed");
+        assert_eq!(cat.id, "acc-cat");
+        assert_eq!(cat.name, "导入测试");
+        assert!(!cat.builtin);
+        assert_eq!(cat.accessories.len(), 1);
+        assert_eq!(cat.accessories[0].offset_x, 12.0);
+        assert_eq!(cat.accessories[0].scale, 1.25);
+
+        let again = import_kspet(json).expect("second import should succeed");
+        assert_eq!(again.id, "acc-cat-2");
+
+        // Real workshop export (generated from a community preset + four stickers).
+        let fixture = include_str!("../../scripts/fixtures/kspet-roundtrip.kspet");
+        let exported = import_kspet(fixture).expect("workshop export should import");
+        assert_eq!(exported.name, "陆沉");
+        assert!(!exported.builtin);
+        assert_eq!(exported.accessories.len(), 4);
+        assert_eq!(exported.accessories[0].id, "strawberry-hat");
+        let saved = load_custom_cats();
+        assert!(saved
+            .iter()
+            .any(|cat| cat.name == "陆沉" && cat.accessories.len() == 4));
+
+        // Local artwork cache: PNG-only, id-safe, and readable back as a data URL.
+        use base64::Engine;
+        let png = [0x89u8, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0];
+        let encoded = base64::engine::general_purpose::STANDARD.encode(png);
+        save_accessory_png("strawberry-hat", &encoded).expect("cache write");
+        let loaded = load_accessory_png("strawberry-hat").expect("cache read");
+        assert!(loaded.starts_with("data:image/png;base64,"));
+        save_accessory_png("strawberry-hat", "bm90IGEgcG5n").expect_err("non-PNG rejected");
+        assert!(save_accessory_png("../escape", &encoded).is_err());
+        assert!(load_accessory_png("../escape").is_none());
+
+        match old_appdata {
+            Some(value) => std::env::set_var("APPDATA", value),
+            None => std::env::remove_var("APPDATA"),
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 }

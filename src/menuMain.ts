@@ -338,6 +338,9 @@ const btnBreedCollapseEl = document.getElementById('btn-breed-collapse') as HTML
 const breedActivePreviewEl = document.getElementById('breed-active-preview') as HTMLSpanElement | null;
 const breedPillsEl = document.getElementById('breed-pills') as HTMLDivElement;
 const breedCountEl = document.getElementById('breed-count') as HTMLSpanElement | null;
+const importPetBtnEl = document.getElementById('btn-import-kspet') as HTMLButtonElement | null;
+const importPetInputEl = document.getElementById('import-kspet-file') as HTMLInputElement | null;
+const importPetStatusEl = document.getElementById('import-kspet-status') as HTMLSpanElement | null;
 const scaleSliderEl = document.getElementById('scale-slider') as HTMLInputElement;
 const scaleValueEl = document.getElementById('scale-value') as HTMLButtonElement;
 const opacitySliderEl = document.getElementById('opacity-slider') as HTMLInputElement | null;
@@ -711,6 +714,47 @@ function renderBreedPills(): void {
     requestAnimationFrame(() => {
       activeBtn?.scrollIntoView({ block: 'nearest' });
     });
+  }
+}
+
+let importStatusTimer: number | null = null;
+
+function setImportStatus(text: string, kind: 'ok' | 'err' | '' = ''): void {
+  if (!importPetStatusEl) return;
+  if (importStatusTimer !== null) {
+    window.clearTimeout(importStatusTimer);
+    importStatusTimer = null;
+  }
+  importPetStatusEl.textContent = text;
+  importPetStatusEl.className = `breed-import-status${kind ? ` ${kind}` : ''}`;
+  if (text && kind !== 'err') {
+    importStatusTimer = window.setTimeout(() => {
+      importStatusTimer = null;
+      if (importPetStatusEl.textContent === text) {
+        importPetStatusEl.textContent = '';
+        importPetStatusEl.className = 'breed-import-status';
+      }
+    }, 4000);
+  }
+}
+
+async function importKspetFile(file: File): Promise<void> {
+  if (!inTauriMode) return;
+  setImportStatus('正在导入…');
+  try {
+    if (file.size > 128 * 1024) throw new Error('宠物文件太大了');
+    const json = await file.text();
+    const cat = await invoke<CatSkinConfig>('import_kspet', { json });
+    catList = catList.some((entry) => entry.id === cat.id)
+      ? catList.map((entry) => (entry.id === cat.id ? cat : entry))
+      : [...catList, cat];
+    renderBreedPills();
+    await applySettingsPatch({ catBreed: cat.id });
+    setImportStatus(`已导入「${cat.name || cat.id}」`, 'ok');
+  } catch (err) {
+    const message =
+      typeof err === 'string' ? err : err instanceof Error ? err.message : '导入失败';
+    setImportStatus(message, 'err');
   }
 }
 
@@ -2887,6 +2931,15 @@ async function bootstrap(): Promise<void> {
         shouldScrollActiveBreed = true;
       }
       renderBreedPills();
+    });
+  }
+
+  if (importPetBtnEl && importPetInputEl) {
+    importPetBtnEl.addEventListener('click', () => importPetInputEl.click());
+    importPetInputEl.addEventListener('change', () => {
+      const file = importPetInputEl.files?.[0];
+      importPetInputEl.value = '';
+      if (file) void importKspetFile(file);
     });
   }
 

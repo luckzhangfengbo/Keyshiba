@@ -1557,6 +1557,26 @@ fn get_cats() -> Vec<CatSkinConfig> {
 }
 
 #[tauri::command]
+fn import_kspet(json: String) -> Result<CatSkinConfig, String> {
+    cats::import_kspet(&json)
+}
+
+#[tauri::command]
+fn import_kspet_file(path: String) -> Result<CatSkinConfig, String> {
+    cats::import_kspet_file(&path)
+}
+
+#[tauri::command]
+fn save_accessory_png(id: String, data: String) -> Result<(), String> {
+    cats::save_accessory_png(&id, &data)
+}
+
+#[tauri::command]
+fn load_accessory_png(id: String) -> Option<String> {
+    cats::load_accessory_png(&id)
+}
+
+#[tauri::command]
 fn get_game_active() -> bool {
     game_detect::is_game_active()
 }
@@ -10005,6 +10025,10 @@ pub fn run() {
             get_resolved_locale,
             trim_idle_memory,
             get_cats,
+            import_kspet,
+            import_kspet_file,
+            save_accessory_png,
+            load_accessory_png,
             get_game_active,
             get_gpu_eco_active,
             get_tablet_active,

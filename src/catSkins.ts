@@ -18,6 +18,17 @@ export type CatMouthShape = 'w' | 'smile' | 'flat' | 'open' | 'blep' | 'none';
 export type CatEyebrowStyle = 'none' | 'soft' | 'thick' | 'angry' | 'worried';
 export type CatTailShape = 'default' | 'curl' | 'plume' | 'stub';
 export type CatHeadwear = 'hoodie' | 'toy-hat' | 'heart-glasses' | 'santa-set';
+export type CatStickerAnchor = 'headTop' | 'face' | 'neck' | 'tailTip';
+
+/** Community sticker worn on the pet. Only the id + transform are stored; artwork is fetched at runtime. */
+export interface CatSticker {
+  id: string;
+  anchor: CatStickerAnchor;
+  offsetX: number;
+  offsetY: number;
+  scale: number;
+  rotation: number;
+}
 
 export interface CatContourResolved {
   faceShape: CatFaceShape;
@@ -167,6 +178,8 @@ export interface CatSkinConfig {
   lanyard?: boolean;
   /** Lanyard strap color. */
   lanyardColor?: string;
+  /** Community stickers (id + transform only; artwork loaded from the workshop CDN at runtime). */
+  accessories?: CatSticker[];
 
   spots?: CatSpot[];
 }
@@ -225,6 +238,7 @@ export interface ResolvedSkin {
   lanyardColor: string;
   contour: CatContourResolved;
   spots: CatSpot[];
+  accessories: CatSticker[];
 }
 
 function clampNum(v: number, lo: number, hi: number): number {
@@ -439,6 +453,7 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     lanyardColor: raw.lanyardColor || '#4a5568',
     contour: resolveCatContour(raw),
     spots: Array.isArray(raw.spots) ? raw.spots : [],
+    accessories: Array.isArray(raw.accessories) ? raw.accessories : [],
   };
 }
 

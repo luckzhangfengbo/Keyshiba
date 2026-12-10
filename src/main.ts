@@ -2591,6 +2591,21 @@ async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
   syncMenuUI();
 }
 
+/** Imports a `.kspet` dropped onto the pet window and switches to it. */
+async function importKspetFromPath(path: string): Promise<void> {
+  try {
+    const cat = await invoke<CatSkinConfig>('import_kspet_file', { path });
+    catList = catList.some((entry) => entry.id === cat.id)
+      ? catList.map((entry) => (entry.id === cat.id ? cat : entry))
+      : [...catList, cat];
+    await applySettingsPatch({ catBreed: cat.id });
+    showUpdateToast(`🧩 已导入「${cat.name || cat.id}」`, { autoHideMs: 2600, kind: 'transient' });
+  } catch (err) {
+    const message = typeof err === 'string' ? err : '导入失败';
+    showUpdateToast(`⚠️ ${message}`, { autoHideMs: 4200, kind: 'transient' });
+  }
+}
+
 async function copyMcpConfig(): Promise<void> {
   const hint = document.getElementById('mcp-copy-hint');
   try {
@@ -3191,6 +3206,17 @@ async function bootstrap(): Promise<void> {
       syncMenuUI();
     }
   });
+
+  try {
+    await getCurrentWindow().onDragDropEvent((event) => {
+      if (event.payload.type !== 'drop') return;
+      const paths = event.payload.paths ?? [];
+      const petFile = paths.find((path) => /\.kspet$/i.test(path)) ?? paths[0];
+      if (petFile) void importKspetFromPath(petFile);
+    });
+  } catch {
+    // Older webviews without native drag-drop support keep the menu import button.
+  }
 
   await listen('keyshiba-open-tail-picker', () => {
     setHoverFadeState(false, true);

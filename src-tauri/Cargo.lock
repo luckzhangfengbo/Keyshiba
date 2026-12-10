@@ -1792,6 +1792,7 @@ dependencies = [
 name = "keyshiba-pet"
 version = "1.0.5"
 dependencies = [
+ "base64 0.21.7",
  "block2",
  "cc",
  "gtk",

@@ -1441,6 +1441,62 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   background: rgba(245, 158, 66, 0.52);
 }
 
+.breed-import-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 2px 0;
+}
+
+#breed-card.is-collapsed .breed-import-row {
+  display: none;
+}
+
+.breed-import-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px dashed rgba(245, 158, 66, 0.42);
+  background: rgba(245, 158, 66, 0.09);
+  color: #f6c58f;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.breed-import-btn:hover {
+  background: rgba(245, 158, 66, 0.18);
+  border-color: rgba(245, 158, 66, 0.72);
+  color: #ffd9ad;
+}
+
+.breed-import-btn:active {
+  transform: translateY(0.5px);
+}
+
+.breed-import-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  color: #9aa4b8;
+}
+
+.breed-import-status.ok {
+  color: #86e3a9;
+}
+
+.breed-import-status.err {
+  color: #ff9b9b;
+}
+
 .breed-chips .breed-pill {
   display: flex;
   align-items: center;
@@ -3623,6 +3679,25 @@ html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-chips .breed-p
   color: #3A2A18;
   border-color: rgba(201, 123, 45, 0.55);
   box-shadow: 0 3px 9px rgba(232, 138, 46, 0.28);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-import-btn {
+  border-color: rgba(201, 123, 45, 0.42);
+  background: rgba(245, 158, 66, 0.12);
+  color: #8A4E14;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-import-btn:hover {
+  background: #FBE9D3;
+  border-color: rgba(201, 123, 45, 0.68);
+  color: #7A4A18;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-import-status {
+  color: var(--shiba-muted);
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-import-status.ok {
+  color: #2E7D4F;
+}
+html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .breed-import-status.err {
+  color: #B23B32;
 }
 html:not(.win7-ulw-mode) .floating-side-menu.scheme-a-menu .seg-control {
   border-radius: 9px;

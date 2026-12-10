@@ -5,9 +5,11 @@ import {
   type CatContourResolved,
   type CatEarShape,
   type CatSkinConfig,
+  type CatSticker,
   type CatTailShape,
 } from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec } from './keyboardLayout';
+import { STICKER_BASE_SIZE, stickerImageElement, stickerVisual } from './accessoryArt';
 import type { PadPoint } from './trackpad';
 import type { CatHitZone, PeekEdge } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
@@ -111,6 +113,9 @@ function disposePlushGroupResources(group: THREE.Group): void {
 }
 
 const HEAD_CY = 1.56;
+
+/** Logical sticker pixels → world units (a 56 px head-top sticker ≈ half a head width). */
+const STICKER_WORLD_PER_PX = 0.0095;
 
 /** Reference-film cardboard box: 2D illustration space is 640x512 drawn into a
  *  512x410 canvas; the billboard is BOX_WORLD_W x BOX_WORLD_H world units. */
@@ -1899,6 +1904,8 @@ export class KeyShibaEngine3D {
   private crownGroup: THREE.Group | null = null;
   private crownVisible = false;
   private plushGroup: THREE.Group | null = null;
+  private stickerHeadGroup: THREE.Group | null = null;
+  private stickerTailGroup: THREE.Group | null = null;
   // —— 套装·宠物装扮（帽子/耳麦挂头部、斜挎包挂 scarfGroup、尾巴灯挂 scene） ——
   private petOutfitId: PetOutfitId = 'none';
   private outfitBuiltFor: PetOutfitId | null = null;
@@ -4475,6 +4482,7 @@ export class KeyShibaEngine3D {
       if (this.crownGroup) this.crownGroup.visible = false;
       this.scarfGroup.visible = false;
       this.applyPlushAccessories(skin);
+      this.applyStickerAccessories(skin);
       // 换肤后套装装扮按新物种降级/重建（大肥鱼独立造型在此分支提前返回）
       this.rebuildOutfitForSkin();
       return;
@@ -4547,6 +4555,7 @@ export class KeyShibaEngine3D {
       e.mat.uniforms.uLimbalAmt.value = p.isDarkFur ? 0.22 : 0.56;
     }
     this.applyPlushAccessories(skin);
+    this.applyStickerAccessories(skin);
     // 换肤后套装装扮按新头型/体型重新适配（帽檐高度、包位、尾灯显隐）
     this.rebuildOutfitForSkin();
     this.wakeRendering();
@@ -4597,6 +4606,7 @@ export class KeyShibaEngine3D {
     this.setOutfitLimbVisible(this.outfitTailSleeve, visible && this.outfitTailDecorOn);
     for (const ring of this.outfitTailRings) ring.visible = visible && this.outfitTailDecorOn;
     this.outfitTailLight.visible = visible && this.outfitTailLightOn;
+    if (this.stickerTailGroup) this.stickerTailGroup.visible = visible;
   }
 
   private setSeatedCatVisible(visible: boolean): void {
@@ -4610,6 +4620,7 @@ export class KeyShibaEngine3D {
       arm.paw.visible = show;
     }
     this.setOutfitVisibility(show);
+    if (this.stickerTailGroup) this.stickerTailGroup.visible = show;
     if (!show) {
       this.angerSprite.visible = false;
       this.treatGroup.visible = false;
@@ -7477,6 +7488,114 @@ export class KeyShibaEngine3D {
     this.wakeRendering();
   }
 
+  /**
+   * Community stickers (`.kspet`): camera-facing sprites pinned to the head or live tail tip.
+   * Like the 2D engine, only ids are stored in the skin — PNGs stream from the workshop CDN.
+   */
+  private applyStickerAccessories(skin: CatSkinConfig): void {
+    this.clearStickerAccessories();
+    const items = skin.id === 'dafeiyu' ? [] : (skin.accessories ?? []).slice(0, 8);
+    if (!items.length) return;
+    const head = new THREE.Group();
+    const tail = new THREE.Group();
+    let headCount = 0;
+    let tailCount = 0;
+    for (const item of items) {
+      const visual = stickerVisual(item);
+      if (!visual.entry) continue;
+      const size = STICKER_BASE_SIZE[visual.anchor] * STICKER_WORLD_PER_PX * visual.scale;
+      if (!(size > 0.02)) continue;
+      const sprite = this.makeStickerSprite(item, size, visual.rotation);
+      if (!sprite) continue;
+      if (visual.anchor === 'tailTip') {
+        sprite.userData.stickerOffset = {
+          x: visual.offsetX * STICKER_WORLD_PER_PX,
+          y: -visual.offsetY * STICKER_WORLD_PER_PX,
+        };
+        tail.add(sprite);
+        tailCount += 1;
+      } else {
+        const anchorY = visual.anchor === 'headTop' ? 0.44 : visual.anchor === 'face' ? 0.02 : -0.30;
+        const anchorZ =
+          visual.anchor === 'face'
+            ? this.surfaceZ(0, 0.02) + 0.03
+            : visual.anchor === 'neck'
+              ? 0.30
+              : 0.08;
+        sprite.position.set(
+          visual.offsetX * STICKER_WORLD_PER_PX,
+          anchorY - visual.offsetY * STICKER_WORLD_PER_PX,
+          anchorZ,
+        );
+        head.add(sprite);
+        headCount += 1;
+      }
+    }
+    if (headCount) {
+      this.headMount.add(head);
+      this.stickerHeadGroup = head;
+    }
+    if (tailCount) {
+      this.scene.add(tail);
+      this.stickerTailGroup = tail;
+      this.syncStickerTailSprites(this.tailLimb.fill.mesh.visible);
+    }
+  }
+
+  private makeStickerSprite(item: CatSticker, size: number, rotationDeg: number): THREE.Sprite | null {
+    const img = stickerImageElement(item.id);
+    if (!img) return null;
+    const texture = new THREE.Texture(img);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    material.rotation = (rotationDeg * Math.PI) / 180;
+    const sprite = new THREE.Sprite(material);
+    const applyScale = () => {
+      const aspect = img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 1;
+      sprite.scale.set(size, size * aspect, 1);
+      texture.needsUpdate = true;
+      this.wakeRendering();
+    };
+    applyScale();
+    stickerImageElement(item.id, applyScale);
+    sprite.renderOrder = 72;
+    return sprite;
+  }
+
+  private clearStickerAccessories(): void {
+    for (const group of [this.stickerHeadGroup, this.stickerTailGroup]) {
+      if (!group) continue;
+      group.removeFromParent();
+      group.traverse((obj) => {
+        const sprite = obj as THREE.Sprite;
+        if (sprite.isSprite) {
+          sprite.material.map?.dispose();
+          sprite.material.dispose();
+        }
+      });
+    }
+    this.stickerHeadGroup = null;
+    this.stickerTailGroup = null;
+  }
+
+  private syncStickerTailSprites(visible: boolean): void {
+    const group = this.stickerTailGroup;
+    if (!group) return;
+    group.visible = visible;
+    if (!visible) return;
+    const tip = this.tailCurve.points[this.tailCurve.points.length - 1];
+    for (const child of group.children) {
+      const offset = child.userData.stickerOffset as { x: number; y: number } | undefined;
+      child.position.set(tip.x + (offset?.x ?? 0), tip.y + (offset?.y ?? 0), tip.z + 0.04);
+    }
+  }
+
   /** 毛绒挂饰系列 3D 配件：连帽 / TOY 礼帽 / 心形墨镜 + 常显挂绳登山扣，挂在 headMount 随头部姿态。 */
   private applyPlushAccessories(skin: CatSkinConfig): void {
     if (this.plushGroup) {
@@ -9632,6 +9751,7 @@ export class KeyShibaEngine3D {
         if (haloMat) haloMat.opacity = 0.30;
       }
     }
+    if (this.stickerTailGroup) this.syncStickerTailSprites(showTail);
     // 全身装扮·尾巴布套 + 主题环：沿同一条 tailCurve 分段吸附（装扮不做呼吸脉冲）
     if (this.outfitTailDecorOn) {
       this.setOutfitLimbVisible(this.outfitTailSleeve, showTail);

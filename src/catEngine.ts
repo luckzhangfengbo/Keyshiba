@@ -30,6 +30,7 @@ import { catAudio, sampleTailYowlMouth } from './audio';
 import { debugLog } from './debugLog';
 import { t } from './i18n';
 import { isLightColor, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
+import { STICKER_BASE_SIZE, ensureStickerImage, stickerVisual } from './accessoryArt';
 import {
   getSkinSet,
   normalizePetOutfit,
@@ -5650,6 +5651,10 @@ export class KeyShibaEngine {
       drawScarf();
     }
 
+    if (!fishingRc) {
+      this.drawStickerAccessories(ctx, peekP);
+    }
+
     // Layer 4.5: Alive cat comic FX (anger 💢 mark, tail-slam starburst & dust puffs, sleepy Zzz, chin hearts, groom sparkles)
     if (!fishingRc) {
       if (this.crownVisible && !this.privacyMode && !this.treatActive && peekP < 0.35) {
@@ -5710,6 +5715,56 @@ export class KeyShibaEngine {
     }
     this.deskHopSpring.kick(-38);
     this.squashSpring.kick(2.4);
+  }
+
+  /**
+   * Community sticker accessories (`.kspet`): a handful of PNGs pinned to head/neck/tail.
+   * Drawn inside the same logical coordinate space as the cat so they follow breathing,
+   * head tilt and the live tail curve.
+   */
+  private drawStickerAccessories(ctx: CanvasRenderingContext2D, peekP: number): void {
+    const items = this.customSkin?.accessories;
+    if (!items || items.length === 0 || peekP >= 0.55) return;
+    const zones = this.getCatHitZonesLogical();
+    const alpha = Math.max(0, 1 - peekP * 1.9);
+    if (alpha <= 0.01) return;
+    const tail = zones.tailPts;
+    const tiltDeg = (this.headTilt * 180) / Math.PI;
+
+    for (const item of items.slice(0, 8)) {
+      const visual = stickerVisual(item);
+      if (!visual.entry) continue;
+      const img = ensureStickerImage(item.id, () => this.wakeAction());
+      if (!img) continue;
+      let x = zones.head.x;
+      let y = zones.head.y;
+      let rotation = visual.rotation;
+      if (visual.anchor === 'headTop') {
+        y -= zones.head.ry * 0.72;
+        rotation += tiltDeg;
+      } else if (visual.anchor === 'face') {
+        y += zones.head.ry * 0.1;
+        rotation += tiltDeg;
+      } else if (visual.anchor === 'neck') {
+        y += zones.head.ry * 0.8;
+        rotation += tiltDeg;
+      } else if (visual.anchor === 'tailTip') {
+        const tip = tail[tail.length - 1];
+        if (!tip) continue;
+        x = tip.x;
+        y = tip.y;
+      }
+      const size = STICKER_BASE_SIZE[visual.anchor] * visual.scale;
+      if (size < 2) continue;
+      const aspect = img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 1;
+      const height = size * aspect;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x + visual.offsetX, y + visual.offsetY);
+      ctx.rotate((rotation * Math.PI) / 180);
+      ctx.drawImage(img, -size / 2, -height / 2, size, height);
+      ctx.restore();
+    }
   }
 
   private drawCatAliveFx(ctx: CanvasRenderingContext2D, now: number, breath: number): void {
