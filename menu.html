@@ -616,6 +616,32 @@
             </div>
           </section>
 
+          <!-- Card 3b: Companion Memories (Collapsible, default collapsed) -->
+          <section class="menu-card collapsible-section is-collapsed" id="memories-card" data-collapse-card="memories">
+            <button
+              class="card-head section-collapse-head"
+              data-collapse-toggle="memories"
+              type="button"
+              aria-expanded="false"
+              data-i18n-title="menu.section_toggle_title"
+              title="展开 / 折叠"
+            >
+              <span class="card-title-group">
+                <span class="card-title" data-i18n="menu.memory_title">陪伴回忆</span>
+                <span class="section-summary-pill" id="memory-summary-pill">✦</span>
+              </span>
+              <span class="card-head-right">
+                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6"></path>
+                </svg>
+              </span>
+            </button>
+            <div class="section-collapse-body">
+              <p class="memory-persona" id="memory-persona" data-i18n="menu.memory_empty">它还在偷偷观察你。</p>
+              <div class="memory-list" id="memory-cards"></div>
+            </div>
+          </section>
+
           <!-- Card 4: Keyboard Layout & Orientation (Collapsible, default collapsed) -->
           <section class="menu-card collapsible-section is-collapsed" id="keyboard-card" data-collapse-card="keyboard">
             <button
@@ -940,6 +966,32 @@
             </button>
             <div class="section-collapse-body">
             <div class="set-grid" id="sets-grid"></div>
+            </div>
+          </section>
+
+          <!-- 季节/节日图鉴：复用套装元数据与点亮记录，不新增 outfit id -->
+          <section class="menu-card collapsible-section is-collapsed" id="seasons-card" data-collapse-card="seasons">
+            <button
+              class="card-head section-collapse-head"
+              data-collapse-toggle="seasons"
+              type="button"
+              aria-expanded="false"
+              data-i18n-title="menu.section_toggle_title"
+              title="展开 / 折叠"
+            >
+              <span class="card-title-group">
+                <span class="card-title">🍂 季节图鉴</span>
+                <span class="section-summary-pill" id="seasons-summary-pill"></span>
+              </span>
+              <span class="card-head-right">
+                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6"></path>
+                </svg>
+              </span>
+            </button>
+            <div class="section-collapse-body">
+              <div class="season-gallery" id="season-gallery"></div>
+              <p class="season-hint">穿过或点亮的套装会留在这里；换毛/长个子目前只在图鉴里预览。</p>
             </div>
           </section>
 

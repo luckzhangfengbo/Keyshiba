@@ -1,6 +1,8 @@
 import './style.css';
 import { drawSkinThumbs, syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
-import { deskSkins, normalizeDeskSkinId, type DeskSkinId } from './deskSkins';
+import { normalizeDeskSkinId } from './deskSkins';
+import { drawSkinSetThumb } from './skinSetThumb';
+import { getCollectionCards, seasonLabel, seedCollection, SEASON_ORDER } from './seasonCollection';
 import { CHARM_ORDER, normalizeCharmId, resolveCharm, type CharmSkin } from './charmSkins';
 import { SKIN_SETS, getSkinSet, normalizePetOutfit, type SkinSetDef } from './petOutfits';
 import type { CollarColorId } from './catEngine3d';
@@ -39,6 +41,13 @@ import {
   setActiveLocaleAsync,
   t,
 } from './i18n';
+import {
+  derivePersona,
+  getMemoryCards,
+  loadMemory,
+  recordSettingsSnapshot,
+  seedMemory,
+} from './companionMemory';
 
 interface AppSettings {
   x: number | null;
@@ -141,7 +150,7 @@ interface DisplaySelectorState {
 }
 
 type MenuTabId = 'appearance' | 'interact' | 'skins' | 'system';
-type InteractSectionId = 'style' | 'keyboard' | 'peripherals' | 'emotions' | 'audio' | 'companion' | 'startup';
+type InteractSectionId = 'style' | 'keyboard' | 'peripherals' | 'emotions' | 'memories' | 'audio' | 'companion' | 'startup';
 
 const BREED_COLLAPSED_STORAGE_KEY = 'keyshiba_breed_collapsed';
 const INTERACT_COLLAPSED_STORAGE_KEY = 'keyshiba_interact_collapsed_v3';
@@ -151,6 +160,7 @@ const DEFAULT_INTERACT_COLLAPSED: Record<InteractSectionId, boolean> = {
   keyboard: true,
   peripherals: true,
   emotions: true,
+  memories: true,
   audio: true,
   companion: true,
   startup: true,
@@ -197,10 +207,11 @@ function saveInteractCollapsed(state: Record<InteractSectionId, boolean>): void 
   }
 }
 
-type SkinsSectionId = 'sets' | 'charms';
+type SkinsSectionId = 'sets' | 'seasons' | 'charms';
 const SKINS_COLLAPSED_STORAGE_KEY = 'keyshiba_skins_collapsed_v1';
 const DEFAULT_SKINS_COLLAPSED: Record<SkinsSectionId, boolean> = {
   sets: false,
+  seasons: true,
   charms: true,
 };
 
@@ -1155,82 +1166,100 @@ function isSkinSetApplied(def: SkinSetDef): boolean {
   );
 }
 
-/** 套装卡合成缩略图：桌垫底色 + 键帽排布 + 鼠标剪影 + 宠物装扮色点。 */
-function drawSkinSetThumb(canvas: HTMLCanvasElement, def: SkinSetDef): void {
-  const g = canvas.getContext('2d');
-  if (!g) return;
-  const w = canvas.width;
-  const h = canvas.height;
-  const resolveSkin = (id: DeskSkinId) => deskSkins[id];
-  const skin = resolveSkin(def.keyboardSkin);
-  const kb = skin.keyboard;
-  const mouse = resolveSkin(def.mouseSkin).mouse;
-  // classic 无桌垫：用键盘中性色画底板占位
-  const matBase = skin.mat?.base ?? kb.plate;
-  const matEdge = skin.mat?.edge ?? kb.shell;
-  g.clearRect(0, 0, w, h);
-  // 桌垫底
-  g.fillStyle = matBase;
-  this_roundRect(g, 6, 10, w - 12, h - 20, 10);
-  g.fill();
-  g.strokeStyle = matEdge;
-  g.lineWidth = 1.4;
-  this_roundRect(g, 6, 10, w - 12, h - 20, 10);
-  g.stroke();
-  // 键盘：三排键帽 + 修饰键
-  const capY = 20;
-  for (let row = 0; row < 3; row++) {
-    for (let i = 0; i < 9; i++) {
-      const isMod = row === 2 && i < 3;
-      g.fillStyle = isMod ? kb.modTop : kb.capTop;
-      this_roundRect(g, 16 + i * 11 + row * 3, capY + row * 9, 9, 7, 2);
-      g.fill();
-    }
-  }
-  // 鼠标剪影
-  g.fillStyle = mouse.base;
-  g.beginPath();
-  g.ellipse(w - 44, h / 2 + 2, 13, 19, 0, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = mouse.seamStrong;
-  g.lineWidth = 1.4;
-  g.beginPath();
-  g.moveTo(w - 44, h / 2 - 16);
-  g.lineTo(w - 44, h / 2 - 2);
-  g.stroke();
-  // 宠物装扮色点：帽/外套/包/尾灯
-  const outfit = def.outfit;
-  if (outfit) {
-    const dots = [
-      outfit.hat?.accent ?? outfit.hat?.main,
-      outfit.jacket?.main,
-      outfit.bag?.strap,
-      outfit.tailLight?.glow,
-    ].filter(Boolean) as string[];
-    dots.forEach((c, i) => {
-      g.fillStyle = c;
-      g.beginPath();
-      g.arc(18 + i * 11, h - 19, 3.6, 0, Math.PI * 2);
-      g.fill();
-    });
+function formatMemoryDate(at: number): string {
+  try {
+    return new Intl.DateTimeFormat(getActiveLocale(), { month: 'short', day: 'numeric' }).format(new Date(at));
+  } catch {
+    return new Date(at).toLocaleDateString();
   }
 }
 
-function this_roundRect(
-  g: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
-  g.beginPath();
-  g.moveTo(x + r, y);
-  g.arcTo(x + w, y, x + w, y + h, r);
-  g.arcTo(x + w, y + h, x, y + h, r);
-  g.arcTo(x, y + h, x, y, r);
-  g.arcTo(x, y, x + w, y, r);
-  g.closePath();
+function renderMemoryCards(): void {
+  const list = document.getElementById('memory-cards');
+  if (!list) return;
+  const state = loadMemory();
+  const cards = getMemoryCards(state);
+  const unlocked = cards.filter((card) => card.unlocked);
+  list.innerHTML = '';
+  for (const card of cards) {
+    const item = document.createElement('article');
+    item.className = `memory-item ${card.unlocked ? 'is-unlocked' : 'is-locked'}`;
+
+    const head = document.createElement('div');
+    head.className = 'memory-item-head';
+    const title = document.createElement('span');
+    title.className = 'memory-item-title';
+    title.textContent = card.title;
+    head.appendChild(title);
+    if (card.unlocked && card.unlockedAt) {
+      const date = document.createElement('span');
+      date.className = 'memory-item-date';
+      date.textContent = formatMemoryDate(card.unlockedAt);
+      head.appendChild(date);
+    }
+    item.appendChild(head);
+
+    const story = document.createElement('p');
+    story.className = 'memory-item-story';
+    story.textContent = card.unlocked ? card.story : '继续陪它一会儿，这段回忆会出现。';
+    item.appendChild(story);
+
+    if (card.unlocked) {
+      const replay = document.createElement('button');
+      replay.type = 'button';
+      replay.className = 'memory-replay';
+      replay.dataset.memoryAction = card.action;
+      replay.textContent = t('menu.memory_replay');
+      item.appendChild(replay);
+    }
+    list.appendChild(item);
+  }
+
+  const personaEl = document.getElementById('memory-persona');
+  if (personaEl) {
+    personaEl.textContent = unlocked.length > 0 ? derivePersona(state) : t('menu.memory_empty');
+  }
+  const pill = document.getElementById('memory-summary-pill');
+  if (pill) pill.textContent = `${unlocked.length}/${cards.length}`;
+}
+
+function renderSeasonGallery(): void {
+  const grid = document.getElementById('season-gallery');
+  if (!grid) return;
+  const cards = getCollectionCards();
+  grid.innerHTML = '';
+  for (const season of SEASON_ORDER) {
+    for (const card of cards.filter((entry) => entry.season === season)) {
+      const item = document.createElement('article');
+      item.className = `season-gallery-item ${card.lit ? '' : 'is-unlit'}`;
+      const head = document.createElement('div');
+      head.className = 'season-gallery-head';
+      const label = document.createElement('span');
+      label.className = 'season-gallery-label';
+      label.textContent = t(card.def.nameKey);
+      const tag = document.createElement('span');
+      tag.className = 'season-gallery-tag';
+      tag.textContent = `${seasonLabel(season)} · ${card.lit ? '已点亮' : '未点亮'}`;
+      head.appendChild(label);
+      head.appendChild(tag);
+      item.appendChild(head);
+      const thumb = document.createElement('canvas');
+      thumb.width = 150;
+      thumb.height = 58;
+      thumb.setAttribute('aria-hidden', 'true');
+      drawSkinSetThumb(thumb, card.def);
+      item.appendChild(thumb);
+      const apply = document.createElement('button');
+      apply.type = 'button';
+      apply.className = 'set-apply-btn';
+      apply.dataset.set = card.def.id;
+      apply.textContent = t('menu.set_apply');
+      item.appendChild(apply);
+      grid.appendChild(item);
+    }
+  }
+  const pill = document.getElementById('seasons-summary-pill');
+  if (pill) pill.textContent = `${cards.filter((card) => card.lit).length}/${cards.length}`;
 }
 
 /** 渲染「套装」折叠区的卡片列表（语言切换或首次进入时重建）。 */
@@ -1723,6 +1752,8 @@ function syncUI(): void {
 
   // 套装卡片：一键后按钮变为「已穿戴」态，卸载恢复经典默认
   renderSkinSetCards();
+  renderSeasonGallery();
+  renderMemoryCards();
   document.querySelectorAll<HTMLButtonElement>('[data-set]').forEach((btn) => {
     const def = getSkinSet(btn.dataset.set ?? '');
     if (!def) return;
@@ -2083,6 +2114,14 @@ async function bootstrap(): Promise<void> {
         treatFlavorAttr === 'lobster'
       ) {
         void applySettingsPatch({ treatFlavor: treatFlavorAttr });
+        return;
+      }
+
+      const memoryAction = target.dataset.memoryAction;
+      if (memoryAction) {
+        target.classList.add('is-fired');
+        window.setTimeout(() => target.classList.remove('is-fired'), 180);
+        void invoke('trigger_pet_emotion', { emotion: memoryAction }).catch(() => {});
         return;
       }
 
@@ -2747,6 +2786,14 @@ async function bootstrap(): Promise<void> {
     }
     if (params.get('collapsed') === '1') breedCollapsed = true;
     if (params.get('startup') === '1') interactCollapsed.startup = false;
+    if (params.get('demo') === 'memories') {
+      seedMemory('all');
+      interactCollapsed.memories = false;
+    }
+    if (params.get('demo') === 'seasons') {
+      seedCollection('partial');
+      skinsCollapsed.seasons = false;
+    }
     if (params.get('admin') === '1') adminStatus = { supported: true, elevated: false };
     const qFed = params.get('fed');
     if (qFed !== null && Number.isFinite(Number(qFed))) {

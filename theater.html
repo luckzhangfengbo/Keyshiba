@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1280, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>KeyShiba 桌面小剧场 · dev POC</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background: #05060a;
+        color: #e8ecf6;
+        font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .stage {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        width: 1280px;
+        height: 720px;
+        padding: 30px 44px 24px;
+        overflow: hidden;
+        background:
+          radial-gradient(900px 420px at 50% -8%, rgba(88, 110, 190, 0.42) 0%, rgba(40, 48, 80, 0.18) 46%, transparent 72%),
+          linear-gradient(180deg, #161b2d 0%, #0d101b 52%, #07080d 100%);
+        border: 1px solid #2a3147;
+        border-radius: 20px;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03), inset 0 -80px 160px rgba(0, 0, 0, 0.55);
+      }
+      .stage::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: 96px;
+        width: 1020px;
+        height: 260px;
+        transform: translateX(-50%);
+        background: radial-gradient(ellipse at center, rgba(88, 110, 190, 0.20) 0%, rgba(88, 110, 190, 0.06) 45%, transparent 72%);
+        pointer-events: none;
+      }
+      .stage::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: linear-gradient(rgba(255, 255, 255, 0.026) 1px, transparent 1px);
+        background-size: 100% 44px;
+        mask-image: linear-gradient(180deg, transparent, #000 40%, transparent);
+        pointer-events: none;
+      }
+
+      .topbar {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .eyebrow {
+        margin-bottom: 4px;
+        color: #65e0cf;
+        font: 11px/1.2 "Cascadia Code", ui-monospace, monospace;
+        letter-spacing: 0.22em;
+      }
+      h1 {
+        margin: 0;
+        font-size: 30px;
+        font-weight: 650;
+        letter-spacing: 0.02em;
+        color: #f4f7ff;
+      }
+      h1 small {
+        margin-left: 10px;
+        color: #8f9ab5;
+        font-size: 15px;
+        font-weight: 400;
+        letter-spacing: 0;
+      }
+      .disclaimer {
+        padding: 8px 14px;
+        color: #ffd48a;
+        font-size: 12px;
+        line-height: 1.3;
+        white-space: nowrap;
+        background: rgba(255, 190, 92, 0.09);
+        border: 1px solid rgba(255, 190, 92, 0.38);
+        border-radius: 999px;
+      }
+      .disclaimer::before { content: "⚠ "; }
+
+      .theater-row {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 26px;
+        margin-top: 22px;
+      }
+
+      .slot {
+        width: 360px;
+        opacity: 1;
+        transform: translateX(0);
+        transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.24, 1), opacity 0.55s ease;
+      }
+      .slot.instant { transition: none !important; }
+      body.no-motion .slot { transition: none !important; }
+      .slot.offstage-right {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateX(104px);
+      }
+
+      .slot-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 22px;
+        margin-bottom: 8px;
+        padding: 0 2px;
+        font: 12px/1.2 "Cascadia Code", ui-monospace, monospace;
+        letter-spacing: 0.04em;
+      }
+      .cat-name { color: #dfe6fa; font-weight: 600; }
+      .slot:nth-child(1) .cat-name { color: #9fd8ff; }
+      .slot:nth-child(2) .cat-name { color: #ffc98a; }
+      .slot:nth-child(3) .cat-name { color: #9ff2e2; }
+      .outfit-tag { color: #7e89a4; font-size: 11px; }
+      .outfit-tag::before { content: "◆ "; color: #4c566e; }
+
+      .canvas-wrap {
+        position: relative;
+        width: 360px;
+        height: 220px;
+        overflow: hidden;
+        background:
+          radial-gradient(260px 140px at 50% 18%, rgba(96, 120, 200, 0.16), transparent 70%),
+          linear-gradient(180deg, #232a3d 0%, #171c2a 100%);
+        border: 1px solid #333d59;
+        border-radius: 14px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 34px rgba(0, 0, 0, 0.45);
+      }
+      .canvas-wrap::after {
+        content: "";
+        position: absolute;
+        left: 9%;
+        right: 9%;
+        bottom: 5px;
+        height: 10px;
+        background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55), transparent 72%);
+        pointer-events: none;
+      }
+      canvas {
+        display: block;
+        width: 360px;
+        height: 220px;
+      }
+      .stage.frozen .canvas-wrap { filter: saturate(0.92) brightness(0.94); }
+
+      .caption-card {
+        min-height: 84px;
+        margin-top: 10px;
+        padding: 11px 14px;
+        color: #cfd7ea;
+        font-size: 14px;
+        line-height: 1.45;
+        background: linear-gradient(180deg, rgba(36, 43, 66, 0.94), rgba(18, 22, 35, 0.94));
+        border: 1px solid #303a56;
+        border-radius: 12px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      }
+      .caption-card::before {
+        content: attr(data-speaker);
+        display: block;
+        margin-bottom: 5px;
+        color: #7b88a6;
+        font: 10px/1.2 "Cascadia Code", ui-monospace, monospace;
+        letter-spacing: 0.16em;
+      }
+      .caption-card.bump { animation: bump 0.34s ease-out; }
+      @keyframes bump {
+        0% { transform: translateY(0); border-color: #303a56; }
+        35% { transform: translateY(-3px); border-color: #65e0cf; }
+        100% { transform: translateY(0); border-color: #303a56; }
+      }
+
+      .scene-bar {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 24px;
+      }
+      .scene-label {
+        margin-right: 8px;
+        color: #6e7994;
+        font: 11px/1.2 "Cascadia Code", ui-monospace, monospace;
+        letter-spacing: 0.18em;
+      }
+      .scene-btn {
+        appearance: none;
+        padding: 9px 18px;
+        color: #b7c1d8;
+        font: 13px/1.2 "Cascadia Code", ui-monospace, monospace;
+        letter-spacing: 0.03em;
+        background: rgba(34, 41, 62, 0.9);
+        border: 1px solid #394461;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: background 0.18s, color 0.18s, border-color 0.18s, transform 0.18s;
+      }
+      .scene-btn:hover { transform: translateY(-1px); border-color: #5a6b93; }
+      .scene-btn[aria-pressed="true"] {
+        color: #06241f;
+        background: #65e0cf;
+        border-color: #65e0cf;
+        box-shadow: 0 0 18px rgba(101, 224, 207, 0.34);
+      }
+
+      .logbar {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-top: auto;
+        padding-top: 10px;
+        color: #7d88a2;
+        font: 12px/1.5 "Cascadia Code", ui-monospace, monospace;
+      }
+      #sceneLabel {
+        flex: 0 0 auto;
+        padding: 4px 10px;
+        color: #9ff2e2;
+        background: rgba(101, 224, 207, 0.08);
+        border: 1px solid rgba(101, 224, 207, 0.3);
+        border-radius: 8px;
+      }
+      #log {
+        display: flex;
+        flex: 1 1 auto;
+        gap: 14px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        list-style: none;
+        white-space: nowrap;
+      }
+      #log li { flex: 0 0 auto; opacity: 0.75; }
+      #log li:last-child { color: #dfe6fa; opacity: 1; }
+      .api-hint {
+        flex: 0 0 auto;
+        color: #59637c;
+        font-size: 10px;
+      }
+
+      .frozen-badge {
+        position: absolute;
+        top: 30px;
+        right: 44px;
+        display: none;
+        padding: 6px 12px;
+        color: #ffd48a;
+        font: 11px/1.2 "Cascadia Code", ui-monospace, monospace;
+        letter-spacing: 0.16em;
+        background: rgba(12, 14, 22, 0.86);
+        border: 1px solid rgba(255, 190, 92, 0.55);
+        border-radius: 8px;
+        z-index: 5;
+      }
+      .stage.frozen .frozen-badge { display: block; }
+
+      .flash {
+        position: absolute;
+        inset: 0;
+        z-index: 9;
+        opacity: 0;
+        background: #fff;
+        pointer-events: none;
+      }
+      .flash.fire { animation: flash 0.42s ease-out; }
+      @keyframes flash {
+        0% { opacity: 0; }
+        10% { opacity: 0.9; }
+        100% { opacity: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="stage" id="stage">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">DEV-ONLY POC · THEATER STAGE</div>
+          <h1>桌面小剧场<small>KeyShiba Theater · 三猫同台</small></h1>
+        </div>
+        <div class="disclaimer">演示编排，不是真实共享键盘</div>
+      </header>
+
+      <section class="theater-row" id="slots" aria-label="三猫舞台">
+        <article class="slot" data-slot="0">
+          <header class="slot-head">
+            <span class="cat-name" data-name>小黑</span>
+            <span class="outfit-tag" data-outfit>套装</span>
+          </header>
+          <div class="canvas-wrap">
+            <canvas id="cat-0" width="360" height="220" aria-label="左侧猫舞台"></canvas>
+          </div>
+          <div class="caption-card" data-speaker="CAT 01">
+            <span class="line" data-line>……</span>
+          </div>
+        </article>
+
+        <article class="slot" data-slot="1">
+          <header class="slot-head">
+            <span class="cat-name" data-name>布偶猫</span>
+            <span class="outfit-tag" data-outfit>套装</span>
+          </header>
+          <div class="canvas-wrap">
+            <canvas id="cat-1" width="360" height="220" aria-label="中间猫舞台"></canvas>
+          </div>
+          <div class="caption-card" data-speaker="CAT 02">
+            <span class="line" data-line>……</span>
+          </div>
+        </article>
+
+        <article class="slot" data-slot="2">
+          <header class="slot-head">
+            <span class="cat-name" data-name>大橘猫</span>
+            <span class="outfit-tag" data-outfit>套装</span>
+          </header>
+          <div class="canvas-wrap">
+            <canvas id="cat-2" width="360" height="220" aria-label="右侧猫舞台"></canvas>
+          </div>
+          <div class="caption-card" data-speaker="CAT 03">
+            <span class="line" data-line>……</span>
+          </div>
+        </article>
+      </section>
+
+      <nav class="scene-bar" aria-label="场次切换">
+        <span class="scene-label">SCENE</span>
+        <button class="scene-btn" type="button" data-scene="keyboard-war" aria-pressed="true">keyboard-war · 键盘大战</button>
+        <button class="scene-btn" type="button" data-scene="steal-sleep" aria-pressed="false">steal-sleep · 偷睡惊魂</button>
+        <button class="scene-btn" type="button" data-scene="cast-photo" aria-pressed="false">cast-photo · 合影留念</button>
+      </nav>
+
+      <footer class="logbar">
+        <span id="sceneLabel">keyboard-war</span>
+        <ol id="log" aria-label="动作日志"></ol>
+        <span class="api-hint">__play(id) · __freeze(sec) · __audit()</span>
+      </footer>
+
+      <div class="frozen-badge" id="frozenBadge">FROZEN</div>
+      <div class="flash" id="flash"></div>
+    </main>
+    <script type="module" src="/src/theaterMain.ts"></script>
+  </body>
+</html>

@@ -45,6 +45,7 @@ export interface AgentCompanionTarget {
   triggerDizzyDemo?(duration?: number): void;
   triggerWakeDemo?(): void;
   triggerTailPatDemo?(): void;
+  setEyeGazeMode?(mode: 'screen' | 'window'): void;
 }
 
 // Full-keyboard coding key pools split by left/right paw for natural randomized alternation
@@ -81,6 +82,11 @@ interface SessionBubble {
 interface SessionGuard {
   lastTs: number;
   doneAt: number;
+}
+
+interface EmotionGuard {
+  status: AgentStatusKind;
+  actionAt: number;
 }
 
 export interface AgentBubbleAnchorInput {
@@ -160,6 +166,8 @@ export class AgentCompanionController {
   private readonly groupEls = new Map<string, HTMLDivElement>();
   /** Per-session ordering & post-done race guard (#128). */
   private readonly sessionGuards = new Map<string, SessionGuard>();
+  /** Per-session status-action guard: avoids re-kicking the same expression on every tool call. */
+  private readonly emotionGuards = new Map<string, EmotionGuard>();
   /** Cap distinct on-screen bubble groups so multi-session stacks never clutter the pet. */
   private static readonly MAX_BUBBLES = 4;
   /** Cap tracked live sessions so identical sessions still count accurately up to ×12. */
@@ -312,7 +320,7 @@ export class AgentCompanionController {
       case 'thinking': {
         guard.doneAt = 0;
         const wantAutoType = Boolean(ev.autoType);
-        target?.triggerCuriousDemo(is3d ? 2.6 : 2600);
+        this.emitStatusDemo(sessionKey, 'thinking', target, is3d);
         this.showBubble(
           sessionKey,
           displayLabel,
@@ -326,7 +334,7 @@ export class AgentCompanionController {
       }
       case 'waiting': {
         guard.doneAt = 0;
-        target?.triggerCuriousDemo(is3d ? 4.2 : 4200);
+        this.emitStatusDemo(sessionKey, 'waiting', target, is3d);
         this.showBubble(
           sessionKey,
           displayLabel,
@@ -343,11 +351,7 @@ export class AgentCompanionController {
       }
       case 'done': {
         guard.doneAt = nowPerf;
-        if (target?.triggerHappyDemo) {
-          target.triggerHappyDemo(is3d ? 2.8 : 2800);
-        } else {
-          target?.triggerCuriousDemo(is3d ? 2.2 : 2200);
-        }
+        this.emitStatusDemo(sessionKey, 'done', target, is3d);
         this.showBubble(
           sessionKey,
           displayLabel,
@@ -363,7 +367,7 @@ export class AgentCompanionController {
         break;
       }
       case 'error': {
-        target?.triggerCrossDemo();
+        this.emitStatusDemo(sessionKey, 'error', target, is3d);
         this.showBubble(
           sessionKey,
           displayLabel,
@@ -393,6 +397,41 @@ export class AgentCompanionController {
     this.syncTyping();
   }
 
+  private emitStatusDemo(
+    sessionKey: string,
+    status: AgentStatusKind,
+    target: AgentCompanionTarget | null,
+    is3d: boolean,
+    minIntervalMs = 1200,
+  ): void {
+    if (!target) return;
+    const now = performance.now();
+    const prev = this.emotionGuards.get(sessionKey);
+    if (prev && prev.status === status && now - prev.actionAt < minIntervalMs) return;
+    this.emotionGuards.set(sessionKey, { status, actionAt: now });
+    if (this.emotionGuards.size > 64) {
+      const oldestKey = this.emotionGuards.keys().next().value as string | undefined;
+      if (oldestKey && oldestKey !== sessionKey) this.emotionGuards.delete(oldestKey);
+    }
+
+    switch (status) {
+      case 'thinking':
+        if (is3d) target.setEyeGazeMode?.('screen');
+        target.triggerCuriousDemo(is3d ? 2.6 : 2600);
+        break;
+      case 'waiting':
+        target.triggerCuriousDemo(is3d ? 4.2 : 4200);
+        break;
+      case 'done':
+        if (target.triggerHappyDemo) target.triggerHappyDemo(is3d ? 2.8 : 2800);
+        else target.triggerCuriousDemo(is3d ? 2.2 : 2200);
+        break;
+      case 'error':
+        target.triggerCrossDemo();
+        break;
+    }
+  }
+
   private dispatchAction(
     action: string,
     target: AgentCompanionTarget | null,
@@ -407,6 +446,10 @@ export class AgentCompanionController {
         } else {
           target.triggerCuriousDemo(is3d ? 2.4 : 2400);
         }
+        break;
+      case 'wag':
+        if (target.triggerHappyDemo) target.triggerHappyDemo(is3d ? 2.2 : 2200);
+        else target.triggerCuriousDemo(is3d ? 2.2 : 2200);
         break;
       case 'angry':
         target.triggerCrossDemo();

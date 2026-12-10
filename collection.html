@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KeyShiba 季节收藏图鉴 · Dev POC</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0d1016;
+        --panel: #151a23;
+        --panel-soft: #1b212c;
+        --line: rgba(214, 200, 173, 0.14);
+        --ink: #efe9dc;
+        --muted: #9a9389;
+        --gold: #e5b96a;
+        --lit: #8fd3a8;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        margin: 0;
+        background:
+          radial-gradient(900px 420px at 12% -8%, rgba(229, 185, 106, 0.1), transparent 60%),
+          radial-gradient(760px 380px at 108% 4%, rgba(89, 145, 190, 0.12), transparent 62%),
+          var(--bg);
+        color: var(--ink);
+        font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
+        overflow: hidden;
+      }
+
+      .collection-app {
+        width: 100%;
+        max-width: 1280px;
+        height: 100vh;
+        max-height: 720px;
+        margin: 0 auto;
+        padding: 13px 18px 15px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .collection-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 20px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .eyebrow {
+        font-size: 9px;
+        letter-spacing: 0.22em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 2px 0 1px;
+        font-size: 23px;
+        line-height: 27px;
+        font-weight: 650;
+        letter-spacing: 0.06em;
+      }
+
+      .subtitle {
+        margin: 0;
+        font-size: 11px;
+        line-height: 15px;
+        color: var(--muted);
+      }
+
+      .header-side {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+      }
+
+      .seed-group {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        padding: 3px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(21, 26, 35, 0.86);
+      }
+
+      .seed-group .seed-caption {
+        padding: 0 8px 0 7px;
+        font-size: 9px;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+        text-transform: uppercase;
+      }
+
+      .seed-btn {
+        appearance: none;
+        border: 0;
+        border-radius: 999px;
+        padding: 4px 11px;
+        background: transparent;
+        color: var(--muted);
+        font: 600 10px/1.2 inherit;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+      }
+
+      .seed-btn:hover {
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      .seed-btn.is-active {
+        color: #201808;
+        background: var(--gold);
+      }
+
+      .status-line {
+        display: flex;
+        gap: 10px;
+        font: 10px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        color: var(--muted);
+      }
+
+      .status-line strong {
+        color: var(--lit);
+        font-weight: 600;
+      }
+
+      .collection-gallery {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 10px;
+      }
+
+      .scene-column {
+        --tone: var(--gold);
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .scene-column[data-season='spring'] {
+        --tone: #93cf8e;
+      }
+
+      .scene-column[data-season='summer'] {
+        --tone: #6ec8d9;
+      }
+
+      .scene-column[data-season='autumn'] {
+        --tone: #e0a45f;
+      }
+
+      .scene-column[data-season='winter'] {
+        --tone: #93b5e8;
+      }
+
+      .scene-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 2px 5px;
+        border-bottom: 1px solid var(--line);
+        font-size: 11px;
+        line-height: 14px;
+        letter-spacing: 0.08em;
+        color: #d7d0c2;
+      }
+
+      .scene-title::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--tone);
+        box-shadow: 0 0 8px color-mix(in srgb, var(--tone) 70%, transparent);
+      }
+
+      .scene-title .scene-count {
+        margin-left: auto;
+        font: 9px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        color: var(--muted);
+      }
+
+      .collection-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        padding: 3px 7px 4px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background:
+          linear-gradient(165deg, rgba(255, 255, 255, 0.035), transparent 45%),
+          var(--panel);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+      }
+
+      .collection-card.is-lit {
+        border-color: color-mix(in srgb, var(--tone) 52%, transparent);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.04),
+          0 0 0 1px color-mix(in srgb, var(--tone) 16%, transparent),
+          0 4px 18px rgba(0, 0, 0, 0.28);
+      }
+
+      .collection-card.is-lit::after {
+        content: '';
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 2px;
+        border-radius: 10px 0 0 10px;
+        background: var(--tone);
+        opacity: 0.85;
+      }
+
+      .collection-card canvas {
+        display: block;
+        width: 180px;
+        height: 110px;
+        margin: 0 auto 3px;
+        border-radius: 7px;
+        background: #11151d;
+      }
+
+      .collection-card.is-unlit canvas {
+        filter: grayscale(0.72) brightness(0.64);
+        opacity: 0.62;
+      }
+
+      .card-name {
+        font-size: 12px;
+        line-height: 14px;
+        font-weight: 650;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .card-desc {
+        margin: 1px 0 0;
+        min-height: 22px;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 11px;
+      }
+
+      .card-footer {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: auto;
+        padding-top: 2px;
+      }
+
+      .lit-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 5px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 9px;
+        line-height: 11px;
+        white-space: nowrap;
+      }
+
+      .lit-pill::before {
+        content: '';
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0.6;
+      }
+
+      .is-lit .lit-pill {
+        color: var(--lit);
+        border-color: rgba(143, 211, 168, 0.34);
+        background: rgba(143, 211, 168, 0.07);
+      }
+
+      .lit-pill::before {
+        background: currentColor;
+      }
+
+      .apply-btn {
+        appearance: none;
+        margin-left: auto;
+        border: 1px solid rgba(229, 185, 106, 0.38);
+        border-radius: 6px;
+        padding: 3px 8px;
+        background: rgba(229, 185, 106, 0.08);
+        color: var(--gold);
+        font: 600 9.5px/12px inherit;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+
+      .apply-btn:hover {
+        background: rgba(229, 185, 106, 0.18);
+      }
+
+      .apply-btn.is-applied {
+        border-color: rgba(143, 211, 168, 0.4);
+        color: var(--lit);
+        background: rgba(143, 211, 168, 0.08);
+      }
+
+      .collection-toast {
+        position: fixed;
+        right: 18px;
+        bottom: 14px;
+        max-width: 420px;
+        padding: 5px 9px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: rgba(13, 16, 22, 0.92);
+        color: var(--muted);
+        font: 9.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        opacity: 0;
+        transition: opacity 160ms ease;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .collection-toast.is-visible {
+        opacity: 1;
+      }
+
+      body.is-frozen *,
+      body.is-frozen *::before,
+      body.is-frozen *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+
+      @media (max-width: 1100px) {
+        body {
+          overflow: auto;
+        }
+
+        .collection-app {
+          height: auto;
+          max-height: none;
+        }
+
+        .collection-gallery {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="collection-app">
+      <header class="collection-header">
+        <div class="title-block">
+          <div class="eyebrow">Key Shiba · Dev POC · Season Collection</div>
+          <h1>季节收藏图鉴</h1>
+          <p class="subtitle">11 套键鼠与宠物装扮 · 按春夏秋/冬/节日分组 · 点亮状态来自陪伴记忆</p>
+        </div>
+        <div class="header-side">
+          <div class="seed-group" role="group" aria-label="记忆种子">
+            <span class="seed-caption">seed</span>
+            <button type="button" class="seed-btn" data-seed="all">all</button>
+            <button type="button" class="seed-btn" data-seed="none">none</button>
+            <button type="button" class="seed-btn is-active" data-seed="partial">partial</button>
+          </div>
+          <div class="status-line">
+            <span id="seed-status">seed: partial</span>
+            <span id="lit-status">0/11 点亮</span>
+          </div>
+        </div>
+      </header>
+      <main id="collection-gallery" class="collection-gallery" aria-label="季节收藏卡片"></main>
+    </div>
+    <div id="collection-toast" class="collection-toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/collectionMain.ts"></script>
+  </body>
+</html>

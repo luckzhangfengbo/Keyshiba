@@ -2873,6 +2873,132 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   transform: scale(0.96);
 }
 
+/* Companion memories */
+.memory-persona {
+  margin: 2px 0 7px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  background: rgba(245, 158, 66, 0.1);
+  border: 1px solid rgba(180, 108, 36, 0.22);
+  color: #6d4524;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.memory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.memory-item {
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(150, 105, 55, 0.16);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.memory-item.is-locked {
+  opacity: 0.48;
+}
+
+.memory-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.memory-item-title {
+  color: #6b3f1d;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.memory-item-date {
+  color: #9a7a5a;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.memory-item-story {
+  margin: 3px 0 6px;
+  color: #6f6152;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.memory-replay {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(180, 108, 36, 0.34);
+  background: rgba(245, 158, 66, 0.14);
+  color: #8a4a12;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.memory-replay:hover {
+  background: rgba(245, 158, 66, 0.26);
+  border-color: rgba(180, 108, 36, 0.58);
+}
+
+/* Seasonal collection gallery (compact menu entry) */
+.season-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.season-gallery-item {
+  min-width: 0;
+  padding: 5px;
+  border-radius: 7px;
+  border: 1px solid rgba(150, 105, 55, 0.16);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.season-gallery-item.is-unlit {
+  opacity: 0.56;
+}
+
+.season-gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 3px;
+}
+
+.season-gallery-label {
+  color: #6b3f1d;
+  font-size: 9.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.season-gallery-tag {
+  color: #9a7a5a;
+  font-size: 8.5px;
+}
+
+.season-gallery-item canvas {
+  display: block;
+  width: 100%;
+  height: 38px;
+}
+
+.season-hint {
+  margin: 6px 0 0;
+  color: #9a7a5a;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
 /* Footer refinement for Scheme A */
 .scheme-a-menu .tab-footer {
   margin-top: 6px;

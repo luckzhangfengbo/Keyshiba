@@ -73,6 +73,10 @@ export interface SkinSetDef extends SkinSetCollar {
   /** 沿用现有挂饰皮肤的套装（圣诞）填写；其余套装由 outfit 提供装扮。 */
   charm?: string;
   outfit: PetOutfitDef | null;
+  /** 季节图鉴元数据：仅用于展示与点亮判断，不进入设置白名单。 */
+  season?: 'spring' | 'summer' | 'autumn' | 'winter' | 'festival';
+  festival?: 'christmas' | 'halloween' | 'cny';
+  memoryKey?: string;
 }
 
 const OUTFIT_NONE: PetOutfitDef | null = null;
@@ -80,6 +84,8 @@ const OUTFIT_NONE: PetOutfitDef | null = null;
 /** 11 款套装：8 款现有键鼠皮肤升级 + 3 款全新主题（深海夜航 / 葡萄苏打 / 南瓜之夜）。 */
 export const SKIN_SETS: SkinSetDef[] = [  {
     id: 'classic',
+    season: 'spring',
+    memoryKey: 'memory.classic',
     nameKey: 'menu.skin_classic',
     descKey: 'menu.skin_desc_classic',
     keyboardSkin: 'classic',
@@ -95,6 +101,9 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'christmas',
+    season: 'festival',
+    festival: 'christmas',
+    memoryKey: 'memory.christmas',
     nameKey: 'menu.christmas_set',
     descKey: 'menu.christmas_set_desc',
     keyboardSkin: 'christmas',
@@ -105,6 +114,9 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'halloween',
+    season: 'festival',
+    festival: 'halloween',
+    memoryKey: 'memory.halloween',
     nameKey: 'menu.skin_halloween',
     descKey: 'menu.skin_desc_halloween',
     keyboardSkin: 'halloween',
@@ -120,6 +132,9 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'cny',
+    season: 'festival',
+    festival: 'cny',
+    memoryKey: 'memory.cny',
     nameKey: 'menu.skin_cny',
     descKey: 'menu.skin_desc_cny',
     keyboardSkin: 'cny',
@@ -135,6 +150,8 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'olivia',
+    season: 'spring',
+    memoryKey: 'memory.olivia',
     nameKey: 'menu.skin_olivia',
     descKey: 'menu.skin_desc_olivia',
     keyboardSkin: 'olivia',
@@ -150,6 +167,8 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'striker',
+    season: 'summer',
+    memoryKey: 'memory.striker',
     nameKey: 'menu.skin_striker',
     descKey: 'menu.skin_desc_striker',
     keyboardSkin: 'striker',
@@ -165,6 +184,8 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'retro',
+    season: 'autumn',
+    memoryKey: 'memory.retro',
     nameKey: 'menu.skin_retro',
     descKey: 'menu.skin_desc_retro',
     keyboardSkin: 'retro',
@@ -180,6 +201,8 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'bento',
+    season: 'autumn',
+    memoryKey: 'memory.bento',
     nameKey: 'menu.skin_bento',
     descKey: 'menu.skin_desc_bento',
     keyboardSkin: 'bento',
@@ -195,6 +218,8 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'analog',
+    season: 'summer',
+    memoryKey: 'memory.analog',
     nameKey: 'menu.skin_analog',
     descKey: 'menu.skin_desc_analog',
     keyboardSkin: 'analog',
@@ -210,6 +235,8 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'abyss',
+    season: 'winter',
+    memoryKey: 'memory.abyss',
     nameKey: 'menu.skin_abyss',
     descKey: 'menu.skin_desc_abyss',
     keyboardSkin: 'abyss',
@@ -225,6 +252,8 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
   {
     id: 'grape',
+    season: 'winter',
+    memoryKey: 'memory.grape',
     nameKey: 'menu.skin_grape',
     descKey: 'menu.skin_desc_grape',
     keyboardSkin: 'grape',

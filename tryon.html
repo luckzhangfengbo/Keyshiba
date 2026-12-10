@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KeyShiba 试穿工坊 · Try-on Studio (dev)</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        padding: 14px 16px;
+        min-height: 100vh;
+        background: radial-gradient(1200px 600px at 20% -10%, #2b3140 0%, #191c24 60%, #14161c 100%);
+        color: #e8eaf0;
+        font: 12px/1.55 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", monospace;
+        display: grid;
+        grid-template-columns: 380px 318px minmax(420px, 1fr);
+        gap: 14px;
+        align-items: start;
+        align-content: center;
+      }
+      .devbar {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 26px;
+        padding-top: 8px;
+        border-top: 1px solid #2a303c;
+        color: #6f7a8e;
+        font-size: 10.5px;
+      }
+      .devbar b { color: #93a0b8; font-weight: 500; }
+      .devbar code { color: #a9b6cc; font-family: ui-monospace, Consolas, monospace; }
+      h1, h2, h3 { margin: 0; font-weight: 600; }
+      .panel {
+        background: rgba(30, 34, 44, 0.86);
+        border: 1px solid #333a4a;
+        border-radius: 12px;
+        padding: 12px;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+      }
+      .panel-title {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #93a0b8;
+      }
+      .panel-title b { color: #dfe5f1; font-size: 12px; letter-spacing: 0; text-transform: none; }
+      canvas { display: block; width: 360px; height: 220px; border-radius: 10px; background: #2b313d; }
+      #c3d { margin-top: 10px; }
+      .stage-cap { margin-top: 6px; color: #7f8ba1; font-size: 11px; display: flex; justify-content: space-between; }
+      .field { display: block; margin-bottom: 9px; }
+      .field > span { display: block; margin-bottom: 4px; color: #93a0b8; font-size: 11px; }
+      select, input[type="text"], textarea {
+        width: 100%;
+        background: #1b1f28;
+        color: #e8eaf0;
+        border: 1px solid #39414f;
+        border-radius: 8px;
+        padding: 6px 8px;
+        font: inherit;
+        outline: none;
+      }
+      select:focus, input[type="text"]:focus, textarea:focus { border-color: #6f8fd6; }
+      textarea { resize: vertical; min-height: 62px; line-height: 1.5; }
+      textarea.code { min-height: 132px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11px; }
+      .row { display: flex; gap: 8px; align-items: center; }
+      .row > * { min-width: 0; }
+      .btn {
+        appearance: none;
+        border: 1px solid #3d4757;
+        background: #262c38;
+        color: #dfe5f1;
+        border-radius: 8px;
+        padding: 7px 10px;
+        font: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn:hover { background: #2f3746; }
+      .btn-primary { background: #3f6fd8; border-color: #5c88e6; color: #fff; }
+      .btn-primary:hover { background: #4a7ce6; }
+      .btn-ghost { background: transparent; }
+      .card-title {
+        font-size: 20px;
+        line-height: 1.3;
+        margin: 2px 0 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .card-title .emoji { font-size: 22px; }
+      .card-title .id { font-size: 11px; color: #7f8ba1; font-family: ui-monospace, Consolas, monospace; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .chip {
+        border: 1px solid #3b4658;
+        background: linear-gradient(180deg, #2b3342, #232935);
+        color: #d9e2f3;
+        border-radius: 999px;
+        padding: 4px 9px;
+        font-size: 11px;
+        max-width: 100%;
+      }
+      .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+      .swatch {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid #39414f;
+        border-radius: 8px;
+        padding: 4px 6px;
+        background: #1b1f28;
+      }
+      .swatch input[type="color"] {
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: none;
+        background: none;
+        border-radius: 5px;
+        cursor: pointer;
+        flex: none;
+      }
+      .swatch .dot { width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.22); flex: none; }
+      .swatch .meta { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+      .swatch .meta b { font-weight: 500; font-size: 10px; color: #93a0b8; }
+      .swatch .meta code { font-size: 10px; color: #cfd8e8; }
+      .hint { color: #7f8ba1; font-size: 10.5px; }
+      .hint strong { color: #9fd6a8; font-weight: 600; }
+      .status { min-height: 16px; font-size: 11px; color: #9fd6a8; }
+      .status.warn { color: #f0c674; }
+      .status.err { color: #f08c8c; }
+      .divider { height: 1px; background: #2c3340; margin: 10px 0; }
+      .sample-swatches { display: flex; gap: 4px; margin-top: 6px; }
+      .sample-swatches i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.2); }
+      .kbd { font-family: ui-monospace, Consolas, monospace; color: #cfd8e8; }
+      @media (max-width: 1180px) {
+        body { grid-template-columns: 380px 1fr; }
+        #card-panel { grid-column: 1 / -1; }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="panel" aria-label="预览">
+      <div class="panel-title"><b>双引擎预览</b><span>360 × 220</span></div>
+      <canvas id="c2d" width="360" height="220" aria-label="2D 预览"></canvas>
+      <canvas id="c3d" width="360" height="220" aria-label="3D 预览"></canvas>
+      <div class="stage-cap"><span>2D 矢量</span><span id="engine-note">3D 实时</span></div>
+    </section>
+
+    <section class="panel" aria-label="输入">
+      <div class="panel-title"><b>输入</b><span>dev only</span></div>
+      <label class="field"><span>内置伙伴</span>
+        <select id="cat-select"></select>
+      </label>
+      <label class="field"><span>套装</span>
+        <select id="outfit-select"></select>
+      </label>
+      <label class="field"><span>CatSkinConfig JSON（可粘贴后加载）</span>
+        <textarea id="json-input" class="code" spellcheck="false"></textarea>
+      </label>
+      <div class="row">
+        <button type="button" id="btn-load-json" class="btn">加载 JSON</button>
+        <button type="button" id="btn-reset" class="btn btn-ghost">重置</button>
+      </div>
+      <div class="divider"></div>
+      <label class="field"><span>本地照片取色</span>
+        <input type="file" id="photo-input" accept="image/*" />
+      </label>
+      <div class="hint">仅本地取色：FileReader + canvas <span class="kbd">getImageData</span>，<strong>不上传、不落盘、不保存照片</strong>。</div>
+      <div class="sample-swatches" id="sample-swatches"></div>
+    </section>
+
+    <section class="panel" id="card-panel" aria-label="角色卡">
+      <div class="panel-title"><b>角色卡</b><span>一句话设定 + 配色</span></div>
+      <h1 class="card-title" id="card-title"><span class="emoji">🐱</span><span id="card-name">—</span><span class="id" id="card-id"></span></h1>
+      <label class="field"><span>名字</span>
+        <input type="text" id="name-input" maxlength="16" />
+      </label>
+      <label class="field"><span>一句话故事（可编辑）</span>
+        <textarea id="story-input" rows="2"></textarea>
+      </label>
+      <div class="field"><span>专属小细节</span>
+        <div class="chips" id="details-chips"></div>
+      </div>
+      <div class="field"><span>配色色板（前三项可直接改）</span>
+        <div class="palette" id="palette"></div>
+      </div>
+      <div class="row">
+        <button type="button" id="btn-copy-json" class="btn">复制 JSON</button>
+        <button type="button" id="btn-copy-prompt" class="btn btn-primary">复制 MCP 提示词</button>
+        <button type="button" id="btn-apply" class="btn">应用到桌面宠物</button>
+      </div>
+      <div class="status" id="status"></div>
+    </section>
+
+    <footer class="devbar">
+      <span><b>dev-only</b> · 不进入 vite build input</span>
+      <span><code>window.__ready</code> · <code>__loadCat(config)</code> · <code>__freeze()</code> · <code>__audit()</code></span>
+      <span>照片仅本地取色：不上传 · 不落盘 · 不保存</span>
+      <span><code>?demo=1</code> · <code>?cat=&lt;urlencoded JSON&gt;</code> · <code>?outfit=classic</code></span>
+    </footer>
+
+    <script type="module" src="/src/tryonMain.ts"></script>
+  </body>
+</html>

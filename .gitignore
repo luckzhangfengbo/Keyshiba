@@ -38,3 +38,5 @@ src-tauri/gen/schemas/
 release-v*/
 # 宣传素材临时标定截图
 promo/_*
+# 本地临时参考仓库
+.tmp-*/

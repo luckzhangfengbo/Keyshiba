@@ -18,6 +18,12 @@ import {
   computeAgentBubbleAnchor,
   type AgentCompanionEvent,
 } from './agentCompanion';
+import {
+  recordTypingSample,
+  recordAgentEvent as recordMemoryAgentEvent,
+  recordSettingsSnapshot,
+} from './companionMemory';
+import { createTypingPerformance } from './typingPerformance';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { DEFAULT_BUILTIN_CATS, PLUSH_CHARM_CATS, type CatSkinConfig } from './catSkins';
 import { normalizeCharmId } from './charmSkins';
@@ -300,7 +306,24 @@ let canvas3dContextMenuListener: ((e: MouseEvent) => void) | null = null;
 let canvas3dDblClickListener: (() => void) | null = null;
 let canvas3dDirty = false;
 let settingsPatchSeq = 0;
+let lastMemorySnapshotKey = '';
 let menuEl: HTMLDivElement | null = null;
+
+function rememberCompanionSettings(force = false): void {
+  const key = [
+    settings.catBreed,
+    settings.petOutfit ?? 'none',
+    settings.treatFedCount ?? 0,
+  ].join('|');
+  if (!force && key === lastMemorySnapshotKey) return;
+  lastMemorySnapshotKey = key;
+  recordSettingsSnapshot({
+    catBreed: settings.catBreed,
+    petOutfit: settings.petOutfit,
+    treatFedCount: settings.treatFedCount,
+  });
+}
+
 let breedPillsEl: HTMLDivElement | null = null;
 let scaleSliderEl: HTMLInputElement | null = null;
 let scaleValueEl: HTMLButtonElement | null = null;
@@ -587,6 +610,9 @@ const fishingTopBarEl = document.getElementById('fishing-top-bar') as HTMLElemen
 const fishingCrownChoiceEl = document.getElementById('fishing-crown-choice') as HTMLElement | null;
 
 let fishingSnapshot: FishingSnapshot = loadFishingSnapshot();
+if (fishingSnapshot.crownUnlocked) {
+  recordSettingsSnapshot({ crownUnlocked: true });
+}
 let fishingController: DesktopFishingLike | null = null;
 let fishingControllerKind: '3d' | '2d' | null = null;
 let fishingControllerEngine: KeyShibaEngine3D | KeyShibaEngine | null = null;
@@ -1324,6 +1350,14 @@ const agentCompanion = new AgentCompanionController({
     normalizeVolume(settings.soundVolume) > 0.001,
   isTypingBlocked: () => Boolean(fishingSnapshot.active || fishingController?.isActive() || treatModeActive),
   onLayoutChange: () => scheduleAgentBubbleLayout(),
+});
+
+const typingPerformance = createTypingPerformance({
+  is3d: () => Boolean(active3d && engine3d),
+  getTarget: () => (active3d && engine3d ? engine3d : engine),
+  recordSample: (sample) => {
+    recordTypingSample(sample);
+  },
 });
 
 window.addEventListener('resize', () => {
@@ -2549,6 +2583,7 @@ async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
   }
   const seq = ++settingsPatchSeq;
   settings = { ...settings, ...patch };
+  rememberCompanionSettings();
   syncMenuUI();
   const updated = await invoke<AppSettings>('update_settings', { patch: settings });
   if (seq !== settingsPatchSeq) return;
@@ -2888,6 +2923,7 @@ async function bootstrap(): Promise<void> {
       })),
     ]);
     settings = loadedSettings;
+    rememberCompanionSettings(true);
     adminStatus = loadedAdmin;
     lastKnownLockState = settings.clickThroughLocked;
     if (Array.isArray(loadedCats) && loadedCats.length > 0) {
@@ -3127,6 +3163,7 @@ async function bootstrap(): Promise<void> {
     // 后端绝大多数广播是完整快照；仍按字段合并，防止偶发部分事件把皮肤字段
     // 反序列化成默认值，导致长时间待机后重建的引擎回退到经典外观。
     settings = { ...settings, ...ev.payload };
+    rememberCompanionSettings();
     if (prevRenderMode === '2d' && settings.renderMode !== '2d') {
       webgl3dUnavailable = false;
     }
@@ -3418,6 +3455,7 @@ async function bootstrap(): Promise<void> {
           }
           break;
         }
+        typingPerformance.onRealKeyDown({ vk: p.vk, repeat: p.repeat, privacyActive });
         if (!p.repeat && settings.typingSoundEnabled) {
           catAudio.playKeyDown(p.vk, computeKeySoundPan(p.vk));
         }
@@ -3429,6 +3467,7 @@ async function bootstrap(): Promise<void> {
         if (fishingSnapshot.active) {
           break;
         }
+        typingPerformance.onKeyUp(p.vk);
         if (!tailPickerOpen && settings.typingSoundEnabled) {
           catAudio.playKeyUp(p.vk, computeKeySoundPan(p.vk));
         }
@@ -3556,12 +3595,15 @@ async function bootstrap(): Promise<void> {
   await listen<boolean>('keyshiba-privacy', (ev) => {
     privacyActive = Boolean(ev.payload);
     if (privacyActive) {
+      typingPerformance.pause();
       setHoverFadeState(false, true);
       releaseVirtualKey(true);
       syncKeyboardHoverCursor(false);
       if (treatModeActive) {
         cleanupTreatModeDesktop(true);
       }
+    } else {
+      typingPerformance.resume();
     }
     engine?.setPrivacyMode(privacyActive);
     engine3d?.setPrivacyMode(privacyActive);
@@ -3569,6 +3611,7 @@ async function bootstrap(): Promise<void> {
   });
 
   const cleanupTransientPetOverlays = () => {
+    typingPerformance.pause();
     setHoverFadeState(false, true);
     releaseVirtualKey(true);
     syncKeyboardHoverCursor(false);
@@ -3589,12 +3632,16 @@ async function bootstrap(): Promise<void> {
   await listen<boolean>('keyshiba-pet-visibility', (ev) => {
     if (!Boolean(ev.payload)) {
       cleanupTransientPetOverlays();
+    } else {
+      typingPerformance.resume();
     }
   });
 
   await listen<boolean>('keyshiba-pause-guard', (ev) => {
     if (Boolean(ev.payload)) {
       cleanupTransientPetOverlays();
+    } else {
+      typingPerformance.resume();
     }
   });
 
@@ -3602,6 +3649,11 @@ async function bootstrap(): Promise<void> {
     const sleeping = Boolean(ev.payload);
     if (displaySleeping === sleeping) return;
     displaySleeping = sleeping;
+    if (sleeping) {
+      typingPerformance.pause();
+    } else {
+      typingPerformance.resume();
+    }
     fishingController?.onDisplaySleep?.(sleeping);
     engine?.setDisplaySleeping(sleeping);
     engine3d?.setDisplaySleeping(sleeping);
@@ -3619,6 +3671,8 @@ async function bootstrap(): Promise<void> {
 
   await listen<AgentCompanionEvent>('keyshiba-agent-event', (ev) => {
     agentCompanion.handleEvent(ev.payload);
+    typingPerformance.onAgentEvent(ev.payload);
+    recordMemoryAgentEvent(ev.payload);
   });
 
   await listen<PetInteractionEvent>('keyshiba-pet-interaction', (ev) => {

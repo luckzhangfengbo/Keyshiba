@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1280, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>KeyShiba 陪伴行为审计 · dev POC</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        background: radial-gradient(900px 500px at 20% 0%, #1b2438 0%, #080a10 62%);
+        color: #e8ecf6;
+        font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      .shell {
+        display: grid;
+        grid-template-columns: 440px 1fr;
+        gap: 22px;
+        width: 1180px;
+        padding: 28px;
+        border: 1px solid #2b3246;
+        border-radius: 18px;
+        background: linear-gradient(180deg, rgba(20, 25, 40, 0.96), rgba(10, 12, 20, 0.98));
+        box-shadow: 0 26px 80px rgba(0, 0, 0, 0.45);
+      }
+      .eyebrow {
+        color: #65e0cf;
+        font: 11px/1.3 "Cascadia Code", ui-monospace, monospace;
+        letter-spacing: 0.2em;
+      }
+      h1 { margin: 5px 0 8px; font-size: 26px; }
+      p { margin: 0; color: #98a2ba; font-size: 12px; line-height: 1.55; }
+      .stage {
+        position: relative;
+        margin-top: 16px;
+        padding: 10px;
+        border-radius: 14px;
+        background: linear-gradient(180deg, #20283b, #121724);
+        border: 1px solid #303a53;
+      }
+      canvas { display: block; width: 100%; border-radius: 9px; background: #20242e; }
+      .badge {
+        position: absolute;
+        top: 18px;
+        left: 18px;
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: rgba(101, 224, 207, 0.12);
+        border: 1px solid rgba(101, 224, 207, 0.4);
+        color: #9ff5e9;
+        font: 10px/1.2 ui-monospace, monospace;
+      }
+      .hint {
+        position: absolute;
+        right: 18px;
+        bottom: 18px;
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.42);
+        color: #aab3c8;
+        font-size: 10px;
+      }
+      .panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .status {
+        padding: 5px 9px;
+        border-radius: 999px;
+        background: rgba(245, 158, 66, 0.12);
+        border: 1px solid rgba(245, 158, 66, 0.36);
+        color: #ffd8a8;
+        font: 10px/1.2 ui-monospace, monospace;
+        white-space: nowrap;
+      }
+      .section {
+        padding: 12px;
+        border: 1px solid #2b3247;
+        border-radius: 11px;
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .section h2 {
+        margin: 0 0 8px;
+        color: #cfd6e6;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+      }
+      .buttons {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+      }
+      button {
+        min-width: 0;
+        height: 30px;
+        padding: 0 8px;
+        border-radius: 7px;
+        border: 1px solid #39425c;
+        background: #1e2535;
+        color: #dce3f2;
+        font: inherit;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      button:hover { border-color: #65e0cf; color: #b9fff5; }
+      button.primary { background: rgba(101, 224, 207, 0.13); border-color: rgba(101, 224, 207, 0.42); }
+      .log {
+        height: 186px;
+        margin: 0;
+        padding: 8px 10px;
+        overflow: auto;
+        border-radius: 8px;
+        background: #0b0f18;
+        border: 1px solid #222a3c;
+        color: #a9b4c9;
+        font: 10.5px/1.6 "Cascadia Code", ui-monospace, monospace;
+        white-space: pre-wrap;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #b8c1d4;
+        font-size: 11px;
+      }
+      .row input { accent-color: #65e0cf; }
+      @media (max-width: 1000px) {
+        .shell { width: 96vw; grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <section>
+        <div class="eyebrow">KEY SHIBA · BEHAVIOR LAB</div>
+        <h1>打字即表演 / 情绪同步审计</h1>
+        <p>真实 2D 引擎 + 真实输入状态机。用于截图验证主窗口行为，不依赖 Tauri、不监听系统键盘。</p>
+        <div class="stage">
+          <canvas id="cat" width="420" height="300"></canvas>
+          <span class="badge" id="badge">ready</span>
+          <span class="hint">dev-only · 2D engine</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="eyebrow" style="margin:0 0 5px">AUDIT CONSOLE</h2>
+            <p>按键表演、节奏突发、Agent 状态微表情。</p>
+          </div>
+          <span class="status" id="status">idle</span>
+        </div>
+
+        <div class="section">
+          <h2>打字即表演</h2>
+          <div class="buttons">
+            <button data-key="32">Space · 弹一下</button>
+            <button data-key="13">Enter · 点头</button>
+            <button data-key="8">Backspace · 捂脸</button>
+            <button data-key="27">Esc · 躲一下</button>
+            <button class="primary" data-burst="1">连打 8 键 · 好奇</button>
+            <button data-agent="thinking">Agent 思考</button>
+            <button data-agent="done">Agent 完工</button>
+            <button data-agent="error">Agent 报错</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <h2>守卫 / 状态</h2>
+          <label class="row"><input type="checkbox" id="blocked" /> 模拟钓鱼/零食/选择器阻塞（动作应被抑制）</label>
+          <div class="row" style="margin-top:8px">
+            <button id="reset">重置</button>
+            <button id="freeze">冻结最后一帧</button>
+            <button id="audit" class="primary">运行 __audit()</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <h2>动作日志</h2>
+          <pre class="log" id="log"></pre>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/companionAuditMain.ts"></script>
+  </body>
+</html>
