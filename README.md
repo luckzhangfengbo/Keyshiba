@@ -29,6 +29,7 @@
     <a href="#mcp"><strong>✦ AI 伴侣 / MCP</strong></a> &nbsp;·&nbsp;
     <a href="#features"><strong>✨ 核心特性</strong></a> &nbsp;·&nbsp;
     <a href="#skins"><strong>🎨 皮肤套装</strong></a> &nbsp;·&nbsp;
+    <a href="#workshop"><strong>🧪 宠物工坊</strong></a> &nbsp;·&nbsp;
     <a href="#install"><strong>📥 安装</strong></a> &nbsp;·&nbsp;
     <a href="#obs"><strong>🎥 OBS 源</strong></a> &nbsp;·&nbsp;
     <a href="#dev"><strong>🛠️ 开发者</strong></a> &nbsp;·&nbsp;
@@ -253,6 +254,18 @@
 - 🦄 **独角兽** · 🌸 **粉帽** · 🐸 **青蛙** · 🎩 **礼帽** · 💗 **墨镜** · 🎄 **圣诞**
 - 挂绳六色可选：晴空蓝 / 墨黑 / 森绿 / 岩灰 / 樱粉 / 蜜橙
 
+<a id="workshop"></a>
+
+### 🧪 宠物工坊（.kspet）
+
+在线捏猫：<https://luckzhangfengbo.github.io/Keyshiba/workshop/>
+
+- **121 只** KuroCat 社区预设、**116 件**社区饰品，可调毛色 / 花纹 / 脸型 / 眼睛 / 尾巴 / 饰品
+- 导出 `.kspet`：单个 JSON、≤64 KB、**不含任何图片**；饰品只记录 id 与位移
+- 桌面端两种导入方式：菜单「伙伴图鉴 → 导入宠物」，或把 `.kspet` 直接拖到宠物身上；导入后自动落盘到 `cats.json` 并切换
+- 2D 画布与 3D Sprite 双引擎都会渲染饰品；饰品图从 KuroCat 官方 CDN 按需拉取，成功后缓存到本机（`AppData/keyshiba-pet/accessories/`），离线也能继续佩戴
+- 社区素材署名与「不打包他人 PNG」的边界见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
+
 ### 🎥 直播画面同步换装
 
 OBS 透明源支持皮肤参数，直播观众看到的就是你换好的套装，例如：
@@ -357,6 +370,9 @@ npm run tauri:build    # 桌面应用打包
 | `npm run tauri:dev` / `npm run tauri:build` | Tauri 开发 / 打包 |
 | `npm run tauri:build:fast` | 快速 release（`release-fast` profile，减少打包目标） |
 | `npm run preview` | 预览已构建的 `dist/` |
+| `npm run build:workshop` | 构建 Pages 版宠物工坊（`dist-web/workshop/`，base `/Keyshiba/workshop/`） |
+| `npm test` | `.kspet` 格式、121 预设与 116 饰品目录的 `node:test` 校验 |
+| `npm run test:rust` | Rust 侧角色校验、`.kspet` 导入与饰品缓存测试 |
 | `build.bat [web\|tauri]` | Windows 一键构建（缺省 `web`） |
 | `./build.sh [web\|fast\|tauri\|dev\|clean]` | macOS 一键构建（缺省 `web`） |
 | `scripts/macos-codesign.sh` | macOS 发布签名脚本 |
