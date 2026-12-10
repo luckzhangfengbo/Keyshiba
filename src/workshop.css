@@ -487,6 +487,11 @@ body {
   cursor: pointer;
 }
 
+.ws-color.is-inherit {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
 .ws-hex {
   min-width: 62px;
   color: var(--ink-muted);
@@ -644,4 +649,229 @@ body {
   .ws-meta {
     display: none;
   }
+}
+
+/* ---------- sticker overlay ---------- */
+
+.ws-sticker-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ws-sticker {
+  position: absolute;
+  pointer-events: auto;
+  user-select: none;
+  cursor: grab;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.18));
+  touch-action: none;
+}
+
+.ws-sticker.is-dragging {
+  cursor: grabbing;
+}
+
+.ws-sticker.is-missing {
+  display: none;
+}
+
+/* ---------- gallery ---------- */
+
+.ws-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ws-gallery-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ws-search {
+  flex: 1 1 140px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.ws-search:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.12);
+}
+
+.ws-pure-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.ws-gallery-count {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.ws-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+.ws-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ws-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-hover);
+}
+
+.ws-card-swatches {
+  display: flex;
+  gap: 3px;
+}
+
+.ws-card-swatches i {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.ws-card-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-card-meta {
+  font-size: 11px;
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- accessories ---------- */
+
+.ws-accessories {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ws-worn-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ws-worn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 24px;
+  align-items: center;
+}
+
+.ws-worn-empty {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.ws-worn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 11.5px;
+}
+
+.ws-worn-chip button {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ws-acc-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ws-acc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.ws-acc-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ws-acc-card img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.ws-acc-card:hover {
+  border-color: var(--accent);
+}
+
+.ws-acc-card.is-worn {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ws-acc-title {
+  max-width: 100%;
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
