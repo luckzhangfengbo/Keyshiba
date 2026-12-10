@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>宠物工坊 · KeyShiba</title>
+  </head>
+  <body>
+    <div class="ws-shell">
+      <header class="ws-topbar">
+        <div class="ws-topbar-left">
+          <div class="ws-brand">
+            <span class="ws-brand-mark" aria-hidden="true">🐾</span>
+            <span class="ws-brand-text">宠物工坊</span>
+          </div>
+          <div class="ws-meta">
+            <label class="ws-field">
+              <span>名字</span>
+              <input id="pet-name" type="text" maxlength="24" value="我的小猫" placeholder="给它取个名字" />
+            </label>
+            <label class="ws-field ws-field-author">
+              <span>作者</span>
+              <input id="pet-author" type="text" maxlength="24" value="" placeholder="可选" />
+            </label>
+          </div>
+        </div>
+        <div class="ws-topbar-right">
+          <div class="ws-history" role="group" aria-label="撤销与重做">
+            <button type="button" class="ws-icon-btn" id="btn-undo" title="撤销" aria-label="撤销" disabled>
+              <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                <path d="M7.5 5 3.5 9l4 4M4 9h7.5a4.5 4.5 0 0 1 0 9H9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <button type="button" class="ws-icon-btn" id="btn-redo" title="重做" aria-label="重做" disabled>
+              <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                <path d="M12.5 5l4 4-4 4M16 9H8.5a4.5 4.5 0 0 0 0 9H11" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+          <button type="button" class="ws-btn ws-btn-ghost" id="btn-random">随机一只</button>
+          <button type="button" class="ws-btn ws-btn-primary" id="btn-save">保存宠物</button>
+        </div>
+      </header>
+
+      <main class="ws-main">
+        <section class="ws-stage">
+          <div class="ws-stage-head">
+            <div class="ws-stage-title">
+              <span class="ws-badge" id="stage-badge">实时预览</span>
+              <span class="ws-hint">点它 · 摸头 · 敲键盘</span>
+            </div>
+            <div class="ws-bg-pills" role="group" aria-label="预览背景">
+              <button type="button" class="ws-chip active" data-bg="cream">暖米</button>
+              <button type="button" class="ws-chip" data-bg="slate">浅灰</button>
+              <button type="button" class="ws-chip" data-bg="dark">暗夜</button>
+            </div>
+          </div>
+          <div class="ws-canvas-frame bg-cream" id="canvas-frame">
+            <canvas id="ws-canvas" aria-label="小猫实时预览"></canvas>
+          </div>
+          <div class="ws-stage-foot">
+            <span>改动会马上出现在左边，满意就点右上角「保存宠物」</span>
+            <span class="ws-tabular" id="stage-size">420 × 440</span>
+          </div>
+        </section>
+
+        <aside class="ws-panel">
+          <div class="ws-panel-head">
+            <h2>调整小猫</h2>
+            <span class="ws-panel-sub" id="panel-sub">毛色 · 花纹 · 脸型 · 眼睛 · 尾巴</span>
+          </div>
+          <nav class="ws-tabs" role="tablist" aria-label="参数分类">
+            <button type="button" class="ws-tab active" data-tab="fur" role="tab">毛色</button>
+            <button type="button" class="ws-tab" data-tab="pattern" role="tab">花纹</button>
+            <button type="button" class="ws-tab" data-tab="shape" role="tab">脸型</button>
+            <button type="button" class="ws-tab" data-tab="eyes" role="tab">眼睛</button>
+            <button type="button" class="ws-tab" data-tab="tail" role="tab">尾巴</button>
+            <button type="button" class="ws-tab" data-tab="preset" role="tab">模板</button>
+          </nav>
+          <div class="ws-tabpanels" id="tabpanels"></div>
+          <div class="ws-panel-foot">
+            <button type="button" class="ws-btn ws-btn-ghost" id="btn-reset">重置</button>
+            <button type="button" class="ws-btn ws-btn-primary" id="btn-save-foot">保存宠物</button>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <div class="ws-toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="/src/workshopMain.ts"></script>
+  </body>
+</html>
