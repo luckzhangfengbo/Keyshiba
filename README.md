@@ -17,7 +17,7 @@
   <p>
     <a href="https://gitee.com/zhang_fengbo/keyshiba"><img src="https://img.shields.io/badge/Gitee-zhang_fengbo%2Fkeyshiba-C71D23?style=flat-square" alt="Gitee 仓库" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/version-1.0.3-orange?style=flat-square" alt="Version 1.0.3" />
+    <img src="https://img.shields.io/badge/version-1.0.6-orange?style=flat-square" alt="Version 1.0.6" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Platform-Win%20%7C%20Mac-818cf8?style=flat-square" alt="Cross Platform" />
     <img src="https://img.shields.io/badge/i18n-9%20languages-a78bfa?style=flat-square" alt="9 languages" />

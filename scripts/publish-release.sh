@@ -3,10 +3,10 @@
 #
 # 用法:
 #   scripts/publish-release.sh <版本号> [选项]
-#   scripts/publish-release.sh 1.0.5                    # 完整发布（默认从 tag v1.0.5 构建）
-#   scripts/publish-release.sh 1.0.5 --ref master       # 指定构建节点
-#   scripts/publish-release.sh 1.0.5 --skip-build       # 跳过编译，用 release-v1.0.5/ 里现成的包
-#   scripts/publish-release.sh 1.0.5 --check            # 只核对两端 Release 现状，不做改动
+#   scripts/publish-release.sh 1.0.6                    # 完整发布（默认从 tag v1.0.6 构建）
+#   scripts/publish-release.sh 1.0.6 --ref master       # 指定构建节点
+#   scripts/publish-release.sh 1.0.6 --skip-build       # 跳过编译，用 release-v1.0.6/ 里现成的包
+#   scripts/publish-release.sh 1.0.6 --check            # 只核对两端 Release 现状，不做改动
 #
 # 选项:
 #   --ref <git-ref>      构建所用 git 节点，默认 v<版本号>；tag 不存在时报错退出
