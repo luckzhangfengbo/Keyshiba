@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  ACCESSORY_OFFSET_LIMIT,
   KSPET_MAX_BYTES,
   buildKspet,
   normalizeColor,
@@ -121,7 +122,7 @@ test('kspet: 饰品去重、限 8 个、锚点与缩放 clamp', () => {
   const accessories = Array.from({ length: 12 }, (_, i) => ({
     id: `acc-${i}`,
     anchor: i === 0 ? 'bogus' : 'neck',
-    offsetX: 999,
+    offsetX: ACCESSORY_OFFSET_LIMIT + 999,
     scale: 99,
     rotation: -999,
   }));
@@ -129,7 +130,7 @@ test('kspet: 饰品去重、限 8 个、锚点与缩放 clamp', () => {
   const pet = parseKspet(JSON.stringify({ format: 'kspet', version: 1, skin: baseSkin, accessories }));
   assert.equal(pet.accessories.length, 8);
   assert.equal(pet.accessories[0].anchor, 'headTop');
-  assert.equal(pet.accessories[0].offsetX, 120);
+  assert.equal(pet.accessories[0].offsetX, ACCESSORY_OFFSET_LIMIT);
   assert.equal(pet.accessories[0].scale, 4);
   assert.equal(pet.accessories[0].rotation, -180);
   assert.equal(new Set(pet.accessories.map((a) => a.id)).size, 8);

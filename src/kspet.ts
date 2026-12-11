@@ -39,6 +39,9 @@ export const KSPET_MAX_BYTES = 8 * 1024 * 1024;
 /** 单张自制饰品 PNG 的 base64 体积上限（约 512 KB 原图）。 */
 export const KSPET_MAX_ACCESSORY_PNG = 700 * 1024;
 
+/** 饰品相对实时锚点的文件级安全上限：实际拖拽由预览区边界约束，别在保存时夹回局部小方框。 */
+export const ACCESSORY_OFFSET_LIMIT = 20_000;
+
 export type KspetKind = '2d' | '3d';
 
 export interface PetAccessory {
@@ -304,8 +307,10 @@ export function sanitizeAccessories(raw: unknown): PetAccessory[] {
     out.push({
       id,
       anchor,
-      offsetX: Math.round(Math.min(120, Math.max(-120, num(value.offsetX, 0))) * 10) / 10,
-      offsetY: Math.round(Math.min(120, Math.max(-120, num(value.offsetY, 0))) * 10) / 10,
+      offsetX:
+        Math.round(Math.min(ACCESSORY_OFFSET_LIMIT, Math.max(-ACCESSORY_OFFSET_LIMIT, num(value.offsetX, 0))) * 10) / 10,
+      offsetY:
+        Math.round(Math.min(ACCESSORY_OFFSET_LIMIT, Math.max(-ACCESSORY_OFFSET_LIMIT, num(value.offsetY, 0))) * 10) / 10,
       scale: Math.round(Math.min(4, Math.max(0.05, num(value.scale, 1))) * 100) / 100,
       rotation: Math.round(Math.min(180, Math.max(-180, num(value.rotation, 0))) * 10) / 10,
       ...(png ? { png } : {}),

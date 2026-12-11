@@ -1,7 +1,7 @@
 import type { KeyShibaEngine } from './catEngine';
 import type { AccessoryAnchor, AccessoryEntry } from './accessoryCatalog';
 import { STICKER_BASE_SIZE, ensureStickerPngs, stickerEntry, stickerVisual } from './accessoryArt';
-import type { PetAccessory } from './kspet';
+import { ACCESSORY_OFFSET_LIMIT, type PetAccessory } from './kspet';
 
 /**
  * DOM overlay that keeps worn accessories glued to the live cat.
@@ -22,14 +22,41 @@ interface StickerView {
   img: HTMLImageElement;
 }
 
+interface AccessoryPoint {
+  x: number;
+  y: number;
+  /** 1 个饰品逻辑像素在当前镜头下占多少 CSS 像素。 */
+  pxPerLogical: number;
+}
+
+interface StagePointBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+export interface AccessoryOffsetBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
 /**
  * 3D 模式下由引擎把 WebGL 精灵投到屏幕坐标，DOM 交互层只负责选中框与拖拽手柄；
  * 2D 不传这个 adapter，继续用逻辑坐标换算。WebGL 精灵仍是可见的饰品本体。
  */
 export interface AccessoryScreenAdapter {
-  pointFor(item: PetAccessory): { x: number; y: number } | null;
-  /** 1 个饰品逻辑像素在当前镜头下占多少 CSS 像素。 */
-  pxPerLogical(): number;
+  pointFor(item: PetAccessory): AccessoryPoint | null;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function clampOffset(value: number): number {
+  return clamp(value, -ACCESSORY_OFFSET_LIMIT, ACCESSORY_OFFSET_LIMIT);
 }
 
 export class AccessoryLayer {
@@ -46,6 +73,8 @@ export class AccessoryLayer {
     private readonly engine: KeyShibaEngine,
     private readonly onChange: () => void,
     private readonly onSelect?: (id: string) => void,
+    /** 拖拽过程中的实时预览同步（3D 需要把新偏移推给 WebGL 精灵）。 */
+    private readonly onLiveChange?: () => void,
   ) {
     this.layer = document.createElement('div');
     this.layer.className = 'ws-sticker-layer';
@@ -59,9 +88,82 @@ export class AccessoryLayer {
     return t.uniformScale / Math.max(0.0001, t.dpr);
   }
 
-  /** 3D 用投影比例，2D 用 letterbox 比例；拖拽位移靠它换算回饰品逻辑像素。 */
-  private pxPerLogical(): number {
-    return this.screenAdapter?.pxPerLogical() ?? this.cssPerLogical();
+  /** 3D 用当前饰品自己的投影比例，2D 用 letterbox 比例；比例必须跟着饰品走，不能共享。 */
+  private pointFor(item: PetAccessory): AccessoryPoint | null {
+    const projected = this.screenAdapter?.pointFor(item);
+    if (projected) return projected;
+    const visual = stickerVisual(item);
+    const anchor = this.anchorPoint(item);
+    if (!anchor) return null;
+    const point = this.engine.logicalToCssPoint(anchor.x + visual.offsetX, anchor.y + visual.offsetY);
+    return point ? { ...point, pxPerLogical: Math.max(0.01, this.cssPerLogical()) } : null;
+  }
+
+  /** 允许饰品中心走到预览框边缘，但整张贴纸仍留在可见预览区内。 */
+  private stageBounds(item: PetAccessory, view: StickerView, ratio: number): StagePointBounds | null {
+    const rect = this.container.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) return null;
+    const visual = stickerVisual(item);
+    const width = Math.max(8, BASE_SIZE[visual.anchor] * visual.scale * ratio);
+    const aspect = view.img.naturalWidth > 0 ? view.img.naturalHeight / view.img.naturalWidth : 1;
+    const height = width * clamp(aspect, 0.2, 5);
+    const rad = (visual.rotation * Math.PI) / 180;
+    const halfW = Math.min(
+      rect.width / 2,
+      (Math.abs(width * Math.cos(rad)) + Math.abs(height * Math.sin(rad))) / 2,
+    );
+    const halfH = Math.min(
+      rect.height / 2,
+      (Math.abs(width * Math.sin(rad)) + Math.abs(height * Math.cos(rad))) / 2,
+    );
+    return {
+      minX: halfW,
+      maxX: Math.max(halfW, rect.width - halfW),
+      minY: halfH,
+      maxY: Math.max(halfH, rect.height - halfH),
+    };
+  }
+
+  private clampPoint(point: { x: number; y: number }, bounds: StagePointBounds | null): { x: number; y: number } {
+    if (!bounds) return point;
+    return {
+      x: clamp(point.x, bounds.minX, bounds.maxX),
+      y: clamp(point.y, bounds.minY, bounds.maxY),
+    };
+  }
+
+  /** 目标屏幕点 → 受预览区约束的饰品偏移；返回实际落点供 DOM 覆盖层立即跟随。 */
+  private offsetsForPoint(
+    item: PetAccessory,
+    view: StickerView,
+    base: { point: AccessoryPoint; offsetX: number; offsetY: number },
+    target: { x: number; y: number },
+  ): { x: number; y: number; point: { x: number; y: number } } {
+    const point = this.clampPoint(target, this.stageBounds(item, view, base.point.pxPerLogical));
+    const ratio = Math.max(0.01, base.point.pxPerLogical);
+    return {
+      x: clampOffset(base.offsetX + (point.x - base.point.x) / ratio),
+      y: clampOffset(base.offsetY + (point.y - base.point.y) / ratio),
+      point,
+    };
+  }
+
+  /** 编辑面板滑杆范围：按当前预览区换算，不再卡在 ±120。 */
+  getOffsetBounds(id: string): AccessoryOffsetBounds | null {
+    const item = this.items.find((candidate) => candidate.id === id);
+    const view = this.views.get(id);
+    if (!item || !view) return null;
+    const point = this.pointFor(item);
+    if (!point) return null;
+    const bounds = this.stageBounds(item, view, point.pxPerLogical);
+    if (!bounds) return null;
+    const ratio = Math.max(0.01, point.pxPerLogical);
+    return {
+      minX: clampOffset(item.offsetX + (bounds.minX - point.x) / ratio),
+      maxX: clampOffset(item.offsetX + (bounds.maxX - point.x) / ratio),
+      minY: clampOffset(item.offsetY + (bounds.minY - point.y) / ratio),
+      maxY: clampOffset(item.offsetY + (bounds.maxY - point.y) / ratio),
+    };
   }
 
   /** 切换到 3D 时挂投影 adapter；回到 2D 传 null 恢复逻辑坐标。 */
@@ -152,8 +254,24 @@ export class AccessoryLayer {
   update(id: string, patch: Partial<Pick<PetAccessory, 'offsetX' | 'offsetY' | 'scale' | 'rotation'>>): void {
     const item = this.items.find((candidate) => candidate.id === id);
     if (!item) return;
-    if (patch.offsetX !== undefined) item.offsetX = Math.max(-120, Math.min(120, patch.offsetX));
-    if (patch.offsetY !== undefined) item.offsetY = Math.max(-120, Math.min(120, patch.offsetY));
+    const view = this.views.get(id);
+    const point = view ? this.pointFor(item) : null;
+    if (view && point && (patch.offsetX !== undefined || patch.offsetY !== undefined)) {
+      const next = this.offsetsForPoint(
+        item,
+        view,
+        { point, offsetX: item.offsetX, offsetY: item.offsetY },
+        {
+          x: point.x + ((patch.offsetX ?? item.offsetX) - item.offsetX) * point.pxPerLogical,
+          y: point.y + ((patch.offsetY ?? item.offsetY) - item.offsetY) * point.pxPerLogical,
+        },
+      );
+      if (patch.offsetX !== undefined) item.offsetX = next.x;
+      if (patch.offsetY !== undefined) item.offsetY = next.y;
+    } else {
+      if (patch.offsetX !== undefined) item.offsetX = clampOffset(patch.offsetX);
+      if (patch.offsetY !== undefined) item.offsetY = clampOffset(patch.offsetY);
+    }
     if (patch.scale !== undefined) item.scale = Math.max(0.05, Math.min(4, patch.scale));
     if (patch.rotation !== undefined) item.rotation = Math.max(-180, Math.min(180, patch.rotation));
     this.paint();
@@ -228,11 +346,14 @@ export class AccessoryLayer {
     const view = this.views.get(id);
     const item = this.items.find((candidate) => candidate.id === id);
     if (!view || !item) return;
-    const ratio = this.pxPerLogical();
+    const startPoint = this.pointFor(item);
+    if (!startPoint) return;
+    const ratio = Math.max(0.01, startPoint.pxPerLogical);
     const startX = event.clientX;
     const startY = event.clientY;
     const baseX = item.offsetX;
     const baseY = item.offsetY;
+    const base = { point: startPoint, offsetX: baseX, offsetY: baseY };
     const img = view.img;
     try {
       img.setPointerCapture(event.pointerId);
@@ -242,9 +363,14 @@ export class AccessoryLayer {
     img.classList.add('is-dragging');
 
     const move = (moveEvent: PointerEvent) => {
-      item.offsetX = Math.max(-120, Math.min(120, baseX + (moveEvent.clientX - startX) / ratio));
-      item.offsetY = Math.max(-120, Math.min(120, baseY + (moveEvent.clientY - startY) / ratio));
-      this.paint();
+      const next = this.offsetsForPoint(item, view, base, {
+        x: startPoint.x + (moveEvent.clientX - startX),
+        y: startPoint.y + (moveEvent.clientY - startY),
+      });
+      item.offsetX = next.x;
+      item.offsetY = next.y;
+      this.paintView(item, view, next.point, ratio);
+      this.onLiveChange?.();
     };
     const up = () => {
       img.classList.remove('is-dragging');
@@ -253,6 +379,7 @@ export class AccessoryLayer {
       window.removeEventListener('pointercancel', up);
       item.offsetX = Math.round(item.offsetX);
       item.offsetY = Math.round(item.offsetY);
+      this.paint();
       this.onChange();
     };
     window.addEventListener('pointermove', move);
@@ -273,6 +400,7 @@ export class AccessoryLayer {
       const deg = entryRotation + ((angle - start) * 180) / Math.PI;
       item.rotation = this.clampRotation(((deg + 180) % 360 + 360) % 360 - 180 - entryRotation);
       this.paint();
+      this.onLiveChange?.();
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
@@ -299,6 +427,7 @@ export class AccessoryLayer {
       const dist = Math.hypot(moveEvent.clientX - center.x, moveEvent.clientY - center.y);
       item.scale = Math.min(4, Math.max(0.05, (baseScale * dist) / startDist));
       this.paint();
+      this.onLiveChange?.();
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
@@ -319,14 +448,7 @@ export class AccessoryLayer {
 
   /** 贴纸中心的屏幕坐标（手柄旋转/缩放都围着它转）。 */
   private centerClient(item: PetAccessory): { x: number; y: number } | null {
-    const visual = stickerVisual(item);
-    const point =
-      this.screenAdapter?.pointFor(item) ??
-      (() => {
-        const anchor = this.anchorPoint(item);
-        if (!anchor) return null;
-        return this.engine.logicalToCssPoint(anchor.x + visual.offsetX, anchor.y + visual.offsetY);
-      })();
+    const point = this.pointFor(item);
     if (!point) return null;
     const rect = this.container.getBoundingClientRect();
     return { x: rect.left + point.x, y: rect.top + point.y };
@@ -351,26 +473,28 @@ export class AccessoryLayer {
     }
   }
 
+  private paintView(
+    item: PetAccessory,
+    view: StickerView,
+    point: { x: number; y: number },
+    ratio: number,
+  ): void {
+    const visual = stickerVisual(item);
+    const width = Math.max(8, BASE_SIZE[visual.anchor] * visual.scale * Math.max(0.01, ratio));
+    view.box.classList.toggle('is-selected', item.id === this.selectedId);
+    view.box.style.width = `${width}px`;
+    view.box.style.left = `${point.x}px`;
+    view.box.style.top = `${point.y}px`;
+    view.box.style.transform = `translate(-50%, -50%) rotate(${visual.rotation}deg)`;
+  }
+
   private paint(): void {
-    const ratio = this.pxPerLogical();
     for (const item of this.items) {
       const view = this.views.get(item.id);
-      const visual = stickerVisual(item);
-      if (!view || !visual.entry) continue;
-      const point =
-        this.screenAdapter?.pointFor(item) ??
-        (() => {
-          const anchor = this.anchorPoint(item);
-          if (!anchor) return null;
-          return this.engine.logicalToCssPoint(anchor.x + visual.offsetX, anchor.y + visual.offsetY);
-        })();
+      if (!view || !stickerVisual(item).entry) continue;
+      const point = this.pointFor(item);
       if (!point) continue;
-      const width = BASE_SIZE[visual.anchor] * visual.scale * ratio;
-      view.box.classList.toggle('is-selected', item.id === this.selectedId);
-      view.box.style.width = `${Math.max(8, width)}px`;
-      view.box.style.left = `${point.x}px`;
-      view.box.style.top = `${point.y}px`;
-      view.box.style.transform = `translate(-50%, -50%) rotate(${visual.rotation}deg)`;
+      this.paintView(item, view, point, point.pxPerLogical);
     }
   }
 

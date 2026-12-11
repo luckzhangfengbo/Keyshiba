@@ -8,7 +8,15 @@ import { COMMUNITY_ACCESSORIES } from './communityAccessories';
 import { COMMUNITY_DESKS } from './communityDesks';
 import { forgetSticker, registerStickerPng, stickerEntry } from './accessoryArt';
 import { makeAccessoryFromFile } from './accessoryMaker';
-import { buildKspet, oversizedPartTextureKeys, parseKspet, serializeKspet, type KspetFile, type PetAccessory } from './kspet';
+import {
+  ACCESSORY_OFFSET_LIMIT,
+  buildKspet,
+  oversizedPartTextureKeys,
+  parseKspet,
+  serializeKspet,
+  type KspetFile,
+  type PetAccessory,
+} from './kspet';
 import { kurocatToSkin, resolveKurocat, validateKurocat, type KurocatRaw } from './kurocatSpec';
 import { WORKSHOP_PRESETS } from './workshopPresets';
 import { COMMUNITY_PRESETS } from './communityIndex';
@@ -18,7 +26,7 @@ import { createActionTrial, hasLocalLike } from './workshopActions';
 export { hasLocalLike };
 import { DESK_SKIN_ORDER, deskSkins, normalizeDeskSkinId, type DeskKeyboardShape, type DeskMatMotif, type DeskMouseShape, type DeskSkinId } from './deskSkins';
 import { primeDeskArt } from './deskMatMotifs';
-import { disposeCatThumbs, observeCatThumb, requestCatThumb } from './workshopCards';
+import { disposeCatThumbs, observeCatThumb, requestCatThumb, waitStickerImages } from './workshopCards';
 import { drawDeskLookThumb, drawDeskSkinThumb } from './skinSetThumb';
 import {
   KEYBOARD_SHAPES,
@@ -915,7 +923,6 @@ function updateStageSize(): void {
 // 3D 编辑层：按帧缓存饰品投影，避免每帧每个饰品都重算镜头矩阵。
 let accessoryScreenCache: AccessoryScreenPoint[] = [];
 let accessoryScreenCacheAt = -1;
-let accessoryPxPerLogical = 1;
 function accessoryPoints(): AccessoryScreenPoint[] {
   if (!engine3d) return [];
   const now = performance.now();
@@ -928,10 +935,8 @@ function accessoryPoints(): AccessoryScreenPoint[] {
 const accessoryScreenAdapter: AccessoryScreenAdapter = {
   pointFor: (item) => {
     const point = accessoryPoints().find((candidate) => candidate.id === item.id);
-    if (point) accessoryPxPerLogical = point.pxPerLogical;
-    return point ? { x: point.x, y: point.y } : null;
+    return point ? { x: point.x, y: point.y, pxPerLogical: point.pxPerLogical } : null;
   },
-  pxPerLogical: () => accessoryPxPerLogical,
 };
 
 function paintRenderMode(mode: RenderMode): void {
@@ -1078,6 +1083,18 @@ function syncAccessoriesTo3d(): void {
   if (!accessoriesLayer) return;
   worn = accessoriesLayer.getItems();
   engine3d?.setStickerAccessories(worn);
+  // 投影缓存里的旧精灵位置会让 DOM 选中框滞后，重建后立刻作废。
+  accessoryScreenCacheAt = -1;
+}
+
+/** 拖拽过程中节流推 3D，让 WebGL 精灵跟着指针实时走；松手再由 onChange 提交历史。 */
+let lastAccessory3dSyncAt = 0;
+function syncAccessoriesTo3dLive(): void {
+  if (renderMode !== '3d') return;
+  const now = performance.now();
+  if (now - lastAccessory3dSyncAt < 40) return;
+  lastAccessory3dSyncAt = now;
+  syncAccessoriesTo3d();
 }
 
 function selectAccessory(id: string | null): void {
@@ -1123,10 +1140,12 @@ function refreshAccessoryEditor(): void {
   title.textContent = `调一调 · ${entry?.title ?? item.title ?? '饰品'}`;
   host.appendChild(title);
 
+  const offsetBounds = accessoriesLayer?.getOffsetBounds(item.id) ?? null;
+
   if (renderMode === '3d') {
     const note = document.createElement('span');
     note.className = 'ws-hint';
-    note.textContent = '3D 里拖动是转视角：精确调整用下面滑杆，或切回 2D 拖手柄。';
+    note.textContent = '3D 里拖饰品本体移动、拖空白处转视角；下面滑杆可精确调整。';
     host.appendChild(note);
   }
 
@@ -1138,8 +1157,22 @@ function refreshAccessoryEditor(): void {
     step: number;
     unit: string;
   }[] = [
-    { key: 'offsetX', label: '左右', min: -120, max: 120, step: 1, unit: '' },
-    { key: 'offsetY', label: '上下', min: -120, max: 120, step: 1, unit: '' },
+    {
+      key: 'offsetX',
+      label: '左右',
+      min: offsetBounds ? Math.floor(offsetBounds.minX) : -ACCESSORY_OFFSET_LIMIT,
+      max: offsetBounds ? Math.ceil(offsetBounds.maxX) : ACCESSORY_OFFSET_LIMIT,
+      step: 1,
+      unit: '',
+    },
+    {
+      key: 'offsetY',
+      label: '上下',
+      min: offsetBounds ? Math.floor(offsetBounds.minY) : -ACCESSORY_OFFSET_LIMIT,
+      max: offsetBounds ? Math.ceil(offsetBounds.maxY) : ACCESSORY_OFFSET_LIMIT,
+      step: 1,
+      unit: '',
+    },
     { key: 'scale', label: '大小', min: 0.2, max: 3, step: 0.01, unit: '×' },
     { key: 'rotation', label: '角度', min: -180, max: 180, step: 1, unit: '°' },
   ];
@@ -2855,6 +2888,29 @@ function capturePreview(): string | null {
   }
 }
 
+/**
+ * 投稿包预览图：2D 下饰品是 DOM 覆盖层，直接抓 canvas 会丢饰品。
+ * 临时把饰品塞进 2D 引擎的 skin 重绘一帧再抓，随后立刻恢复实时预览状态。
+ * 3D 下饰品本来就是 WebGL 精灵，走原同步截图即可。
+ */
+async function capturePreviewWithAccessories(): Promise<string | null> {
+  if (renderMode === '3d') return capturePreview();
+  if (worn.length === 0) return capturePreview();
+  try {
+    await waitStickerImages(worn);
+    const original = previewSkin();
+    engine.setCatAppearance('black', { ...original, accessories: worn });
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    return capturePreview();
+  } catch {
+    return capturePreview();
+  } finally {
+    // 恢复实时预览的皮肤；饰品仍由 DOM 层负责，别把 accessories 留在引擎里。
+    engine.setCatAppearance('black', previewSkin());
+  }
+}
+
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -2888,7 +2944,11 @@ function currentSubmissionInfo(): {
   };
 }
 
-function buildPackFromInfo(info: ReturnType<typeof currentSubmissionInfo>) {
+function buildPackFromInfo(
+  info: ReturnType<typeof currentSubmissionInfo>,
+  previewOverride?: string | null,
+) {
+  if (previewOverride !== undefined) info.preview = previewOverride;
   return buildSubmissionPack(
     {
       title: info.title,
@@ -2971,7 +3031,8 @@ function buildPackPanel(): HTMLElement {
   downloadBtn.addEventListener('click', async () => {
     try {
       await flushTextureImport();
-      const pack = buildPackFromInfo(currentSubmissionInfo());
+      const preview = await capturePreviewWithAccessories();
+      const pack = buildPackFromInfo(currentSubmissionInfo(), preview);
       downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
       toast('投稿包下载好了');
     } catch (error) {
@@ -2986,8 +3047,9 @@ function buildPackPanel(): HTMLElement {
   submitBtn.addEventListener('click', async () => {
     try {
       await flushTextureImport();
+      const preview = await capturePreviewWithAccessories();
       const latest = currentSubmissionInfo();
-      const pack = buildPackFromInfo(latest);
+      const pack = buildPackFromInfo(latest, preview);
       const record: SubmissionRecord = {
         id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
         title: latest.title,
@@ -3356,7 +3418,12 @@ function buildMineCard(record: SubmissionRecord, host: HTMLElement): HTMLElement
     const img = document.createElement('img');
     img.className = 'ws-card-thumb';
     img.alt = '';
-    void requestCatThumb(record.skin)
+    // 饰品存在 .kspet 顶层（SubmissionRecord 只存了 skin + 数量），从这里还原。
+    let cardAccessories: PetAccessory[] = [];
+    try {
+      cardAccessories = parseKspet(record.kspet).accessories ?? [];
+    } catch { /* 老记录损坏时退回无饰品缩略图 */ }
+    void requestCatThumb(record.skin, cardAccessories)
       .then((url) => {
         if (!url) return;
         img.src = url;
@@ -4221,8 +4288,9 @@ async function savePet(): Promise<void> {
 async function publishPet(): Promise<void> {
   try {
     await flushTextureImport();
+    const preview = await capturePreviewWithAccessories();
     const latest = currentSubmissionInfo();
-    const pack = buildPackFromInfo(latest);
+    const pack = buildPackFromInfo(latest, preview);
     const record: SubmissionRecord = {
       id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       title: latest.title,
@@ -4943,7 +5011,13 @@ window.addEventListener('keydown', (event) => {
   else undoActive();
 });
 
-accessoriesLayer = new AccessoryLayer(frame, engine, onAccessoriesChanged, (id) => selectAccessory(id));
+accessoriesLayer = new AccessoryLayer(
+  frame,
+  engine,
+  onAccessoriesChanged,
+  (id) => selectAccessory(id),
+  syncAccessoriesTo3dLive,
+);
 
 const RIG_SHAPE_KEYS = [
   'headWidth',
