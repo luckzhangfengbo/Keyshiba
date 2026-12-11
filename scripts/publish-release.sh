@@ -149,7 +149,7 @@ pack_dmg_manually() {
   local ddir="$pdir/bundle/dmg" adir="$pdir/bundle/macos"
   local script="$ddir/bundle_dmg.sh"
   [[ -f "$script" ]] || die "缺少 ${script}（标准 tauri build 应先生成它）"
-  [[ -f "$adir/KeyShiba.app" ]] || die "缺少 $adir/KeyShiba.app"
+  [[ -d "$adir/KeyShiba.app" ]] || die "缺少 ${adir}/KeyShiba.app"
 
   cleanup_mounts
   rm -f "$adir"/rw.*.dmg "$ddir"/rw.*.dmg
