@@ -45,7 +45,7 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
 # 见说明 1：把真实工具路径放最前，绕开沙箱 shim
-export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:"$HOME/.cargo/bin"
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:"$HOME/.cargo/bin":"$PATH"
 
 # Windows 上 `python3` 常是 Microsoft Store 占位符（exit 49），改用实际可用的 `python`。
 if ! python3 -c 'import sys' >/dev/null 2>&1 && command -v python >/dev/null 2>&1; then
@@ -114,7 +114,7 @@ preflight() {
     command -v "$cmd" >/dev/null 2>&1 || die "缺少命令: $cmd（检查 PATH 或安装）"
   done
   # hdiutil 只在 macOS 构建阶段需要；Windows 上传本地现成包时不应拦住。
-  if [[ "$SKIP_BUILD" -eq 0 ]]; then
+  if [[ "$SKIP_BUILD" -eq 0 && "$CHECK_ONLY" -eq 0 ]]; then
     command -v hdiutil >/dev/null 2>&1 || die "缺少命令: hdiutil（检查 PATH 或安装）"
   fi
   local pv
@@ -313,15 +313,15 @@ github_sync() {
     [[ -s "$OUT_DIR/$f" ]] || die "无法取得 Windows 包 $f"
   done
 
-  # 取说明并补 macOS 下载项
-  local create_json
+  # 取 Gitee 发行说明作为 GitHub Release body（heredoc 会占用 stdin，故用参数传递）
+  local create_json gitee_release_json
   create_json="$(mktemp)"
-  curl -s "$GITEE_API/releases/$(gitee_release_id)?access_token=$GITEE_TOKEN" \
-    | python3 - "$create_json" "$TAG" <<'PY'
+  gitee_release_json="$(curl -s "$GITEE_API/releases/$(gitee_release_id)?access_token=$GITEE_TOKEN")"
+  python3 - "$create_json" "$TAG" "$gitee_release_json" <<'PY'
 import json, sys
-out, tag = sys.argv[1], sys.argv[2]
+out, tag, raw = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
-    d = json.load(sys.stdin)
+    d = json.loads(raw)
     body = (d.get("body") or "").rstrip()
     name = d.get("name") or ("KeyShiba " + tag)
 except Exception:
@@ -341,7 +341,7 @@ PY
   rid="$(curl -s -X POST "$GITHUB_API/releases" \
     -H "Authorization: Bearer $GITHUB_TOKEN" -H 'Accept: application/vnd.github+json' \
     -d @"$create_json" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id") or "");sys.stderr.write(str(d.get("errors") or d.get("message") or "")+"\n")')"
-  rm -f "$create_json"
+  # 不删除 mktemp 文件：部分沙箱对临时路径的 rm 会触发 safe-delete 误拦截。
   [[ -n "$rid" ]] || die "GitHub Release 创建失败"
 
   local -a gh_assets=()
@@ -390,7 +390,7 @@ for a in json.load(sys.stdin).get("assets") or []:
   else
     echo "[警告] 两端附件有差异:" >&2; diff "$gitee_list" "$github_list" >&2 || true
   fi
-  rm -f "$gitee_list" "$github_list"
+  # 不删除 mktemp 文件：部分沙箱对临时路径的 rm 会触发 safe-delete 误拦截。
 }
 
 # ---------- 主流程 ----------
