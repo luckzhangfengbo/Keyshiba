@@ -514,14 +514,15 @@ mod winhttp_client {
     use super::parse_http_url;
     use std::ffi::c_void;
     use std::ptr::{null, null_mut};
-    use windows_sys::Win32::Foundation::GetLastError;
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_INSUFFICIENT_BUFFER};
     use windows_sys::Win32::Networking::WinHttp::{
         WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
         WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
         WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_SECURE,
         WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
-        WINHTTP_OPTION_SECURE_PROTOCOLS, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+        WINHTTP_OPTION_SECURE_PROTOCOLS, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_LOCATION,
+        WINHTTP_QUERY_STATUS_CODE,
     };
 
     struct Handle(*mut c_void);
@@ -540,9 +541,90 @@ mod winhttp_client {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
+    const MAX_REDIRECTS: u32 = 5;
+
+    fn is_redirect_status(status: u32) -> bool {
+        matches!(status, 301 | 302 | 303 | 307 | 308)
+    }
+
+    pub fn resolve_redirect(base: &str, location: &str) -> Result<String, String> {
+        let location = location.trim();
+        if location.is_empty() {
+            return Err("更新服务器重定向时未返回目标地址".to_string());
+        }
+        if location.starts_with("http://") || location.starts_with("https://") {
+            return Ok(location.to_string());
+        }
+
+        let (is_https, host, port, path) = parse_http_url(base)?;
+        let scheme = if is_https { "https" } else { "http" };
+
+        if let Some(rest) = location.strip_prefix("//") {
+            return Ok(format!("{}:{}", scheme, rest));
+        }
+        if location.starts_with('/') {
+            return Ok(format!("{}://{}:{}{}", scheme, host, port, location));
+        }
+
+        let base_dir = path.rsplit_once('/').map(|(dir, _)| dir).unwrap_or("");
+        let joined = if base_dir.is_empty() {
+            format!("/{}", location)
+        } else {
+            format!("{}/{}", base_dir, location)
+        };
+        Ok(format!("{}://{}:{}{}", scheme, host, port, joined))
+    }
+
+    fn query_location_header(request: &Handle) -> Result<String, String> {
+        let mut buffer_len: u32 = 0;
+        let ok = unsafe {
+            WinHttpQueryHeaders(
+                request.0,
+                WINHTTP_QUERY_LOCATION,
+                null(),
+                null_mut(),
+                &mut buffer_len,
+                null_mut(),
+            )
+        };
+        if ok == 0 {
+            let err = unsafe { GetLastError() };
+            if err != ERROR_INSUFFICIENT_BUFFER {
+                return Err(format!("读取重定向地址失败 (错误码 {})", err));
+            }
+        }
+        if buffer_len == 0 {
+            return Ok(String::new());
+        }
+
+        let mut buffer = vec![0u16; (buffer_len as usize + 1) / 2 + 1];
+        let mut actual_len = (buffer.len() as u32) * 2;
+        if unsafe {
+            WinHttpQueryHeaders(
+                request.0,
+                WINHTTP_QUERY_LOCATION,
+                null(),
+                buffer.as_mut_ptr() as *mut c_void,
+                &mut actual_len,
+                null_mut(),
+            )
+        } == 0
+        {
+            let err = unsafe { GetLastError() };
+            return Err(format!("读取重定向地址失败 (错误码 {})", err));
+        }
+
+        let units = (actual_len as usize / 2).min(buffer.len());
+        Ok(String::from_utf16_lossy(&buffer[..units])
+            .trim_end_matches('\0')
+            .trim()
+            .to_string())
+    }
+
     /// Performs a native WinHTTP GET request (no PowerShell / curl child process),
     /// streaming response chunks into `on_chunk`. Supports Win7 SP1 through Win11
-    /// and honors system / PAC proxies automatically.
+    /// and honors system / PAC proxies automatically. HTTP redirects are followed
+    /// up to `MAX_REDIRECTS` hops because Gitee release downloads redirect to CDN.
     pub fn get_stream(
         url: &str,
         user_agent: &str,
@@ -550,7 +632,6 @@ mod winhttp_client {
         receive_timeout_ms: i32,
         mut on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
-        let (is_https, host, port, path) = parse_http_url(url)?;
         let ua_w = to_wide(user_agent);
 
         // Win8.1/10/11: AUTOMATIC_PROXY reads user IE/system proxy & PAC automatically.
@@ -602,109 +683,127 @@ mod winhttp_client {
             }
         }
 
-        let host_w = to_wide(&host);
-        let connect_raw = unsafe { WinHttpConnect(session.0, host_w.as_ptr(), port, 0) };
-        if connect_raw.is_null() {
-            let err = unsafe { GetLastError() };
-            return Err(format!("连接更新服务器失败 (错误码 {})", err));
-        }
-        let connect = Handle(connect_raw);
+        let mut current_url = url.to_string();
 
-        let verb_w = to_wide("GET");
-        let path_w = to_wide(&path);
-        let flags = if is_https { WINHTTP_FLAG_SECURE } else { 0 };
-        let req_raw = unsafe {
-            WinHttpOpenRequest(
-                connect.0,
-                verb_w.as_ptr(),
-                path_w.as_ptr(),
-                null(),
-                null(),
-                null(),
-                flags,
-            )
-        };
-        if req_raw.is_null() {
-            let err = unsafe { GetLastError() };
-            return Err(format!("创建更新请求失败 (错误码 {})", err));
-        }
-        let request = Handle(req_raw);
+        for redirect_count in 0..=MAX_REDIRECTS {
+            let (is_https, host, port, path) = parse_http_url(&current_url)?;
 
-        let headers_w = extra_headers.map(to_wide);
-        let (hdr_ptr, hdr_len) = match &headers_w {
-            Some(buf) => (buf.as_ptr(), (buf.len().saturating_sub(1)) as u32),
-            None => (null(), 0),
-        };
-
-        let sent = unsafe {
-            WinHttpSendRequest(request.0, hdr_ptr, hdr_len, null(), 0, 0, 0)
-        };
-        if sent == 0 {
-            let err = unsafe { GetLastError() };
-            return Err(format!("连接 Gitee 检查更新失败，请检查网络或代理 (错误码 {})", err));
-        }
-
-        let received = unsafe { WinHttpReceiveResponse(request.0, null_mut()) };
-        if received == 0 {
-            let err = unsafe { GetLastError() };
-            return Err(format!("等待 Gitee 响应失败，请检查网络或代理 (错误码 {})", err));
-        }
-
-        let mut status_code: u32 = 0;
-        let mut status_size = std::mem::size_of::<u32>() as u32;
-        let got_status = unsafe {
-            WinHttpQueryHeaders(
-                request.0,
-                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                null(),
-                &mut status_code as *mut u32 as *mut c_void,
-                &mut status_size,
-                null_mut(),
-            )
-        };
-        if got_status == 0 {
-            let err = unsafe { GetLastError() };
-            return Err(format!("读取 HTTP 状态码失败 (错误码 {})", err));
-        }
-        if !(200..=299).contains(&status_code) {
-            return Err(format!("服务器返回 HTTP {}", status_code));
-        }
-
-        let mut buf = vec![0u8; 32 * 1024];
-        loop {
-            let mut available: u32 = 0;
-            if unsafe { WinHttpQueryDataAvailable(request.0, &mut available) } == 0 {
+            let host_w = to_wide(&host);
+            let connect_raw = unsafe { WinHttpConnect(session.0, host_w.as_ptr(), port, 0) };
+            if connect_raw.is_null() {
                 let err = unsafe { GetLastError() };
-                return Err(format!("读取网络数据流失败 (错误码 {})", err));
+                return Err(format!("连接更新服务器失败 (错误码 {})", err));
             }
-            if available == 0 {
-                break;
+            let connect = Handle(connect_raw);
+
+            let verb_w = to_wide("GET");
+            let path_w = to_wide(&path);
+            let flags = if is_https { WINHTTP_FLAG_SECURE } else { 0 };
+            let req_raw = unsafe {
+                WinHttpOpenRequest(
+                    connect.0,
+                    verb_w.as_ptr(),
+                    path_w.as_ptr(),
+                    null(),
+                    null(),
+                    null(),
+                    flags,
+                )
+            };
+            if req_raw.is_null() {
+                let err = unsafe { GetLastError() };
+                return Err(format!("创建更新请求失败 (错误码 {})", err));
             }
-            let mut remaining = available as usize;
-            while remaining > 0 {
-                let to_read = remaining.min(buf.len()) as u32;
-                let mut bytes_read: u32 = 0;
-                if unsafe {
-                    WinHttpReadData(
-                        request.0,
-                        buf.as_mut_ptr() as *mut c_void,
-                        to_read,
-                        &mut bytes_read,
-                    )
-                } == 0
-                {
-                    let err = unsafe { GetLastError() };
-                    return Err(format!("读取响应内容失败 (错误码 {})", err));
+            let request = Handle(req_raw);
+
+            let headers_w = extra_headers.map(to_wide);
+            let (hdr_ptr, hdr_len) = match &headers_w {
+                Some(buf) => (buf.as_ptr(), (buf.len().saturating_sub(1)) as u32),
+                None => (null(), 0),
+            };
+
+            let sent = unsafe {
+                WinHttpSendRequest(request.0, hdr_ptr, hdr_len, null(), 0, 0, 0)
+            };
+            if sent == 0 {
+                let err = unsafe { GetLastError() };
+                return Err(format!("连接 Gitee 检查更新失败，请检查网络或代理 (错误码 {})", err));
+            }
+
+            let received = unsafe { WinHttpReceiveResponse(request.0, null_mut()) };
+            if received == 0 {
+                let err = unsafe { GetLastError() };
+                return Err(format!("等待 Gitee 响应失败，请检查网络或代理 (错误码 {})", err));
+            }
+
+            let mut status_code: u32 = 0;
+            let mut status_size = std::mem::size_of::<u32>() as u32;
+            let got_status = unsafe {
+                WinHttpQueryHeaders(
+                    request.0,
+                    WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                    null(),
+                    &mut status_code as *mut u32 as *mut c_void,
+                    &mut status_size,
+                    null_mut(),
+                )
+            };
+            if got_status == 0 {
+                let err = unsafe { GetLastError() };
+                return Err(format!("读取 HTTP 状态码失败 (错误码 {})", err));
+            }
+
+            if is_redirect_status(status_code) {
+                if redirect_count == MAX_REDIRECTS {
+                    return Err("更新包重定向次数过多".to_string());
                 }
-                if bytes_read == 0 {
+                let location = query_location_header(&request)?;
+                current_url = resolve_redirect(&current_url, &location)?;
+                continue;
+            }
+
+            if !(200..=299).contains(&status_code) {
+                return Err(format!("服务器返回 HTTP {}", status_code));
+            }
+
+            let mut buf = vec![0u8; 32 * 1024];
+            loop {
+                let mut available: u32 = 0;
+                if unsafe { WinHttpQueryDataAvailable(request.0, &mut available) } == 0 {
+                    let err = unsafe { GetLastError() };
+                    return Err(format!("读取网络数据流失败 (错误码 {})", err));
+                }
+                if available == 0 {
                     break;
                 }
-                on_chunk(&buf[..bytes_read as usize])?;
-                remaining = remaining.saturating_sub(bytes_read as usize);
+                let mut remaining = available as usize;
+                while remaining > 0 {
+                    let to_read = remaining.min(buf.len()) as u32;
+                    let mut bytes_read: u32 = 0;
+                    if unsafe {
+                        WinHttpReadData(
+                            request.0,
+                            buf.as_mut_ptr() as *mut c_void,
+                            to_read,
+                            &mut bytes_read,
+                        )
+                    } == 0
+                    {
+                        let err = unsafe { GetLastError() };
+                        return Err(format!("读取响应内容失败 (错误码 {})", err));
+                    }
+                    if bytes_read == 0 {
+                        break;
+                    }
+                    on_chunk(&buf[..bytes_read as usize])?;
+                    remaining = remaining.saturating_sub(bytes_read as usize);
+                }
             }
+
+            return Ok(());
         }
 
-        Ok(())
+        Err("更新包重定向次数过多".to_string())
     }
 }
 
@@ -1667,6 +1766,23 @@ mod tests {
         assert_eq!(path2, "/dl?v=1");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn winhttp_redirect_resolution_handles_gitee_download_chain() {
+        let base = "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v1.0.6/KeyShiba-1.0.6-x64-setup.exe";
+        let cdn = "https://foruda.gitee.com/attach_file/123/KeyShiba-1.0.6-x64-setup.exe?token=abc&attname=KeyShiba-1.0.6-x64-setup.exe";
+        assert_eq!(winhttp_client::resolve_redirect(base, cdn).unwrap(), cdn);
+        assert_eq!(
+            winhttp_client::resolve_redirect("https://gitee.com/a/b?x=1", "/c?y=2").unwrap(),
+            "https://gitee.com:443/c?y=2"
+        );
+        assert_eq!(
+            winhttp_client::resolve_redirect("https://gitee.com/a/b?x=1", "c?y=2").unwrap(),
+            "https://gitee.com:443/a/c?y=2"
+        );
+        assert!(winhttp_client::resolve_redirect(base, "  ").is_err());
+    }
+
     #[test]
     fn background_check_interval_stays_within_jitter_bounds() {
         let mut seed: u64 = 0x1234_5678_9ABC_DEF0;
@@ -1709,5 +1825,19 @@ mod tests {
         let info = check_latest_update().expect("native WinHTTP release check should succeed");
         assert!(!info.latest_version.is_empty());
         assert!(info.download_url.is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires live internet access to Gitee release download"]
+    fn live_winhttp_follows_gitee_download_redirects() {
+        let url = "https://gitee.com/zhang_fengbo/keyshiba/releases/download/v1.0.6/KeyShiba-1.0.6-x64-setup.exe";
+        let mut total = 0u64;
+        winhttp_client::get_stream(url, &user_agent_value(), None, 180_000, |chunk| {
+            total += chunk.len() as u64;
+            Ok(())
+        })
+        .expect("native WinHTTP should follow Gitee CDN redirects");
+        assert!(total > 500_000, "downloaded only {} bytes", total);
     }
 }

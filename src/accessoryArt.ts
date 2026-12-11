@@ -1,4 +1,5 @@
 import { ACCESSORIES, type AccessoryEntry } from './accessoryCatalog';
+import { COMMUNITY_ACCESSORIES } from './communityAccessories';
 import type { CatSticker, CatStickerAnchor } from './catSkins';
 
 /**
@@ -16,7 +17,10 @@ export const STICKER_BASE_SIZE: Record<CatStickerAnchor, number> = {
   tailTip: 30,
 };
 
-const entries = new Map<string, AccessoryEntry>(ACCESSORIES.map((entry) => [entry.id, entry]));
+/** 图鉴内置 + 社区审核通过的配饰；自制饰品在运行时再注册进来。 */
+export const ALL_ACCESSORIES: AccessoryEntry[] = [...COMMUNITY_ACCESSORIES, ...ACCESSORIES];
+
+const entries = new Map<string, AccessoryEntry>(ALL_ACCESSORIES.map((entry) => [entry.id, entry]));
 
 export function stickerEntry(id: string): AccessoryEntry | undefined {
   return entries.get(id);

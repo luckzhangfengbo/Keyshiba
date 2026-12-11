@@ -1,4 +1,8 @@
 import type { CatSkinConfig } from './catSkins';
+import type { DeskLook } from './customDeskSkins';
+
+/** 投稿类型：宠物皮肤 / 配饰 / 键鼠。配饰和键鼠各自独立审核、独立上架。 */
+export type SubmissionKind = 'skin' | 'accessory' | 'desk';
 
 /**
  * 「我的投稿」本地投稿库。
@@ -27,6 +31,14 @@ export interface SubmissionRecord {
   issueUrl?: string;
   /** 一句话简介，投稿包与 Issue 表单共用。 */
   description?: string;
+  /** 投稿类型；老记录没有该字段，按宠物皮肤处理。 */
+  kind?: SubmissionKind;
+  /** 配饰投稿：不带前缀的 base64 PNG，用于「我的投稿」缩略图与再次试戴。 */
+  accessoryPng?: string;
+  /** 配饰投稿：挂载位置。 */
+  accessoryAnchor?: string;
+  /** 键鼠投稿：配色方案，用于「我的投稿」缩略图与再次换上。 */
+  deskLook?: DeskLook;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;

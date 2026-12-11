@@ -418,7 +418,10 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
           skin.tailTipColor && skin.tailTipColor.toLowerCase() !== furHex.toLowerCase()
             ? parseRgbOrHexColor(skin.tailTipColor, furHex).hex
             : null,
-        tailStripes: skin.tailStripes || pat === 'tabby' ? 1 : 0,
+        tailStripes:
+          typeof skin.tailStripes === 'boolean'
+            ? (skin.tailStripes ? 1 : 0)
+            : (pat === 'tabby' ? 1 : 0),
         armColor:
           skin.armColor && skin.armColor.toLowerCase() !== furHex.toLowerCase()
             ? parseRgbOrHexColor(skin.armColor, furHex).hex

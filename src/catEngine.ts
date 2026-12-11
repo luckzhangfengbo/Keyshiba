@@ -493,6 +493,8 @@ export class KeyShibaEngine {
   private chromaKeyBg: string | null = null;
   private embedded = false;
   private allowDeepSleepFreeze = true;
+  /** 工坊预览：禁用会闭眼/改尾姿的自动睡眠与 idle 小剧场，保证控件改动始终可见。 */
+  private stablePreview = false;
   private dafeiyu = new DaFeiYuRenderer();
   private readonly scarf2d = new Scarf2D();
   private catTail = {
@@ -2641,12 +2643,13 @@ export class KeyShibaEngine {
 
   constructor(
     canvas: HTMLCanvasElement,
-    options?: { embedded?: boolean; allowDeepSleepFreeze?: boolean },
+    options?: { embedded?: boolean; allowDeepSleepFreeze?: boolean; stablePreview?: boolean },
   ) {
     this.canvas = canvas;
     this.embedded = Boolean(options?.embedded);
     this.allowDeepSleepFreeze =
       options?.allowDeepSleepFreeze !== undefined ? Boolean(options.allowDeepSleepFreeze) : !this.embedded;
+    this.stablePreview = Boolean(options?.stablePreview);
     this.isMacDesktop =
       !this.embedded &&
       typeof navigator !== 'undefined' &&
@@ -3613,9 +3616,15 @@ export class KeyShibaEngine {
       scruffLiftY;
     // Slight forward drop when leaning deeply to the mouse
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
+    // 坐姿腿长：脚掌(t=1)锚定桌面，髋部(t=0.66)以上整体抬升/下压，
+    // 让腿段按 legLengthScale 纵向伸缩，与 3D 的语义保持一致。
+    const legScale = this.customSkin?.contour.legLengthScale ?? 1;
+    const hipT = 0.66;
+    const legWeight = t <= hipT ? 1 : Math.max(0, (1 - t) / (1 - hipT));
+    const legLift = (legScale - 1) * this.catHeight * (1 - hipT) * legWeight;
     return {
       x: this.catCenterX + leanX,
-      y: this.catTopY + t * this.catHeight + hunchY + leanDropY,
+      y: this.catTopY + t * this.catHeight + hunchY + leanDropY - legLift,
     };
   }
 
@@ -4535,7 +4544,7 @@ export class KeyShibaEngine {
       this.petEnergy >= 0.15 ||
       (this.pad.enabled && this.pad.points.length > 0) ||
       (this.idleAct !== null && ['doze', 'yawn', 'stretch', 'groom', 'knead'].includes(this.idleAct.kind));
-    if (isCatMode && !this.privacyMode && !this.asleep && !blockingSleep && idleMs > sleepAfterMs) {
+    if (isCatMode && !this.privacyMode && !this.asleep && !this.stablePreview && !blockingSleep && idleMs > sleepAfterMs) {
       this.asleep = true;
       this.isCross = false;
       this.idleAct = null;
@@ -4632,7 +4641,8 @@ export class KeyShibaEngine {
       !this.treatActive &&
       this.petEnergy < 0.15 &&
       !this.isCross &&
-      !curiousNow
+      !curiousNow &&
+      !this.stablePreview
     ) {
       const hour = new Date().getHours();
       const isLateNight = hour >= 23 || hour < 5;
@@ -6519,8 +6529,13 @@ export class KeyShibaEngine {
       }
 
       // Cute tabby tail rings when tailStripes is enabled!
-      if (s.tailStripes && (s.stripeColor || s.tailTipColor)) {
-        const ringColor = s.stripeColor || s.tailTipColor;
+      if (s.tailStripes) {
+        // Non-tabby skins have no stripeColor; falling back to tailTipColor made
+        // the rings the same colour as the tail. Pick a contrasting tone instead.
+        const ringColor = s.stripeColor
+          || (isLightColor(s.tailTipColor)
+            ? blendHex(s.tailTipColor, s.outlineColor || '#4a3d35', 0.58)
+            : blendHex(s.tailTipColor, '#f4efe4', 0.5));
         ctx.strokeStyle = ringColor;
         ctx.lineWidth = 3.2;
         ctx.shadowBlur =0; /* perf: no per-frame blur */
@@ -11740,8 +11755,9 @@ export class KeyShibaEngine {
           }
 
           const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
-          if (s.eyeCatchlight || sparkleBoost > 0.25) {
-            const ca = s.eyeCatchlight ? 0.94 : Math.min(0.92, sparkleBoost * 0.95);
+          // 关闭高光就是关闭：情绪 sparkle 只改变高光位置/大小，不能把已关闭的高光重新打开。
+          if (s.eyeCatchlight !== false) {
+            const ca = 0.94;
             ctx.fillStyle = `rgba(255, 255, 255, ${ca.toFixed(2)})`;
             ctx.beginPath();
             ctx.arc(
@@ -12169,6 +12185,33 @@ export class KeyShibaEngine {
     innerBotX: number,
   ): void {
     const armPart = paw.side === 'left' ? 'leftArm' : 'rightArm';
+
+    // Seated idle legs are the visible "arms" in the default pose. Fill them with
+    // armColor (softly melting out of the flank) instead of only drawing outlines.
+    const baseTone = s.flankColor ? blendHex(s.furSecondaryColor, s.flankColor, 0.45) : s.furColor;
+    const armTone = s.armColor;
+    const legGrad = ctx.createLinearGradient(topSp.x, topSp.y, botSp.x, botSp.y);
+    if (armTone.toLowerCase() !== baseTone.toLowerCase()) {
+      const midTone = blendHex(baseTone, armTone, 0.55);
+      legGrad.addColorStop(0, colorWithAlpha(baseTone, 0));
+      legGrad.addColorStop(0.2, colorWithAlpha(baseTone, 1));
+      legGrad.addColorStop(0.58, colorWithAlpha(midTone, 1));
+    } else {
+      legGrad.addColorStop(0, colorWithAlpha(armTone, 0));
+      legGrad.addColorStop(0.18, colorWithAlpha(armTone, 1));
+    }
+    legGrad.addColorStop(1, colorWithAlpha(armTone, 1));
+    ctx.save();
+    ctx.fillStyle = legGrad;
+    ctx.beginPath();
+    ctx.moveTo(outerTopX, topSp.y);
+    ctx.quadraticCurveTo(midSp.x + sign * 41, midSp.y, outerBotX, botSp.y - 1);
+    ctx.lineTo(innerBotX, botSp.y - 1);
+    ctx.lineTo(innerTopX, topSp.y + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
     for (const sp of s.spots) {
       if (sp.part !== armPart) continue;
       ctx.save();

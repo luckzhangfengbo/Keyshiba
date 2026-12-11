@@ -10,6 +10,6 @@ export interface CommunityPreset extends WorkshopPreset {
   previewUrl?: string;
 }
 
-export const COMMUNITY_GENERATED_AT = "2026-12-11T02:45:04.849Z";
+export const COMMUNITY_GENERATED_AT = "2026-12-11T12:14:51.103Z";
 
 export const COMMUNITY_PRESETS: CommunityPreset[] = [];

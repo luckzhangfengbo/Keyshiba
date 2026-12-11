@@ -41,8 +41,8 @@ ZH = {
     'intro_title': '产品介绍',
     'intro_paras': [
         'KeyShiba（码字柴）是一款开源、透明的桌面打字宠物。它会在你的桌面上陪你打字、眨眼、敲键盘，也能被捏成你喜欢的样子。',
-        '「宠物工坊」是 KeyShiba 的网页版编辑器，打开浏览器就能用，无需安装、不上传任何数据。你可以从零捏一只猫、精修部位、上传白底 PNG 做饰品、在键盘广场挑配色或自捏键鼠（造型 / 桌垫 / 分体 / 上传图片），然后保存给自己用，或投稿到社区广场并跟踪审核。',
-        '本手册用截图串起每一项功能，并在最后给出一条完整示例链路：捏猫 → 捏饰品 / 配键鼠 → 精修 → 打包 → 投稿 → 追踪审核。',
+        '「宠物工坊」是 KeyShiba 的网页版编辑器，打开浏览器就能用，无需安装、不上传任何数据。你可以从零捏一只猫、精修部位、上传白底 PNG 做饰品、在键盘广场挑配色或自捏键鼠（造型 / 桌垫 / 分体 / 上传图片），然后保存给自己用，或分类投稿到社区：宠物进皮肤广场、配饰进饰品广场、键鼠进键盘广场，各自独立审核。',
+        '本手册用截图串起每一项功能，并在最后给出完整示例链路：捏猫 → 捏饰品 / 配键鼠 → 精修 → 分三类独立投稿 → 追踪审核。',
     ],
     'feature_title': '功能详解',
     'workflow_title': '完整示例：从捏猫到上架',
@@ -56,18 +56,20 @@ ZH = {
         ('explode', '拆件', ['把整只猫拆成 12 个部位，点哪块就单独改哪块。', '支持叠色、清空、镜像，也可进入画板做精细编辑。']),
         ('paint', '画板', ['完整的透明图层系统：画笔、填色、吸管、橡皮、图层混合。', '可以导入图片、锁定透明、对称绘制，改动只影响选中部位。']),
         ('photo', '猫照', ['上传一张猫照片，自动去白底并铺到头部或身体。', '可拖动平移、缩放、挖眼窗，让引擎继续眨眼，全部本地处理。']),
-        ('accessories', '饰品', ['头顶、脸部、颈部、尾尖四个挂点，点卡片即可试戴。', '选中后拖动手柄旋转、缩放、微调；也能上传白底 PNG 自制饰品。']),
+        ('accessories', '饰品', ['头顶、脸部、颈部、尾尖四个挂点，点卡片即可试戴。', '选中后拖动手柄旋转、缩放、微调；也能上传白底 PNG 自制饰品。做好后点自制卡片上的「投稿」，单独上架饰品广场。']),
         ('gallery', '皮肤广场', ['社区作品和内置预设都在这里，支持搜索、标签筛选和排序。', '点「换上」直接应用，点「下载」保存 .kspet，投稿入口也在这一页。']),
-        ('keyboards', '键盘广场与自捏键鼠', ['广场里挑一套键帽与鼠标配色，猫会在键盘后面一起展示；支持搜索、筛选、按已换上排序，还能试玩 9 个敲键盘动作。', '点顶部「自捏键鼠」进入编辑器：底壳/定位板/键帽/强调键/鼠标外壳与滚轮逐色调，键帽字色可切深色；鼠标有 8 种造型（经典/礼物盒/红包/篮球/复古球/饭团/磁带/南瓜）。', '桌垫有 10 种程序化纹样或「无桌垫」，可单独调底色；还能勾「分体键盘」+ 螺旋线、加「腕托」，并上传自己的 PNG/JPG/WEBP 铺满桌垫背景（点「清除图案」还原）。', '取个名字点「保存并换上」即可进本机图库，键盘主题会随 .kspet 和投稿包一起带走。']),
+        ('keyboards', '键盘广场与自捏键鼠', ['广场里挑一套键帽与鼠标配色，猫会在键盘后面一起展示；支持搜索、筛选、按已换上排序，还能试玩 9 个敲键盘动作。', '点顶部「自捏键鼠」进入编辑器：底壳/定位板/键帽/强调键/鼠标外壳与滚轮逐色调，键帽字色可切深色；鼠标有 8 种造型（经典/礼物盒/红包/篮球/复古球/饭团/磁带/南瓜）。', '桌垫有 10 种程序化纹样或「无桌垫」，可单独调底色；还能勾「分体键盘」+ 螺旋线、加「腕托」，并上传自己的 PNG/JPG/WEBP 铺满桌垫背景（点「清除图案」还原）。', '取个名字点「保存并换上」即可进本机图库；想上架就点「投稿这套」，单独上架键盘广场。']),
         ('preset', '模板', ['内置角色和社区作品是捏猫的起点，点卡片即载入外观。', '载入后继续调毛色、花纹和饰品，做出属于自己的版本。']),
-        ('pack', '投稿包', ['填好一句话简介，点「下载投稿包」得到 .zip（.kspet + 卡片信息 + 预览图）。', '点「投稿到广场」打开预填 GitHub 表单，把 zip 拖进附件提交即可。']),
+        ('pack', '投稿（宠物 / 配饰 / 键鼠）', ['三类作品各自独立投稿、独立审核、独立上架，不会打包混在一起。', '宠物：进「投稿包」填简介下载 .zip（.kspet + 卡片信息 + 预览图），点「投稿到广场」提交，通过后进皮肤广场。', '配饰 / 键鼠：分别点「投稿」与「投稿这套」，提交后各自进饰品广场 / 键盘广场。']),
     ],
     'workflow': [
         ('preset', '① 选底子并捏猫', ['进「模板」挑一只喜欢的角色作底子，再到毛色、花纹、脸型、眼睛、尾巴逐项调整。', '想要更贴合的身材，去「骨架」拖手柄；想画独特花纹，去「拆件」或「画板」。']),
         ('accessories', '② 捏饰品、配键鼠', ['在「饰品」试戴已有挂件，或上传白底 PNG 自制；选中后拖动调位置和角度。', '到「键盘广场」挑一套键帽配色，或点「自捏键鼠」自定义造型、桌垫纹样与上传图片，猫会在键盘后一起展示。']),
         ('explode', '③ 精修与检查', ['用「拆件」把猫拆成 12 块，逐块叠色或进画板精修。', '在「骨架」的三视图里转头检查接缝，确认各处花纹对齐。']),
-        ('pack', '④ 打包投稿', ['进「投稿包」填简介，点「下载投稿包」拿到 zip。', '点「投稿到广场」打开预填的 GitHub Issue 表单，把 zip 拖进附件提交（需 GitHub 登录）。']),
-        ('gallery', '⑤ 追踪审核', ['提交后把 Issue 链接贴回广场「我的投稿」，即可看到待审核 / 已通过 / 已上架状态。', '管理员在 GitHub 审核，通过后作品自动进入广场，点「换上」就能被大家使用。']),
+        ('pack', '④ 宠物投稿', ['进「投稿包」填简介，点「下载投稿包」拿到 zip。', '点「投稿到广场」打开预填的 GitHub Issue 表单，把 zip 拖进附件提交（需 GitHub 登录）；通过后进皮肤广场。']),
+        ('accessories', '⑤ 配饰独立投稿', ['在「饰品 → 自制饰品」里点这件饰品的「投稿」，下载配饰 zip 并打开配饰表单。', '管理员单独审核，通过后只进饰品广场，不会混进宠物投稿。']),
+        ('keyboards', '⑥ 键鼠独立投稿', ['在「自捏键鼠」编辑器点「投稿这套」，下载键鼠 zip 并打开键鼠表单。', '单独审核，通过后只进键盘广场，也不会混进宠物投稿。']),
+        ('gallery', '⑦ 追踪审核', ['提交后把三类投稿的 Issue 链接分别贴回「我的投稿」，即可看到各自的待审核 / 已通过 / 已上架状态。', '管理员在 GitHub 审核，通过后作品自动归档到对应广场，点「换上」就能被大家使用。']),
     ],
     'foot': 'KeyShiba 宠物工坊 · 开源免费 · 内容以实际界面为准',
 }
@@ -81,8 +83,8 @@ EN = {
     'intro_title': 'Introduction',
     'intro_paras': [
         'KeyShiba is an open-source, transparent desktop typing pet. It keeps you company while you type — blinking, reacting and tapping on a keyboard — and can be reshaped into whatever you like.',
-        'Pet Studio is KeyShiba\'s browser-based editor. No install, no uploads: craft a cat from scratch, fine-tune its parts, make accessories from white-background PNGs, pick a keyboard theme or craft your own keyboard and mouse, then save it locally or publish it to the community plaza and track its review.',
-        'This manual walks through every feature with screenshots, then closes with one complete example: craft a cat → make accessories / tune your keyboard → refine → pack → submit → track review.',
+        'Pet Studio is KeyShiba\'s browser-based editor. No install, no uploads: craft a cat from scratch, fine-tune its parts, make accessories from white-background PNGs, pick a keyboard theme or craft your own keyboard and mouse, then save it locally, or publish in separate tracks: pets to the Skin Plaza, accessories to the Accessories Plaza, and keyboards to the Keyboard Plaza — each reviewed on its own.',
+        'This manual walks through every feature with screenshots, then closes with one complete example: craft a cat → make accessories / tune your keyboard → refine → submit in three separate tracks → track review.',
     ],
     'feature_title': 'Features',
     'workflow_title': 'Walkthrough: from cat to plaza',
@@ -96,32 +98,68 @@ EN = {
         ('explode', 'Parts', ['Split the cat into 12 pieces and edit only the one you click.', 'Tint, clear and mirror, or open Paint for detailed work.']),
         ('paint', 'Paint', ['Full transparent layers: brush, fill, eyedropper, eraser and blending.', 'Import images, lock alpha and draw symmetrically — changes stay on the selected part.']),
         ('photo', 'Photo', ['Upload a cat photo, remove the white background and place it on the head or body.', 'Pan, zoom and cut eye holes so the engine still blinks — all processed locally.']),
-        ('accessories', 'Accessories', ['Four anchors — head top, face, neck, tail tip — click a card to try one on.', 'Drag handles to rotate, scale and nudge; upload a white-background PNG to make your own.']),
+        ('accessories', 'Accessories', ['Four anchors — head top, face, neck, tail tip — click a card to try one on.', 'Drag handles to rotate, scale and nudge; upload a white-background PNG to make your own. Hit “Submit” on your own card to list it in the Accessories Plaza.']),
         ('gallery', 'Skin Plaza', ['Community works and built-in presets live here, with search, tag filters and sorting.', 'Apply with one click, download a .kspet, or start a submission from this page.']),
-        ('keyboards', 'Keyboard Plaza & Desk Craft', ['Pick a keycap and mouse color set in the plaza — the cat shows up behind the keyboard too. Search, filter, sort by in-use, and try 9 typing actions.', 'Hit “Desk craft” to open the editor: tune case / plate / keycaps / accents / mouse shell and wheel colors, and switch keycap legends to dark; the mouse has 8 shapes (classic / gift box / red packet / basketball / retro ball / rice ball / cassette / pumpkin).', 'Pick from 10 procedural desk-mat motifs or “no mat”, set its base color, tick “split keyboard” with a coiled cable and add a wrist rest, and upload your own PNG/JPG/WEBP to fill the mat background (“clear image” to reset).', 'Name it and hit “Save & apply” to add it to your local library — the desk theme travels with the .kspet and the submission pack.']),
+        ('keyboards', 'Keyboard Plaza & Desk Craft', ['Pick a keycap and mouse color set in the plaza — the cat shows up behind the keyboard too. Search, filter, sort by in-use, and try 9 typing actions.', 'Hit “Desk craft” to open the editor: tune case / plate / keycaps / accents / mouse shell and wheel colors, and switch keycap legends to dark; the mouse has 8 shapes (classic / gift box / red packet / basketball / retro ball / rice ball / cassette / pumpkin).', 'Pick from 10 procedural desk-mat motifs or “no mat”, set its base color, tick “split keyboard” with a coiled cable and add a wrist rest, and upload your own PNG/JPG/WEBP to fill the mat background (“clear image” to reset).', 'Name it and hit “Save & apply” to add it to your local library; hit “Submit this set” to list it in the Keyboard Plaza.']),
         ('preset', 'Templates', ['Built-in characters and community works are your starting point — click to load a look.', 'Then keep tuning fur, pattern and accessories to make it your own.']),
-        ('pack', 'Submission Pack', ['Add a one-line intro and download a .zip (.kspet + card info + preview).', 'Click “Submit to plaza” to open a prefilled GitHub form — drop the zip in and submit.']),
+        ('pack', 'Submissions (pet / accessory / keyboard)', ['Pets, accessories and keyboards are submitted, reviewed and listed separately — never packed together.', 'Pet: open Submission Pack, add an intro and download the zip, then “Submit to plaza” — approved pets land in the Skin Plaza.', 'Accessory / keyboard: hit “Submit” / “Submit this set” — approved items land in the Accessories / Keyboard Plaza.']),
     ],
     'workflow': [
         ('preset', '1 · Pick a base & craft', ['Start from a template, then adjust fur, pattern, shape, eyes and tail step by step.', 'Use Rig for a better silhouette, or Parts / Paint for a unique pattern.']),
         ('accessories', '2 · Accessories & desk setup', ['Try on accessories or upload a white-background PNG; drag to place and rotate it.', 'Pick a keycap theme in Keyboard Plaza, or hit “Desk craft” to customize shapes, mat motifs and your own image — the cat appears behind the keyboard.']),
         ('explode', '3 · Refine & check', ['Split the cat into 12 parts in Parts, tint or clear each, or fine-tune in Paint.', 'Turn the head in Rig\'s three views to check that patterns line up.']),
-        ('pack', '4 · Pack & submit', ['Open Submission Pack, add an intro and download the zip.', 'Click “Submit to plaza”, drop the zip into the prefilled GitHub Issue form and submit (GitHub sign-in required).']),
-        ('gallery', '5 · Track review', ['Paste the Issue link into “My submissions” to see pending / approved / published status.', 'Admins review on GitHub; approved cats appear in the plaza automatically, ready to apply.']),
+        ('pack', '4 · Pet submission', ['Open Submission Pack, add an intro and download the zip.', 'Click “Submit to plaza”, drop the zip into the prefilled GitHub Issue form and submit (GitHub sign-in required); approved pets land in the Skin Plaza.']),
+        ('accessories', '5 · Accessory submission', ['In Accessories → My accessories, hit “Submit” on your own item to download the accessory zip and open its form.', 'Admins review it separately; approved accessories land only in the Accessories Plaza.']),
+        ('keyboards', '6 · Keyboard submission', ['In the Desk Craft editor, hit “Submit this set” to download the keyboard zip and open its form.', 'Reviewed separately; approved sets land only in the Keyboard Plaza.']),
+        ('gallery', '7 · Track review', ['Paste each Issue link into “My submissions” to see pending / approved / published status for all three tracks.', 'Approved works are archived to their own plaza automatically — apply with one click.']),
     ],
     'foot': 'KeyShiba Pet Studio · open source & free · screenshots reflect the current UI',
 }
 
 # ---------- 绘制工具 ----------
+def _latin_dominant(text):
+    """英文段落按词断行，中文段落按字断行。"""
+    latin = sum(1 for c in text if c.isascii() and c.isalpha())
+    cjk = sum(1 for c in text if '\u4e00' <= c <= '\u9fff')
+    return latin > cjk
+
+
 def wrap(text, draw, fnt, max_w):
-    out, cur = [], ''
-    for ch in text:
-        trial = cur + ch
-        if draw.textlength(trial, font=fnt) <= max_w or not cur:
-            cur = trial
-        else:
+    def tw(s):
+        return draw.textlength(s, font=fnt)
+
+    if not _latin_dominant(text):
+        out, cur = [], ''
+        for ch in text:
+            trial = cur + ch
+            if tw(trial) <= max_w or not cur:
+                cur = trial
+            else:
+                out.append(cur)
+                cur = ch
+        if cur:
             out.append(cur)
-            cur = ch
+        return out
+
+    # 英文：优先在空格断行；单个超长单词再逐字断。
+    out, cur = [], ''
+    for i, word in enumerate(text.split(' ')):
+        piece = word if i == 0 else ' ' + word
+        if tw(cur + piece) <= max_w:
+            cur += piece
+            continue
+        if cur:
+            out.append(cur)
+            cur = ''
+        if tw(word) <= max_w:
+            cur = word
+        else:
+            for ch in word:
+                if tw(cur + ch) <= max_w or not cur:
+                    cur += ch
+                else:
+                    out.append(cur)
+                    cur = ch
     if cur:
         out.append(cur)
     return out
@@ -227,7 +265,8 @@ def build(t, out_path):
     pages[0].save(out_path, 'PDF', save_all=True, append_images=pages[1:], resolution=150.0)
     print(f'  wrote {os.path.basename(out_path)}: {len(pages)} pages, {os.path.getsize(out_path)} bytes')
 
-print('Generating manuals...')
-build(ZH, os.path.join(OUT, 'keyshiba-workshop-zh.pdf'))
-build(EN, os.path.join(OUT, 'keyshiba-workshop-en.pdf'))
-print('Done.')
+if __name__ == '__main__':
+    print('Generating manuals...')
+    build(ZH, os.path.join(OUT, 'keyshiba-workshop-zh.pdf'))
+    build(EN, os.path.join(OUT, 'keyshiba-workshop-en.pdf'))
+    print('Done.')

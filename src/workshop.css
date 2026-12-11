@@ -1195,6 +1195,34 @@ body {
   outline: none;
 }
 
+/* 自制饰品卡片右下角的「投稿」入口：独立走配饰审核。 */
+.ws-custom-acc-submit {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 10px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.ws-custom-acc-submit:hover,
+.ws-custom-acc-submit:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
+
+/* 社区投稿卡片：描边用强调色，和内置内容区分。 */
+.ws-acc-plaza-card.is-community,
+.wk-community-card {
+  border-color: var(--accent);
+}
+
 .ws-custom-acc-empty {
   grid-column: 1 / -1;
   color: var(--ink-muted);

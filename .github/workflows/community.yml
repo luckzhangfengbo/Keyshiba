@@ -59,3 +59,95 @@ jobs:
             --body "✅ 已审核通过并上架广场，感谢投稿！作品已归档到 community/，广场随后会自动更新。"
           gh issue edit ${{ github.event.issue.number }} --repo ${{ github.repository }} \
             --remove-label "submission:pending" --add-label "submission:published"
+
+  publish-accessory:
+    if: github.event.label.name == 'submission:accessory:approved'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: develop
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Archive approved accessory
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/publish-accessory-from-issue.mjs ${{ github.event.issue.number }}
+
+      - name: Validate community
+        run: node scripts/validate-community.mjs
+
+      - name: Rebuild community index
+        run: node scripts/build-community-index.mjs
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add community-accessories src/communityAccessories.ts
+          if git diff --cached --quiet; then
+            echo "没有新增内容，跳过提交"
+          else
+            git commit -m "feat(community): publish accessory #${{ github.event.issue.number }}"
+            git push origin HEAD:develop
+          fi
+
+      - name: Comment and label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment ${{ github.event.issue.number }} --repo ${{ github.repository }} \
+            --body "✅ 配饰已审核通过并上架饰品广场，感谢投稿！作品已归档到 community-accessories/。"
+          gh issue edit ${{ github.event.issue.number }} --repo ${{ github.repository }} \
+            --remove-label "submission:accessory:pending" --add-label "submission:accessory:published"
+
+  publish-desk:
+    if: github.event.label.name == 'submission:desk:approved'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: develop
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Archive approved desk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/publish-desk-from-issue.mjs ${{ github.event.issue.number }}
+
+      - name: Validate community
+        run: node scripts/validate-community.mjs
+
+      - name: Rebuild community index
+        run: node scripts/build-community-index.mjs
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add community-desks src/communityDesks.ts
+          if git diff --cached --quiet; then
+            echo "没有新增内容，跳过提交"
+          else
+            git commit -m "feat(community): publish desk #${{ github.event.issue.number }}"
+            git push origin HEAD:develop
+          fi
+
+      - name: Comment and label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment ${{ github.event.issue.number }} --repo ${{ github.repository }} \
+            --body "✅ 键鼠已审核通过并上架键盘广场，感谢投稿！作品已归档到 community-desks/。"
+          gh issue edit ${{ github.event.issue.number }} --repo ${{ github.repository }} \
+            --remove-label "submission:desk:pending" --add-label "submission:desk:published"

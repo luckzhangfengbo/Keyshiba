@@ -152,7 +152,10 @@ function colorsOf(skin: CatSkinConfig): LookColors {
     mouth: parseColor(skin.mouthColor, { r: 0.54, g: 0.42, b: 0.36, a: 1 }),
     whisker: parseColor(skin.whiskerColor, { r: 0.55, g: 0.5, b: 0.44, a: 0.8 }),
     blush: parseColor(skin.blushColor, { r: 0.94, g: 0.67, b: 0.64, a: 1 }),
-    stripe: parseColor(skin.stripeColor, { r: fur.r * 0.68, g: fur.g * 0.68, b: fur.b * 0.68, a: 1 }),
+    stripe: parseColor(
+      skin.stripeColor,
+      skin.maskColor ? parseColor(skin.maskColor) : { r: fur.r * 0.68, g: fur.g * 0.68, b: fur.b * 0.68, a: 1 },
+    ),
     mask: maskFallback ? parseColor(skin.maskColor, parseColor(maskFallback)) : parseColor(skin.maskColor, { r: fur.r * 0.7, g: fur.g * 0.7, b: fur.b * 0.7, a: 1 }),
     calico: parseColor(skin.calicoPatchColor, parseColor('#3c3634')),
     arm: parseColor(skin.armColor, fur),
@@ -282,6 +285,29 @@ function drawHead(ctx: CanvasRenderingContext2D, skin: CatSkinConfig, c: LookCol
     ctx.beginPath();
     ctx.ellipse(side * 34 * hw, 16, 30, 24, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // 双色面罩：2D 引擎会直接画，但画板烘焙的头贴图会盖住它，所以这里同步画一份。
+  if (skin.pattern === 'bicolor') {
+    useFill(ctx, css(c.mask));
+    ctx.beginPath();
+    ctx.moveTo(-74, -44);
+    ctx.lineTo(74, -44);
+    ctx.lineTo(70, 20);
+    ctx.quadraticCurveTo(42, 18, 26, 9);
+    ctx.quadraticCurveTo(17, 0, 13.5, -13);
+    ctx.quadraticCurveTo(7, -21.5, 0, -22.5);
+    ctx.quadraticCurveTo(-7, -21.5, -13.5, -13);
+    ctx.quadraticCurveTo(-17, 0, -26, 9);
+    ctx.quadraticCurveTo(-42, 18, -70, 20);
+    ctx.closePath();
+    ctx.fill();
+    if (skin.foreheadBridgeColor) {
+      useFill(ctx, css(parseColor(skin.foreheadBridgeColor)));
+      ctx.beginPath();
+      ctx.ellipse(0, -32, 18, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   if (skin.pattern === 'siamese') {
@@ -654,8 +680,16 @@ function drawTail(ctx: CanvasRenderingContext2D, skin: CatSkinConfig, c: LookCol
   ctx.fillRect(view.x0, view.y0, width, height);
 
   if (skin.tailStripes) {
+    const tipLum = 0.299 * c.tailTip.r + 0.587 * c.tailTip.g + 0.114 * c.tailTip.b;
+    const stripeTone = skin.stripeColor
+      ? c.stripe
+      : mixColor(
+          c.tailTip,
+          tipLum > 0.5 ? { r: 0.18, g: 0.15, b: 0.13, a: 1 } : { r: 0.96, g: 0.94, b: 0.9, a: 1 },
+          0.58,
+        );
     ctx.save();
-    ctx.strokeStyle = css(c.stripe, 0.42);
+    ctx.strokeStyle = css(stripeTone, 0.72);
     ctx.lineWidth = 4.4;
     for (let i = 0; i < 3; i += 1) {
       const x = 26 + i * 24;

@@ -399,8 +399,10 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     flankColor: raw.flankColor || null,
     bellyBibColor:
       raw.bellyBibColor || (pattern === 'tuxedo' ? '#faf9f5' : null),
+    // Tabby has no separate "mask" shape; let an explicit mask color drive its
+    // forehead/cheek stripes so the 面罩 picker is not a dead control there.
     stripeColor:
-      raw.stripeColor || (pattern === 'tabby' ? '#9e5318' : null),
+      raw.stripeColor || (pattern === 'tabby' ? (raw.maskColor || '#9e5318') : null),
     calicoPatchColor:
       raw.calicoPatchColor || (pattern === 'calico' ? '#3a3533' : null),
     earOuterColor: raw.earOuterColor || raw.maskColor || fur,
@@ -410,7 +412,8 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     tailColor: raw.tailColor || raw.earOuterColor || raw.maskColor || fur,
     tailTipColor: raw.tailTipColor || raw.earTipColor || raw.tailColor || fur,
     tailFluffy: Boolean(raw.tailFluffy),
-    tailStripes: Boolean(raw.tailStripes || pattern === 'tabby'),
+    // Explicit false must win; tabby is only the default when the user never touched the switch.
+    tailStripes: raw.tailStripes ?? (pattern === 'tabby'),
     eyeColorTop: raw.eyeColorTop || '#5a94d6',
     eyeColorBottom: raw.eyeColorBottom || raw.eyeColorTop || '#a3d2f2',
     rightEyeColorTop: raw.rightEyeColorTop || raw.eyeColorTop || '#5a94d6',

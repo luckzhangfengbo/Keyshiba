@@ -2,21 +2,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
-/** 桌面端同样展示社区投稿，构建时把预览图带进 dist/community/。 */
-function copyCommunityPreviews(): Plugin {
+/** 桌面端同样展示社区投稿，构建时把宠物预览、配饰 PNG、键鼠预览一起带进 dist/。 */
+function copyCommunityAssets(): Plugin {
   return {
-    name: 'copy-community-previews',
+    name: 'copy-community-assets',
     closeBundle() {
-      const srcDir = path.resolve(__dirname, 'community');
-      if (!fs.existsSync(srcDir)) return;
-      const destDir = path.resolve(__dirname, 'dist/community');
-      for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
-        if (!entry.isDirectory()) continue;
-        const preview = path.join(srcDir, entry.name, 'preview.png');
-        if (!fs.existsSync(preview)) continue;
-        const outDir = path.join(destDir, entry.name);
-        fs.mkdirSync(outDir, { recursive: true });
-        fs.copyFileSync(preview, path.join(outDir, 'preview.png'));
+      const groups = [
+        { from: 'community', to: 'dist/community', file: 'preview.png' },
+        { from: 'community-accessories', to: 'dist/community-accessories', file: 'accessory.png' },
+        { from: 'community-desks', to: 'dist/community-desks', file: 'preview.png' },
+      ];
+      for (const group of groups) {
+        const srcDir = path.resolve(__dirname, group.from);
+        if (!fs.existsSync(srcDir)) continue;
+        const destDir = path.resolve(__dirname, group.to);
+        for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const asset = path.join(srcDir, entry.name, group.file);
+          if (!fs.existsSync(asset)) continue;
+          const outDir = path.join(destDir, entry.name);
+          fs.mkdirSync(outDir, { recursive: true });
+          fs.copyFileSync(asset, path.join(outDir, group.file));
+        }
       }
     },
   };
@@ -25,7 +32,7 @@ function copyCommunityPreviews(): Plugin {
 export default defineConfig({
   clearScreen: false,
   assetsInclude: ['**/*.glb'],
-  plugins: [copyCommunityPreviews()],
+  plugins: [copyCommunityAssets()],
   build: {
     // Ensure compatibility with macOS 10.15 Catalina WKWebView (Safari 13-15) and Win7 WebView2 109
     target: ['safari13', 'chrome90'],

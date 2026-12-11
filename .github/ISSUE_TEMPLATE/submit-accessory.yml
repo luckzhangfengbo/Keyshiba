@@ -1,0 +1,89 @@
+name: 🎀 投稿配饰到饰品广场
+description: 分享你做的配饰，管理员审核通过后上架饰品广场
+title: "[投稿-配饰] "
+labels: ["submission:accessory:pending"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢投稿配饰！配饰和宠物分开审核、分开上架，只会进「饰品广场」。
+
+        - 投稿包在工坊「饰品广场 → 自制饰品」里点某件自制饰品上的「投稿」，会下载一个 `*-accessory.zip`。
+        - 包里是 `accessory.png`（已去白底、裁边）+ `meta.json`（挂载位置与位移）+ `README.txt`。
+        - 审核通过后作品进入饰品广场；未通过会在这里回复原因。
+
+  - type: input
+    id: title
+    attributes:
+      label: 作品名
+      description: 展示在饰品广场卡片上的名字
+      placeholder: 例如：像素墨镜
+    validations:
+      required: true
+
+  - type: input
+    id: author
+    attributes:
+      label: 作者昵称
+      description: 展示在饰品广场卡片上的制作者
+      placeholder: 例如：小柴
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 一句话简介
+      description: 最多 180 字，会显示在卡片上
+      placeholder: 经典像素风墨镜，戴上瞬间变成键盘战神
+    validations:
+      required: true
+      maxLength: 180
+
+  - type: input
+    id: tags
+    attributes:
+      label: 标签
+      description: 用逗号分隔，1–6 个，例如：墨镜, 像素风, 搞怪
+      placeholder: 墨镜, 像素风, 搞怪
+    validations:
+      required: true
+
+  - type: dropdown
+    id: anchor
+    attributes:
+      label: 挂载位置
+      description: 配饰戴在猫的哪个部位（投稿包 meta.json 已带时以包内为准）
+      options:
+        - 头顶
+        - 脸部
+        - 颈部
+        - 尾尖
+    validations:
+      required: true
+
+  - type: dropdown
+    id: confirm
+    attributes:
+      label: 投稿前确认
+      description: 请确认作品是你原创或有二创授权
+      options:
+        - 我是原创作者 / 已获得二创授权
+        - 不确定（管理员会与你确认）
+    validations:
+      required: true
+
+  - type: textarea
+    id: attachment_note
+    attributes:
+      label: 投稿包附件
+      description: 把工坊下载的 `*-accessory.zip` 直接拖进下方「附件」区域，或在这里贴网盘链接
+      placeholder: 已拖拽 zip 到下方 / 网盘链接：…
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        管理员审核通过后会回复在此 Issue，并自动归档到 `community-accessories/`，饰品广场随后更新。

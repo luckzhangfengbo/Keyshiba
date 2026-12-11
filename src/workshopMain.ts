@@ -4,6 +4,8 @@ import { KeyShibaEngine, type PartTextureState } from './catEngine';
 import type { AccessoryScreenPoint, KeyShibaEngine3D } from './catEngine3d';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig, type CatStickerAnchor } from './catSkins';
 import { ACCESSORIES, type AccessoryEntry } from './accessoryCatalog';
+import { COMMUNITY_ACCESSORIES } from './communityAccessories';
+import { COMMUNITY_DESKS } from './communityDesks';
 import { forgetSticker, registerStickerPng, stickerEntry } from './accessoryArt';
 import { makeAccessoryFromFile } from './accessoryMaker';
 import { buildKspet, oversizedPartTextureKeys, parseKspet, serializeKspet, type KspetFile, type PetAccessory } from './kspet';
@@ -49,7 +51,7 @@ import {
 import { createRigStudio, type RigStudio } from './workshopRig';
 import { maybeStartWorkshopTour, startWorkshopTour } from './workshopTour';
 import { getLang, initLangDom, onLangChange, toggleLang, translateDom, tr } from './workshopI18n';
-import { buildSubmissionPack } from './workshopPack';
+import { buildAccessorySubmissionPack, buildDeskSubmissionPack, buildSubmissionPack } from './workshopPack';
 
 type SkinKey = keyof CatSkinConfig;
 
@@ -329,7 +331,11 @@ const importBtn = $<HTMLButtonElement>('#btn-import-pet');
 const fileInput = $<HTMLInputElement>('#ws-file-input');
 const paintHost = $<HTMLDivElement>('#ws-paint-host');
 
-const engine = new KeyShibaEngine(canvas, { embedded: true, allowDeepSleepFreeze: false });
+const engine = new KeyShibaEngine(canvas, {
+  embedded: true,
+  allowDeepSleepFreeze: false,
+  stablePreview: true,
+});
 
 type RenderMode = '2d' | '3d';
 let renderMode: RenderMode = '2d';
@@ -338,6 +344,11 @@ let engine3dLoading = false;
 
 let skin: CatSkinConfig = cloneSkin(DEFAULT_SKIN);
 let worn: PetAccessory[] = [];
+
+/** 工坊预览专用：让腮红颜色改动立刻可见；不写回皮肤，也不进入导出/投稿数据。 */
+function previewSkin(): CatSkinConfig {
+  return skin.blushAlways ? skin : { ...skin, blushAlways: true };
+}
 let currentTab = 'fur';
 let history: string[] = [JSON.stringify({ skin, worn })];
 let cursor = 0;
@@ -360,6 +371,10 @@ let submissionDescription = '';
 // 自捏键鼠在启动时先注册，下面的 localStorage 恢复才能命中自定义 id。
 let customDeskRecords = loadCustomDesks();
 for (const record of customDeskRecords) registerCustomDesk(record);
+// 社区审核通过的键鼠：注册成运行时皮肤，广场里可换、不可删（不写 localStorage）。
+for (const desk of COMMUNITY_DESKS) {
+  registerCustomDesk({ id: desk.id, name: desk.name, look: desk.look, createdAt: desk.createdAt });
+}
 /** 自捏编辑器待保存的配色/图案：面板切标签会重建 DOM，编辑态提到模块级才不会丢。 */
 let draftDeskLook: DeskLook | null = null;
 
@@ -373,6 +388,8 @@ try {
 let accessoryCategory: 'all' | 'headTop' | 'face' | 'neck' | 'tailTip' = 'all';
 let accessoryQuery = '';
 let customAccessories: AccessoryEntry[] = [];
+/** 社区配饰 id 集合：广场卡片据此加「社区投稿」标。 */
+const COMMUNITY_ACCESSORY_IDS = new Set(COMMUNITY_ACCESSORIES.map((entry) => entry.id));
 let customAccGrid: HTMLDivElement | null = null;
 
 // —— 当前猫草稿（localStorage）——
@@ -790,9 +807,14 @@ function builtinTemplateCount(): number {
   ).length;
 }
 
-/** 饰品总数 = 图鉴内置 + 本机自制，三个广场页签与侧栏共用同一个口径。 */
+/** 饰品总数 = 图鉴内置 + 社区投稿 + 本机自制，三个广场页签与侧栏共用同一个口径。 */
 function totalAccessories(): number {
-  return ACCESSORIES.length + customAccessories.length;
+  return ACCESSORIES.length + COMMUNITY_ACCESSORIES.length + customAccessories.length;
+}
+
+/** 键鼠总数 = 内置套 + 社区投稿 + 本机自捏。 */
+function totalKeyboards(): number {
+  return DESK_SKIN_ORDER.length + customDeskRecords.length + COMMUNITY_DESKS.length;
 }
 
 function syncCounts(): void {
@@ -806,7 +828,7 @@ function syncCounts(): void {
   apply('nav-count-gallery', presetCount);
   apply('nav-count-accessories', accessoryCount);
   apply('nav-count-preset', templateCount);
-  apply('nav-count-keyboards', DESK_SKIN_ORDER.length + customDeskRecords.length);
+  apply('nav-count-keyboards', totalKeyboards());
   apply('stat-preset', presetCount);
   apply('stat-accessories', accessoryCount);
   apply('stat-preset-template', templateCount);
@@ -848,8 +870,9 @@ function swapPet(next: CatSkinConfig, opts: { keepName?: boolean; keepKeyboard?:
 }
 
 function applySkin(): void {
-  engine.setCatAppearance('black', skin);
-  engine3d?.setCatSkin({ ...skin, accessories: worn });
+  const preview = previewSkin();
+  engine.setCatAppearance('black', preview);
+  engine3d?.setCatSkin({ ...preview, accessories: worn });
   refreshBakedLook();
   syncPartTextures();
   updateStageSize();
@@ -929,8 +952,8 @@ async function ensureEngine3d(): Promise<KeyShibaEngine3D | null> {
   engine3dLoading = true;
   try {
     const mod = await import('./catEngine3d');
-    const next = new mod.KeyShibaEngine3D(canvas3d, { embedded: true });
-    next.setCatSkin({ ...skin, accessories: worn });
+    const next = new mod.KeyShibaEngine3D(canvas3d, { embedded: true, stablePreview: true });
+    next.setCatSkin({ ...previewSkin(), accessories: worn });
     next.setPartTextures(currentPartTextureState());
     next.setDeskSkin(keyboardSkin, keyboardSkin, true);
     engine3d = next;
@@ -1297,6 +1320,8 @@ function renderPanelInner(): void {
 const COMMUNITY_REPO = 'https://github.com/luckzhangfengbo/Keyshiba';
 const COMMUNITY_API = 'https://api.github.com/repos/luckzhangfengbo/Keyshiba';
 const SUBMISSION_ISSUE_URL = `${COMMUNITY_REPO}/issues/new?template=submit-skin.yml`;
+const ACCESSORY_ISSUE_URL = `${COMMUNITY_REPO}/issues/new?template=submit-accessory.yml`;
+const DESK_ISSUE_URL = `${COMMUNITY_REPO}/issues/new?template=submit-desk.yml`;
 
 /** 把投稿信息拼进 Issue 正文，表单里已预填 title/body，用户补上附件即可。 */
 function buildIssueBody(info: { title: string; author: string; description: string; tags: string[]; packFile: string }): string {
@@ -1311,7 +1336,15 @@ function buildIssueBody(info: { title: string; author: string; description: stri
   return lines.join('\n\n');
 }
 
-function openSubmissionIssue(info: { title: string; author: string; description: string; tags: string[]; packFile: string }): string {
+interface SubmissionIssueInfo {
+  title: string;
+  author: string;
+  description: string;
+  tags: string[];
+  packFile: string;
+}
+
+function openSubmissionIssue(info: SubmissionIssueInfo): string {
   const params = new URLSearchParams({
     title: `[投稿] ${info.title}`,
     body: buildIssueBody(info),
@@ -1319,6 +1352,25 @@ function openSubmissionIssue(info: { title: string; author: string; description:
   const url = `${SUBMISSION_ISSUE_URL}&${params.toString()}`;
   window.open(url, '_blank', 'noopener,noreferrer');
   return url;
+}
+
+/** 配饰 / 键鼠共用：换模板地址和标题前缀，正文结构一致。 */
+function openTypedSubmissionIssue(baseUrl: string, prefix: string, info: SubmissionIssueInfo): string {
+  const params = new URLSearchParams({
+    title: `${prefix} ${info.title}`,
+    body: buildIssueBody(info),
+  });
+  const url = `${baseUrl}&${params.toString()}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return url;
+}
+
+function openAccessorySubmissionIssue(info: SubmissionIssueInfo): string {
+  return openTypedSubmissionIssue(ACCESSORY_ISSUE_URL, '[投稿-配饰]', info);
+}
+
+function openDeskSubmissionIssue(info: SubmissionIssueInfo): string {
+  return openTypedSubmissionIssue(DESK_ISSUE_URL, '[投稿-键鼠]', info);
 }
 
 // —— 投稿审核状态（读 GitHub 公开 API，无需登录） ——
@@ -1544,7 +1596,7 @@ function buildGalleryPanel(): HTMLElement {
     ['gallery', '皮肤广场', plazaPresets.length],
     ['preset', '模板', builtinTemplateCount()],
     ['accessories', '饰品广场', totalAccessories()],
-    ['keyboards', '键盘广场', DESK_SKIN_ORDER.length + customDeskRecords.length],
+    ['keyboards', '键盘广场', totalKeyboards()],
   ] as const) {
     const tab = document.createElement('button');
     tab.type = 'button';
@@ -1962,6 +2014,90 @@ function createCustomDeskCard(record: CustomDeskRecord): HTMLElement {
   return card;
 }
 
+/** 社区审核通过的键鼠卡片：可换上、不可删（数据随插件发布，不写本机存储）。 */
+function createCommunityDeskCard(desk: (typeof COMMUNITY_DESKS)[number]): HTMLElement {
+  const card = document.createElement('article');
+  card.className = 'wk-card wk-community-card';
+  card.dataset.id = desk.id;
+  card.setAttribute('role', 'button');
+  card.tabIndex = 0;
+  card.setAttribute('aria-label', `换上社区键鼠「${desk.name}」`);
+
+  const media = document.createElement('div');
+  media.className = 'wk-media';
+  if (desk.previewUrl) {
+    const img = document.createElement('img');
+    img.className = 'wk-preview';
+    img.loading = 'lazy';
+    img.alt = desk.name;
+    img.src = desk.previewUrl;
+    media.appendChild(img);
+  } else {
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 220;
+    canvas.className = 'wk-preview';
+    drawDeskLookThumb(canvas, desk.look);
+    media.appendChild(canvas);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'wk-body';
+  const head = document.createElement('div');
+  head.className = 'wk-head';
+  const name = document.createElement('h3');
+  name.className = 'wk-name';
+  name.textContent = desk.name;
+  const badge = document.createElement('span');
+  badge.className = 'wk-badge';
+  badge.textContent = '已换上';
+  badge.hidden = desk.id !== keyboardSkin;
+  head.append(name, badge);
+  const byline = document.createElement('div');
+  byline.className = 'wk-byline';
+  byline.textContent = `制作：${desk.author} · 社区投稿`;
+  const desc = document.createElement('p');
+  desc.className = 'wk-desc';
+  desc.textContent = desk.description;
+  const tags = document.createElement('div');
+  tags.className = 'ws-card-tags';
+  for (const tag of desk.tags.slice(0, 3)) {
+    const chip = document.createElement('span');
+    chip.className = 'ws-card-tag';
+    chip.textContent = `#${tag}`;
+    tags.appendChild(chip);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'wk-actions';
+  const apply = document.createElement('button');
+  apply.type = 'button';
+  apply.className = 'wk-apply';
+  apply.textContent = desk.id === keyboardSkin ? '已换上' : '换上这套';
+  apply.disabled = desk.id === keyboardSkin;
+  actions.append(apply);
+  body.append(head, byline, desc, tags, actions);
+  card.append(media, body);
+  if (desk.id === keyboardSkin) card.classList.add('is-active');
+
+  const applySkin = (): void => {
+    applyKeyboardSkin(desk.id);
+    toast(`键盘换成「${desk.name}」了`);
+  };
+  apply.addEventListener('click', (event) => {
+    event.stopPropagation();
+    applySkin();
+  });
+  card.addEventListener('click', applySkin);
+  card.addEventListener('keydown', (event) => {
+    if (event.target !== card) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      applySkin();
+    }
+  });
+  return card;
+}
+
 type DeskColorKey = 'base' | 'deck' | 'key' | 'accent' | 'mouseBody' | 'mouseBorder' | 'wheel';
 
 /** 读取上传的桌垫图案：压到最长边 1280、转 JPEG 控制体积，回传 data URL。 */
@@ -2353,7 +2489,14 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
     syncCounts();
     renderPanel();
   });
-  actions.append(random, save);
+  const submitDesk = document.createElement('button');
+  submitDesk.type = 'button';
+  submitDesk.className = 'ws-btn ws-btn-ghost';
+  submitDesk.textContent = '投稿这套';
+  submitDesk.addEventListener('click', () => {
+    void publishDesk(sanitizeLook(look), name.value.trim() || '我的键鼠配色');
+  });
+  actions.append(random, submitDesk, save);
   root.append(head, nameRow, body, actions);
 
   // 初始同步一次，保证预置的造型/纹样按钮高亮正确
@@ -2385,7 +2528,7 @@ function buildKeyboardPanel(): HTMLElement {
     ['gallery', '皮肤广场', WORKSHOP_PRESETS.length + COMMUNITY_PRESETS.length],
     ['preset', '模板', builtinTemplateCount()],
     ['accessories', '饰品广场', totalAccessories()],
-    ['keyboards', '键盘广场', DESK_SKIN_ORDER.length + customDeskRecords.length],
+    ['keyboards', '键盘广场', totalKeyboards()],
   ] as const) {
     const tab = document.createElement('button');
     tab.type = 'button';
@@ -2573,6 +2716,18 @@ function buildKeyboardPanel(): HTMLElement {
       title: record.name,
       tags: ['自捏', '键鼠', '可改'],
       id: record.id,
+    });
+  }
+
+  for (const desk of COMMUNITY_DESKS) {
+    const card = createCommunityDeskCard(desk);
+    grid.appendChild(card);
+    cards.push({
+      node: card,
+      haystack: `${desk.name} ${desk.author} ${desk.tags.join(' ')} 社区投稿`.toLowerCase(),
+      title: desk.name,
+      tags: desk.tags,
+      id: desk.id,
     });
   }
 
@@ -2818,6 +2973,7 @@ function buildPackPanel(): HTMLElement {
 }
 
 function loadSubmission(record: SubmissionRecord): void {  try {
+    if (record.kind && record.kind !== 'skin') return;
     const pet = parseKspet(record.kspet);
     swapPet({ ...pet.skin, id: 'custom-draft', builtin: false }, { keepName: true, keepKeyboard: true, keepBg: true });
     worn = pet.accessories;
@@ -2834,6 +2990,36 @@ function loadSubmission(record: SubmissionRecord): void {  try {
   } catch (error) {
     toast(error instanceof Error ? error.message : '这条投稿读不了');
   }
+}
+
+/** 「我的投稿」里重新戴上一件投稿过的配饰。 */
+function applyAccessorySubmission(record: SubmissionRecord): void {
+  if (!record.accessoryPng || !record.accessoryAnchor) {
+    toast('这件配饰缺少图片数据');
+    return;
+  }
+  const anchor = record.accessoryAnchor as CatStickerAnchor;
+  registerStickerPng(record.id, record.accessoryPng, anchor, record.title);
+  const entry = stickerEntry(record.id);
+  if (!entry) {
+    toast('这件配饰读不出来');
+    return;
+  }
+  if (!accessoriesLayer?.isWorn(entry.id)) accessoriesLayer?.add(entry);
+  selectAccessory(entry.id);
+  toast(`戴上了「${record.title}」`);
+}
+
+/** 「我的投稿」里重新换上一套投稿过的键鼠配色。 */
+function applyDeskSubmission(record: SubmissionRecord): void {
+  if (!record.deskLook) {
+    toast('这套键鼠缺少配色数据');
+    return;
+  }
+  const id = `mine-desk-${record.id}`;
+  registerCustomDesk({ id, name: record.title, look: record.deskLook, createdAt: record.createdAt });
+  applyKeyboardSkin(id, true);
+  toast(`键盘换成「${record.title}」了`);
 }
 
 /** 独立的「我的投稿」页：本机投稿只有自己看得到；暗号模式额外显示 GitHub 全部投稿。 */
@@ -3029,21 +3215,37 @@ function buildMineCard(
   const card = document.createElement('article');
   card.className = isDemo ? 'ws-mine-card is-demo' : 'ws-mine-card';
 
-  // 缩略图放在卡片顶部：图是 168×176，横向小方块里根本看不清猫。
+  const kind = record.kind ?? 'skin';
+  // 缩略图放在卡片顶部：宠物用猫缩略图，配饰用 PNG，键鼠用配色缩略图。
   const media = document.createElement('span');
   media.className = 'ws-mine-media';
-  const img = document.createElement('img');
-  img.className = 'ws-card-thumb';
-  img.alt = '';
-  void requestCatThumb(record.skin)
-    .then((url) => {
-      if (!url) return;
-      img.src = url;
-      // .ws-card-thumb 默认 opacity: 0，必须落在 img 上才会淡入（之前加在 media 上，卡片永远是空的）。
-      img.classList.add('is-ready');
-    })
-    .catch(() => {});
-  media.appendChild(img);
+  if (kind === 'accessory' && record.accessoryPng) {
+    const accImg = document.createElement('img');
+    accImg.className = 'ws-card-thumb is-ready';
+    accImg.alt = '';
+    accImg.src = `data:image/png;base64,${record.accessoryPng}`;
+    media.appendChild(accImg);
+  } else if (kind === 'desk' && record.deskLook) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 336;
+    canvas.height = 176;
+    canvas.className = 'ws-card-thumb is-ready';
+    drawDeskLookThumb(canvas, record.deskLook);
+    media.appendChild(canvas);
+  } else {
+    const img = document.createElement('img');
+    img.className = 'ws-card-thumb';
+    img.alt = '';
+    void requestCatThumb(record.skin)
+      .then((url) => {
+        if (!url) return;
+        img.src = url;
+        // .ws-card-thumb 默认 opacity: 0，必须落在 img 上才会淡入（之前加在 media 上，卡片永远是空的）。
+        img.classList.add('is-ready');
+      })
+      .catch(() => {});
+    media.appendChild(img);
+  }
 
   const body = document.createElement('span');
   body.className = 'ws-mine-body';
@@ -3140,16 +3342,26 @@ function buildMineCard(
 
   const actions = document.createElement('span');
   actions.className = 'ws-mine-actions';
-  const load = mineIconButton('换上', 'apply', 'ws-mine-ico-btn is-primary');
-  load.addEventListener('click', () => loadSubmission(record));
-  const save = mineIconButton('下载', 'download');
-  save.addEventListener('click', () => downloadText(record.kspet, fileNameFor(record.title)));
   const remove = mineIconButton('删除', 'trash', 'ws-mine-ico-btn is-danger');
   remove.addEventListener('click', () => {
     if (!window.confirm(`删除投稿「${record.title}」？`)) return;
     void deleteSubmission(record.id).then(() => refreshMineSubmissions(host));
   });
-  actions.append(load, save, remove);
+  if (kind === 'accessory') {
+    const wear = mineIconButton('戴上', 'apply', 'ws-mine-ico-btn is-primary');
+    wear.addEventListener('click', () => applyAccessorySubmission(record));
+    actions.append(wear, remove);
+  } else if (kind === 'desk') {
+    const wear = mineIconButton('换上', 'apply', 'ws-mine-ico-btn is-primary');
+    wear.addEventListener('click', () => applyDeskSubmission(record));
+    actions.append(wear, remove);
+  } else {
+    const load = mineIconButton('换上', 'apply', 'ws-mine-ico-btn is-primary');
+    load.addEventListener('click', () => loadSubmission(record));
+    const save = mineIconButton('下载', 'download');
+    save.addEventListener('click', () => downloadText(record.kspet, fileNameFor(record.title)));
+    actions.append(load, save, remove);
+  }
   body.append(title, meta, track, actions);
   card.append(media, body);
 
@@ -3220,7 +3432,7 @@ function buildAccessoryPanel(): HTMLElement {
     ['gallery', '皮肤广场', WORKSHOP_PRESETS.length + COMMUNITY_PRESETS.length],
     ['preset', '模板', builtinTemplateCount()],
     ['accessories', '饰品广场', totalAccessories()],
-    ['keyboards', '键盘广场', DESK_SKIN_ORDER.length + customDeskRecords.length],
+    ['keyboards', '键盘广场', totalKeyboards()],
   ] as const) {
     const tab = document.createElement('button');
     tab.type = 'button';
@@ -3275,9 +3487,10 @@ function buildAccessoryPanel(): HTMLElement {
   grid.className = 'ws-acc-grid';
   const cards: { node: HTMLElement; anchor: AccessoryEntry['anchor']; haystack: string }[] = [];
 
-  for (const entry of ACCESSORIES) {
+  for (const entry of [...COMMUNITY_ACCESSORIES, ...ACCESSORIES]) {
+    const isCommunity = COMMUNITY_ACCESSORY_IDS.has(entry.id);
     const card = document.createElement('article');
-    card.className = 'ws-acc-card ws-acc-plaza-card';
+    card.className = `ws-acc-card ws-acc-plaza-card${isCommunity ? ' is-community' : ''}`;
     card.dataset.id = entry.id;
     card.title = entry.description || entry.title;
     card.tabIndex = 0;
@@ -3311,7 +3524,7 @@ function buildAccessoryPanel(): HTMLElement {
     head.append(title, likes);
     const byline = document.createElement('div');
     byline.className = 'ws-card-byline';
-    byline.textContent = `制作人：${entry.author}`;
+    byline.textContent = isCommunity ? `制作人：${entry.author} · 社区投稿` : `制作人：${entry.author}`;
     const desc = document.createElement('p');
     desc.className = 'ws-card-desc';
     desc.textContent = entry.description;
@@ -3512,7 +3725,21 @@ function renderCustomAccessoryCard(entry: AccessoryEntry): HTMLButtonElement {
   remove.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') drop(event);
   });
-  card.append(media, body, remove);
+  const submit = document.createElement('span');
+  submit.className = 'ws-custom-acc-submit';
+  submit.textContent = '投稿';
+  submit.title = '把这张配饰投稿到饰品广场（独立审核）';
+  submit.setAttribute('role', 'button');
+  submit.tabIndex = 0;
+  const submitItem = (event: Event): void => {
+    event.stopPropagation();
+    void publishAccessory(entry);
+  };
+  submit.addEventListener('click', submitItem);
+  submit.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') submitItem(event);
+  });
+  card.append(media, body, remove, submit);
   if (accessoriesLayer?.isWorn(entry.id)) card.classList.add('is-worn');
   card.addEventListener('click', () => {
     const added = accessoriesLayer?.toggle(entry) ?? false;
@@ -3735,7 +3962,10 @@ function renderField(field: Field): HTMLDivElement {
   btn.type = 'button';
   btn.className = 'ws-switch';
   btn.setAttribute('role', 'switch');
-  const on = Boolean(readSkin(skin, field.key));
+  const rawSwitch = readSkin(skin, field.key);
+  const on = field.key === 'tailStripes' && rawSwitch === undefined
+    ? skin.pattern === 'tabby'
+    : Boolean(rawSwitch);
   btn.setAttribute('aria-checked', on ? 'true' : 'false');
   if (on) btn.classList.add('active');
   btn.addEventListener('click', () => {
@@ -3859,8 +4089,10 @@ function buildCurrentKspet(id: string): KspetFile {
   // 超过 512KB 的部位贴图会被 buildKspet 静默丢弃，先提示用户别以为存进去了（问题 22）
   const dropped = partTextures ? oversizedPartTextureKeys(partTextures) : [];
   if (dropped.length) toast(`这些部位贴图超过 512KB，未写入文件：${dropped.join('、')}`);
-  // 键盘主题随 .kspet 一起带走：自捏配色带上完整 look，内置主题只带 id（问题 16）。
-  const customDesk = customDeskRecords.find((record) => record.id === keyboardSkin);
+  // 键盘主题随 .kspet 一起带走：自捏/社区配色带上完整 look，内置主题只带 id（问题 16）。
+  const customDesk =
+    customDeskRecords.find((record) => record.id === keyboardSkin) ??
+    COMMUNITY_DESKS.find((desk) => desk.id === keyboardSkin);
   const deskSkin = customDesk
     ? { id: customDesk.id, name: customDesk.name, look: customDesk.look }
     : { id: keyboardSkin };
@@ -3920,6 +4152,91 @@ async function publishPet(): Promise<void> {
     }
   } catch (error) {
     toast(error instanceof Error ? error.message : '投稿失败，请重试');
+  }
+}
+
+/** 投稿一件自制配饰：PNG + 当前摆位，独立走配饰审核。 */
+async function publishAccessory(entry: AccessoryEntry): Promise<void> {
+  try {
+    const dataUrl = entry.sourceUrl;
+    if (!dataUrl.startsWith('data:image/png')) {
+      toast('只有你自己上传的配饰可以投稿（内置/社区配饰归原作者）');
+      return;
+    }
+    const png = dataUrl.slice(dataUrl.indexOf(',') + 1);
+    const wornItem = accessoriesLayer?.get(entry.id);
+    const anchor = (wornItem?.anchor ?? entry.anchor) as CatStickerAnchor;
+    const transform = wornItem
+      ? { offsetX: wornItem.offsetX, offsetY: wornItem.offsetY, scale: wornItem.scale, rotation: wornItem.rotation }
+      : { offsetX: entry.offsetX, offsetY: entry.offsetY, scale: entry.scale, rotation: entry.rotation };
+    const author = authorInput.value.trim() || tr('匿名铲屎官');
+    const tags = ['配饰', ANCHOR_LABELS[anchor] ?? anchor];
+    const pack = buildAccessorySubmissionPack(
+      {
+        title: entry.title,
+        author,
+        description: submissionDescription,
+        tags,
+        anchor,
+        ...transform,
+        png,
+      },
+      getLang(),
+    );
+    downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
+    const record: SubmissionRecord = {
+      id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      kind: 'accessory',
+      title: entry.title,
+      author,
+      description: submissionDescription,
+      tags,
+      createdAt: new Date().toISOString(),
+      kspet: '',
+      skin: { ...previewSkin() },
+      accessoryCount: 0,
+      accessoryPng: png,
+      accessoryAnchor: anchor,
+    };
+    await addSubmission(record);
+    openAccessorySubmissionIssue({ title: entry.title, author, description: submissionDescription, tags, packFile: pack.fileName });
+    toast('配饰投稿包已下载，表单已打开：把 zip 拖进附件提交即可');
+    if (currentTab === 'mine') renderPanel();
+  } catch (error) {
+    toast(error instanceof Error ? error.message : '配饰投稿失败，请重试');
+  }
+}
+
+/** 投稿一套键鼠配色：纯 JSON，独立走键鼠审核。 */
+async function publishDesk(look: DeskLook, name: string): Promise<void> {
+  try {
+    const author = authorInput.value.trim() || tr('匿名铲屎官');
+    const title = name.trim() || '我的键鼠配色';
+    const tags = ['键鼠'];
+    const pack = buildDeskSubmissionPack(
+      { title, author, description: submissionDescription, tags, look },
+      getLang(),
+    );
+    downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
+    const record: SubmissionRecord = {
+      id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      kind: 'desk',
+      title,
+      author,
+      description: submissionDescription,
+      tags,
+      createdAt: new Date().toISOString(),
+      kspet: '',
+      skin: { ...previewSkin() },
+      accessoryCount: 0,
+      deskLook: look,
+    };
+    await addSubmission(record);
+    openDeskSubmissionIssue({ title, author, description: submissionDescription, tags, packFile: pack.fileName });
+    toast('键鼠投稿包已下载，表单已打开：把 zip 拖进附件提交即可');
+    if (currentTab === 'mine') renderPanel();
+  } catch (error) {
+    toast(error instanceof Error ? error.message : '键鼠投稿失败，请重试');
   }
 }
 
@@ -4254,12 +4571,13 @@ const GUIDE_SECTIONS: GuideSection[] = [
     id: 'publish',
     tab: '投稿指南',
     title: '投稿指南',
-    intro: '捏完就能分享：本地自己用走「保存」，想上架广场走「投稿」，三步就能提审。',
+    intro: '宠物、配饰、键鼠分开投稿、分开审核、分开上架：宠物进皮肤广场，配饰进饰品广场，键鼠进键盘广场，互不打包。',
     steps: [
-      { title: '1 · 捏猫并取名字', text: '顶栏填「名字」「作者」，模板选底子再调毛色/花纹/脸型/眼睛/尾巴；饰品和键盘配色也能一起带上。', view: 'preset', action: '去挑模板' },
-      { title: '2 · 本地先用 / 打包', text: '只想自己玩：点顶栏「保存」下载 .kspet，拖进宠物窗口即可。想投稿：进「投稿包」页填简介并下载 zip。', view: 'pack', action: '打开投稿包' },
-      { title: '3 · 提交到 GitHub', text: '点「投稿到广场」会打开投稿表单并填好作品信息，把刚下载的 zip 拖进附件提交即可（需 GitHub 登录）。', view: 'pack', action: '去投稿' },
-      { title: '4 · 追踪审核', text: '审核由管理员在 GitHub 处理，通过后上架广场。提交后把 Issue 链接贴回侧栏「我的投稿」，就能随时看进度。', view: 'mine', action: '看我的投稿' },
+      { title: '1 · 捏猫并取名字', text: '顶栏填「名字」「作者」，模板选底子再调毛色/花纹/脸型/眼睛/尾巴。', view: 'preset', action: '去挑模板' },
+      { title: '2 · 宠物投稿', text: '想上架宠物：进「投稿包」填简介，下载 zip 后点「投稿到广场」，把 zip 拖进附件提交；通过后进皮肤广场。', view: 'pack', action: '打开投稿包' },
+      { title: '3 · 配饰单独投稿', text: '想上架配饰：在「饰品 → 自制饰品」里点这件饰品的「投稿」，下载配饰 zip 并在配饰表单里提交；单独审核，只进饰品广场。', view: 'accessories', action: '去饰品广场' },
+      { title: '4 · 键鼠单独投稿', text: '想上架键鼠：在「键盘 → 自捏键鼠」编辑器点「投稿这套」，下载键鼠 zip 并在键鼠表单里提交；单独审核，只进键盘广场。', view: 'keyboards', action: '去键盘广场' },
+      { title: '5 · 追踪审核', text: '三种投稿提交后，把各自的 Issue 链接贴回「我的投稿」，可分别查看待审核 / 已通过 / 已上架状态。', view: 'mine', action: '看我的投稿' },
     ],
   },
   {
@@ -4284,7 +4602,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       { title: '1 · 进饰品页', text: '侧栏「饰品」里有四个挂点：头顶、脸部、颈部、尾尖；先选要戴的位置。', view: 'accessories', action: '去饰品页' },
       { title: '2 · 试戴现成的', text: '点卡片试戴 / 再点取下；选中后拖动手柄可以旋转、缩放、微调位置。', view: 'accessories', action: '去试戴' },
       { title: '3 · 上传白底 PNG', text: '在「自制饰品」区选挂点后上传 PNG，工具会自动去底并加进图库。', view: 'accessories', action: '去上传' },
-      { title: '4 · 一起打包', text: '自捏饰品会跟着这只猫写进投稿包和 .kspet，可以分享给别人。', view: 'pack', action: '去打包' },
+      { title: '4 · 投稿配饰', text: '想分享就走配饰独立投稿：在「自制饰品」里点这件饰品的「投稿」，下载 zip 并在打开的表单里提交；通过后进饰品广场（与宠物分开审核）。', view: 'accessories', action: '去投稿' },
     ],
   },
   {
@@ -4296,7 +4614,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       { title: '1 · 逛键盘广场', text: '侧栏「键盘」进来，卡片上有键盘大图、配色、标签和「换上这套」。', view: 'keyboards', action: '去键盘广场' },
       { title: '2 · 搜一搜、筛一筛', text: '顶部搜索名字/简介/标签，胶囊按标签筛，排序还能让「已换上优先」。', view: 'keyboards', action: '去筛选' },
       { title: '3 · 看它敲键盘', text: '预览区「试玩」能看它敲键盘的 9 个动作，配色会跟着换。', view: 'keyboards', action: '回键盘广场' },
-      { title: '4 · 打包分享', text: '键盘配色会写进投稿包；保存 .kspet 时也会把当前键盘主题一起带上。', view: 'pack', action: '去打包' },
+      { title: '4 · 投稿键鼠', text: '想分享就走键鼠独立投稿：在「自捏键鼠」编辑器点「投稿这套」，下载 zip 并在打开的表单里提交；通过后进键盘广场（与宠物分开审核）。', view: 'keyboards', action: '去投稿' },
     ],
   },
   {
@@ -4311,7 +4629,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       { title: '4 · 玩桌垫纹样', text: '10 种程序化纹样任选，或选「无桌垫」；桌垫底色单独调，纹样配色跟着你的强调键走。', view: 'keyboards', action: '去挑桌垫' },
       { title: '5 · 分体键盘与腕托', text: '勾「分体键盘」变左右分体 + 螺旋线，勾「腕托」加同色托板，2D/3D 都同步。', view: 'keyboards', action: '去试试' },
       { title: '6 · 上传自己的图片', text: '在「上传自己的图案」里点选或拖进 PNG/JPG/WEBP，会铺满桌垫背景；点「清除图案」还原。', view: 'keyboards', action: '去上传' },
-      { title: '7 · 保存并换上', text: '取个方案名点「保存并换上」，进本机图库；想分享就走投稿包，键盘主题会一起带上。', view: 'pack', action: '去打包' },
+      { title: '7 · 保存并投稿', text: '取个方案名点「保存并换上」进本机图库；想上架就点「投稿这套」，走键鼠独立审核、进键盘广场。', view: 'keyboards', action: '去保存 / 投稿' },
     ],
   },
 ];

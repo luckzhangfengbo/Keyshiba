@@ -1733,6 +1733,8 @@ export class KeyShibaEngine3D {
   private collarId: CollarColorId = 'none';
   private chromaKeyBg: string | null = null;
   private embedded = false;
+  /** 工坊预览：禁用会闭眼/改尾姿的自动睡眠与 idle 小剧场，保证控件改动始终可见。 */
+  private stablePreview = false;
   private renderScale = 1.0;
   private tailKeyMode: TailKeyMode = 'smart';
   private tailKeyIdSet = new Set<string>(DEFAULT_TAIL_KEY_IDS);
@@ -2060,9 +2062,13 @@ export class KeyShibaEngine3D {
     this.wakeRendering();
   };
 
-  constructor(canvas: HTMLCanvasElement, options?: { embedded?: boolean; stageHost?: HandoverStageHost }) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    options?: { embedded?: boolean; stageHost?: HandoverStageHost; stablePreview?: boolean },
+  ) {
     this.canvas = canvas;
     this.embedded = Boolean(options?.embedded);
+    this.stablePreview = Boolean(options?.stablePreview);
     if (!this.embedded && options?.stageHost) {
       this.desktopStage = new HandoverStage(options.stageHost, canvas, () => {
         if (!this.disposed) this.resize();
@@ -3480,11 +3486,8 @@ export class KeyShibaEngine3D {
     if (this.tailShape === 'default' && this.tailLengthScale === 1) return;
     const stub = this.tailShape === 'stub';
     // A docked tail is a tiny nub, NOT a scaled-down full cat tail.
-    const ls = this.tailShape === 'default'
-      ? 1
-      : stub
-        ? Math.min(this.tailLengthScale, 0.30)
-        : this.tailLengthScale;
+    // 其它尾型（含 default）都要响应尾长控件，不能把 default 固定成 1。
+    const ls = stub ? Math.min(this.tailLengthScale, 0.30) : this.tailLengthScale;
     if (ls !== 1) {
       const k = mix(1, ls, w);
       pt.x = root.x + (pt.x - root.x) * k;
@@ -9011,7 +9014,7 @@ export class KeyShibaEngine3D {
       this.petting ||
       (this.desk.pad.enabled && this.desk.pad.points.length > 0) ||
       (this.idleAct !== null && ['doze', 'yawn', 'stretch', 'groom', 'knead'].includes(this.idleAct.kind));
-    if (!this.asleep && !this.privacyMode && !blockingSleep && idleSec > sleepAfterSec) {
+    if (!this.asleep && !this.privacyMode && !this.stablePreview && !blockingSleep && idleSec > sleepAfterSec) {
       this.asleep = true;
       this.isCross = false;
       this.idleAct = null;
@@ -9089,7 +9092,8 @@ export class KeyShibaEngine3D {
       !petActive &&
       !this.treatActive &&
       !this.isCross &&
-      !curiousNow
+      !curiousNow &&
+      !this.stablePreview
     ) {
       const hour = new Date().getHours();
       const isLateNight = hour >= 23 || hour < 5;
@@ -9784,7 +9788,8 @@ export class KeyShibaEngine3D {
 
     const pal = this.currentPalette;
     const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
-    const shineAmt = pal?.eyeCatchlight ? 1.0 + sparkleBoost * 0.20 : Math.min(1.16, sparkleBoost * 1.25);
+    // 关闭高光就是关闭：情绪 sparkle 不能再把已关闭的高光画回来。
+    const shineAmt = pal?.eyeCatchlight === false ? 0 : 1.0 + sparkleBoost * 0.20;
 
     for (const e of this.eyes) {
       e.blush.visible = showBlush;

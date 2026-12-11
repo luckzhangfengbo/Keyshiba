@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createZip, crc32 } from '../src/zipWriter.ts';
-import { buildSubmissionPack, readmeText } from '../src/workshopPack.ts';
+import {
+  buildAccessorySubmissionPack,
+  buildDeskSubmissionPack,
+  buildSubmissionPack,
+  readmeText,
+} from '../src/workshopPack.ts';
 
 const decoder = new TextDecoder();
 
@@ -111,4 +116,69 @@ test('pack: 传入简介时 meta.json 与 pack.meta 都带上它', () => {
   assert.equal(pack.meta.description, description);
   assert.match(readmeText(pack.meta, 'zh'), new RegExp(`简介：${description}`));
   assert.match(readmeText(pack.meta, 'en'), new RegExp(`Description: ${description}`));
+});
+
+test('pack: 配饰投稿包含 PNG 与摆位元信息', () => {
+  const pack = buildAccessorySubmissionPack({
+    title: '像素墨镜',
+    author: '测试员',
+    description: '戴上有光',
+    tags: ['眼镜', '像素风'],
+    anchor: 'face',
+    offsetX: 4,
+    offsetY: -6,
+    scale: 1.25,
+    rotation: 12,
+    png: 'aGVsbG8=',
+    createdAt: new Date('2026-01-02T03:04:05.000Z'),
+  });
+  assert.equal(pack.fileName, '像素墨镜-accessory.zip');
+  const entries = readZip(pack.zip);
+  assert.deepEqual(
+    entries.map((entry) => entry.name).sort(),
+    ['README.txt', 'accessory.png', 'meta.json'].sort(),
+  );
+  assert.equal(entries.find((entry) => entry.name === 'accessory.png').text, 'hello');
+  const meta = JSON.parse(entries.find((entry) => entry.name === 'meta.json').text);
+  assert.equal(meta.format, 'keyshiba-accessory');
+  assert.equal(meta.anchor, 'face');
+  assert.equal(meta.scale, 1.25);
+  assert.equal(pack.meta.anchor, 'face');
+});
+
+test('pack: 键鼠投稿包含 desk.json 与元信息，无需图片', () => {
+  const look = {
+    base: '#1a1a1f',
+    deck: '#242429',
+    key: '#f7f6f0',
+    accent: '#f7b329',
+    mouseBody: '#f4f2ec',
+    mouseBorder: '#242429',
+    wheel: '#f5b029',
+    darkText: true,
+    mouseShape: 'oval',
+    keyboardShape: 'classic',
+    matMotif: 'dots',
+    matBase: '#f1ede4',
+    split: false,
+    wristRest: false,
+  };
+  const pack = buildDeskSubmissionPack({
+    title: '深海夜航',
+    author: '测试员',
+    tags: ['深色'],
+    look,
+    createdAt: new Date('2026-01-02T03:04:05.000Z'),
+  });
+  assert.equal(pack.fileName, '深海夜航-desk.zip');
+  const entries = readZip(pack.zip);
+  assert.deepEqual(
+    entries.map((entry) => entry.name).sort(),
+    ['README.txt', 'desk.json', 'meta.json'].sort(),
+  );
+  const desk = JSON.parse(entries.find((entry) => entry.name === 'desk.json').text);
+  assert.equal(desk.keyboardShape, 'classic');
+  const meta = JSON.parse(entries.find((entry) => entry.name === 'meta.json').text);
+  assert.equal(meta.format, 'keyshiba-desk');
+  assert.equal(meta.title, '深海夜航');
 });
