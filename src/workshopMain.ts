@@ -70,7 +70,7 @@ interface SegOption {
 }
 
 type Field =
-  | { kind: 'color'; key: SkinKey; label: string }
+  | { kind: 'color'; key: SkinKey; label: string; follow?: SkinKey[] }
   | { kind: 'range'; key: SkinKey; label: string; min: number; max: number; step: number; digits?: number }
   | { kind: 'seg'; key: SkinKey; label: string; options: SegOption[] }
   | { kind: 'switch'; key: SkinKey; label: string };
@@ -251,8 +251,15 @@ const TABS: Tab[] = [
     build: () => [
       {
         fields: [
-          { kind: 'color', key: 'eyeColorTop', label: '瞳色上' },
-          { kind: 'color', key: 'eyeColorBottom', label: '瞳色下' },
+          { kind: 'color', key: 'eyeColorTop', label: '左眼瞳色上' },
+          { kind: 'color', key: 'eyeColorBottom', label: '左眼瞳色下' },
+          { kind: 'color', key: 'rightEyeColorTop', label: '右眼瞳色上', follow: ['eyeColorTop'] },
+          {
+            kind: 'color',
+            key: 'rightEyeColorBottom',
+            label: '右眼瞳色下',
+            follow: ['eyeColorBottom', 'eyeColorTop'],
+          },
           { kind: 'color', key: 'pupilColor', label: '瞳孔' },
           { kind: 'seg', key: 'pupilShape', label: '瞳孔形状', options: PUPIL_OPTIONS },
         ],
@@ -4045,7 +4052,16 @@ function renderField(field: Field): HTMLDivElement {
 
   if (field.kind === 'color') {
     const raw = readSkin(skin, field.key);
-    const fallback = typeof readSkin(skin, 'furColor') === 'string' ? (readSkin(skin, 'furColor') as string) : '#000000';
+    const followSource = field.follow
+      ?.map((key) => readSkin(skin, key))
+      .find((value) => typeof value === 'string' && value.length > 0);
+    const furColor = readSkin(skin, 'furColor');
+    const fallback =
+      typeof followSource === 'string'
+        ? followSource
+        : typeof furColor === 'string' && furColor
+          ? furColor
+          : '#000000';
     const current = hexToInput(raw, fallback);
     const defined = typeof raw === 'string' && raw.length > 0;
 
@@ -4059,17 +4075,35 @@ function renderField(field: Field): HTMLDivElement {
 
     const hex = document.createElement('span');
     hex.className = 'ws-hex';
-    hex.textContent = defined ? current : '跟随';
+    hex.textContent = defined ? current : field.follow ? '跟随左眼' : '跟随';
+
+    let followBtn: HTMLButtonElement | null = null;
+    if (field.follow?.length) {
+      followBtn = document.createElement('button');
+      followBtn.type = 'button';
+      followBtn.className = 'ws-btn ws-btn-ghost ws-eye-follow';
+      followBtn.textContent = '跟随左眼';
+      followBtn.title = '清除右眼独立配色，恢复成与左眼一致';
+      followBtn.hidden = !defined;
+      followBtn.addEventListener('click', () => {
+        delete (skin as unknown as Record<string, unknown>)[field.key as string];
+        applySkin();
+        pushHistory();
+        renderPanel();
+      });
+    }
 
     input.addEventListener('input', () => {
       writeSkin(skin, field.key, input.value);
       hex.textContent = input.value;
       swatch.classList.remove('is-inherit');
+      if (followBtn) followBtn.hidden = false;
       applySkin();
     });
     input.addEventListener('change', () => pushHistory());
 
     control.append(swatch, hex);
+    if (followBtn) control.append(followBtn);
     return row;
   }
 

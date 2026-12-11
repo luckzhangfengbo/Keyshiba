@@ -11,6 +11,7 @@ import {
   serializeKspet,
   uniqueCatId,
 } from '../src/kspet.ts';
+import { resolveCustomSkin } from '../src/catSkins.ts';
 import { adoptImportedDeskSkin } from '../src/customDeskSkins.ts';
 import { isDeskSkinId } from '../src/deskSkins.ts';
 import { WORKSHOP_PRESETS } from '../src/workshopPresets.ts';
@@ -38,6 +39,30 @@ test('kspet: build → serialize → parse 往返一致', () => {
   assert.equal(back.skin.headWidth, 1.1);
   assert.equal(back.accessories.length, 1);
   assert.equal(back.accessories[0].anchor, 'headTop');
+});
+
+test('kspet: 异瞳左右眼配色往返保留，旧存档自动跟随左眼', () => {
+  const pet = buildKspet({
+    name: '异瞳',
+    skin: {
+      ...baseSkin,
+      eyeColorTop: '#123456',
+      eyeColorBottom: '#654321',
+      rightEyeColorTop: '#ffaa00',
+      rightEyeColorBottom: '#ffcc99',
+    },
+  });
+  const back = parseKspet(serializeKspet(pet));
+  assert.equal(back.skin.eyeColorTop, '#123456');
+  assert.equal(back.skin.rightEyeColorTop, '#ffaa00');
+  assert.equal(back.skin.rightEyeColorBottom, '#ffcc99');
+
+  const legacy = parseKspet(JSON.stringify({ format: 'kspet', version: 1, skin: baseSkin }));
+  assert.equal(legacy.skin.rightEyeColorTop, undefined);
+  const resolved = resolveCustomSkin(legacy.skin);
+  assert.equal(resolved.eyeColorTop, '#7cb6ef');
+  assert.equal(resolved.rightEyeColorTop, '#7cb6ef');
+  assert.equal(resolved.rightEyeColorBottom, '#7cb6ef');
 });
 
 test('kspet: 狗形态、头饰、眉型往返保留，非法值被丢掉', () => {

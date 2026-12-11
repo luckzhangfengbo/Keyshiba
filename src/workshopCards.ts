@@ -40,6 +40,8 @@ function cacheKey(skin: CatSkinConfig, accessories?: PetAccessory[]): string {
     skin.tailShape ?? '',
     skin.eyeColorTop ?? '',
     skin.eyeColorBottom ?? '',
+    skin.rightEyeColorTop ?? '',
+    skin.rightEyeColorBottom ?? '',
     accKey,
   ].join('|');
 }

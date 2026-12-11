@@ -587,6 +587,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.ws-eye-follow {
+  height: 24px;
+  margin-left: 6px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
 .ws-range {
   flex: 1 1 auto;
   min-width: 96px;

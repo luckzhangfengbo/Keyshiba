@@ -276,8 +276,8 @@ export function createExplodeStudio(opts: ExplodeStudioOptions): ExplodeStudio {
     switch (key) {
       case 'leftEar':
       case 'rightEar': return pick(s.earOuterColor, s.furColor);
-      case 'leftIris':
-      case 'rightIris': return pick(s.eyeColorTop, '#7cb6ef');
+      case 'leftIris': return pick(s.eyeColorTop, '#7cb6ef');
+      case 'rightIris': return pick(s.rightEyeColorTop, pick(s.eyeColorTop, '#7cb6ef'));
       case 'leftArm':
       case 'rightArm':
       case 'hindLeg': return pick(s.armColor, s.furColor);

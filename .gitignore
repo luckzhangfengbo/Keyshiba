@@ -40,3 +40,5 @@ release-v*/
 promo/_*
 # 本地临时参考仓库
 .tmp-*/
+
+generated-videos/
