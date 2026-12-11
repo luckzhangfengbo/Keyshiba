@@ -3,9 +3,12 @@
 
   <h1>KeyShiba 码字柴 — 开源 2D / 3D 桌面打字伙伴 &amp; AI 编程伴侣</h1>
 
+  <a href="#workshop"><img src="docs/screenshots/workshop-hero.png" alt="宠物工坊：实时捏猫、佩戴饰品、社区预设与键鼠广场" width="820" /></a>
+  <p><sub>上图：浏览器打开 <a href="https://luckzhangfengbo.github.io/Keyshiba/workshop/">宠物工坊</a> 即可捏猫、试戴社区饰品、一键换上广场作品；改完导出 <code>.kspet</code> 拖到桌面宠物身上即生效</sub></p>
+
   <p>
-    <strong>免费开源的透明置顶桌面宠物 · 按哪个键爪子就落在哪个键上 · 十一位伙伴轮班上岗 · 实时显示 AI Agent 任务进度 · 输密码自动捂眼 · OBS 免抠像直播源</strong><br />
-    <sub>轻量 Rust + Tauri v2 打造 · 2D 矢量手绘 / 3D 体积光影双引擎 · 65 / 98 / 108 / MacBook 四套真实键位 · 一条指令捏出自家伙伴 · 右键即复制 MCP 配置 · 键盘敲满 500 下出海钓鱼</sub>
+    <strong>免费开源的透明置顶桌面宠物 · 按哪个键爪子就落在哪个键上 · 🧪 宠物工坊在线捏猫 + 121 预设 / 116 饰品 · 实时显示 AI Agent 任务进度 · 输密码自动捂眼 · OBS 免抠像直播源</strong><br />
+    <sub>轻量 Rust + Tauri v2 打造 · 2D 矢量手绘 / 3D 体积光影双引擎 · 65 / 98 / 108 / MacBook 四套真实键位 · 浏览器捏完拖张 .kspet 就上桌 · 右键即复制 MCP 配置 · 键盘敲满 500 下出海钓鱼</sub>
   </p>
 
   <p>
@@ -24,12 +27,12 @@
   </p>
 
   <p>
+    <a href="#workshop"><strong>🧪 宠物工坊</strong></a> &nbsp;·&nbsp;
     <a href="#overview"><strong>🎬 一眼看懂</strong></a> &nbsp;·&nbsp;
     <a href="#fishing"><strong>⛵ 帆船钓鱼</strong></a> &nbsp;·&nbsp;
     <a href="#mcp"><strong>✦ AI 伴侣 / MCP</strong></a> &nbsp;·&nbsp;
     <a href="#features"><strong>✨ 核心特性</strong></a> &nbsp;·&nbsp;
     <a href="#skins"><strong>🎨 皮肤套装</strong></a> &nbsp;·&nbsp;
-    <a href="#workshop"><strong>🧪 宠物工坊</strong></a> &nbsp;·&nbsp;
     <a href="#install"><strong>📥 安装</strong></a> &nbsp;·&nbsp;
     <a href="#obs"><strong>🎥 OBS 源</strong></a> &nbsp;·&nbsp;
     <a href="#dev"><strong>🛠️ 开发者</strong></a> &nbsp;·&nbsp;
@@ -221,36 +224,6 @@
 | 葡萄苏打 | 葡萄紫 × 薰衣草修饰 | 气泡水鼠标 | 葡萄气泡桌垫 |
 | 🎃 南瓜之夜 | 炭紫 × 南瓜橙修饰 × 鬼火绿强调 | 南瓜灯鼠标 | 蛛网桌垫（配女巫尖帽五件装扮） |
 
-### 🎭 实装效果预览
-
-以「可可」「团团」两位伙伴为例，已出图的 10 套套装实机渲染效果一览（第 11 套「🎃 南瓜之夜」为新增，实机图待补）：
-
-<p align="center">
-  <img src="design-concepts/可可3D套装/可可-10套装拼图.png" width="49%" alt="可可 · 10 套装实装拼图" />
-  <img src="design-concepts/团团3D套装/团团-10套装拼图.png" width="49%" alt="团团 · 10 套装实装拼图" />
-</p>
-
-<details>
-<summary>🖼️ <b>展开查看逐套装大图（可可 / 团团）</b></summary>
-
-<br />
-
-| 套装 | 可可 | 团团 |
-| --- | --- | --- |
-| 经典 | <img src="design-concepts/可可3D套装/可可-classic.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-classic.png" width="220" /> |
-| 🎄 圣诞礼物 | <img src="design-concepts/可可3D套装/可可-christmas.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-christmas.png" width="220" /> |
-| 新春红包 | <img src="design-concepts/可可3D套装/可可-cny.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-cny.png" width="220" /> |
-| 奥莉薇 | <img src="design-concepts/可可3D套装/可可-olivia.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-olivia.png" width="220" /> |
-| 蓝武士 | <img src="design-concepts/可可3D套装/可可-striker.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-striker.png" width="220" /> |
-| 复古9009 | <img src="design-concepts/可可3D套装/可可-retro.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-retro.png" width="220" /> |
-| 便当 | <img src="design-concepts/可可3D套装/可可-bento.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-bento.png" width="220" /> |
-| 模拟梦境 | <img src="design-concepts/可可3D套装/可可-analog.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-analog.png" width="220" /> |
-| 深海夜航 | <img src="design-concepts/可可3D套装/可可-abyss.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-abyss.png" width="220" /> |
-| 葡萄苏打 | <img src="design-concepts/可可3D套装/可可-grape.png" width="220" /> | <img src="design-concepts/团团3D套装/团团-grape.png" width="220" /> |
-| 🎃 南瓜之夜（新增） | 待补实机图 | 待补实机图 |
-
-</details>
-
 ### 🧷 毛绒挂饰系列
 
 宠物身侧常显挂绳 + 同色登山扣与织带吊牌，挂饰本体可换 6 款毛绒角色：
@@ -260,17 +233,42 @@
 
 <a id="workshop"></a>
 
-### 🧪 宠物工坊（.kspet）
+## 🧪 宠物工坊（本项目重点玩法）
 
-在线捏猫：<https://luckzhangfengbo.github.io/Keyshiba/workshop/>
+在线捏猫，不用装任何东西：**<https://luckzhangfengbo.github.io/Keyshiba/workshop/>**
+完整图文手册：[中文 PDF](public/manual/keyshiba-workshop-zh.pdf) · [English PDF](public/manual/keyshiba-workshop-en.pdf)
 
-- **121 只** KuroCat 社区预设、**116 件**社区饰品，可调毛色 / 花纹 / 脸型 / 眼睛 / 尾巴 / 饰品
-- **自捏键鼠**：键盘广场点「自捏键鼠」，可逐色调底壳 / 键帽 / 鼠标、切换深色字符、选 8 种鼠标造型、10 种桌垫纹样、分体键盘 + 腕托，还能上传自己的图片铺满桌垫；保存后键盘主题随 `.kspet` 一起带走
-- 导出 `.kspet`：单个 JSON、≤64 KB、**不含任何图片**；饰品只记录 id 与位移
-- 桌面端两种导入方式：菜单「伙伴图鉴 → 导入宠物」，或把 `.kspet` 直接拖到宠物身上；导入后自动落盘到 `cats.json` 并切换；导入的角色可在图鉴里两步确认删除（内置角色不可删）
-- 2D 画布与 3D Sprite 双引擎都会渲染饰品；饰品图从 KuroCat 官方 CDN 按需拉取，成功后缓存到本机（`AppData/keyshiba-pet/accessories/`），离线也能继续佩戴
-- 投稿走 GitHub Issue 审核流，宠物 / 配饰 / 键鼠三条独立管线：宠物在「投稿包」下载 zip →「投稿到广场」；配饰在自制饰品卡片点「投稿」；键鼠在自捏编辑器点「投稿这套」→ 分别提交预填表单，管理员分别审核通过后上架到皮肤 / 饰品 / 键盘广场；提交后可在「我的投稿」贴 Issue 链接追踪状态
-- 社区素材署名与「不打包他人 PNG」的边界见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
+工坊是一个纯前端的桌面伙伴编辑器：从毛色到挂点饰品、从键帽配色到桌垫纹样，全部可视化调节，所见即所得。捏好之后导出一个 `.kspet` 文件，拖到桌面宠物身上就换成你捏的那只。
+
+### 🎨 捏猫：实时预览 + 逐项微调
+
+<img src="docs/screenshots/workshop-create.png" alt="工坊创作面板：左侧实时预览，右侧毛色参数" />
+
+- **创作工具**：毛色、花纹、脸型、眼睛、尾巴、骨架逐项调，左侧小猫实时跟着变；2D / 3D 引擎一键切换，画板可自己画部位贴图，猫照功能照着照片捏。
+- **四个挂点饰品**：`headTop` / `face` / `neck` / `tailTip`，拖动即可改位移、缩放、旋转；自制饰品上传 PNG 后与社区饰品同构使用。
+- **导出即带走**：`.kspet` 是单个 JSON（≤64 KB），只记录皮肤参数与饰品 id + 位移，**不含任何图片**；饰品图按需从 CDN 拉取并缓存到本机，离线也能继续戴。
+
+### 🌍 社区广场：121 只预设 + 116 件饰品 + 11 套键鼠
+
+<img src="docs/screenshots/workshop-presets.png" alt="工坊皮肤广场：121 只社区宠物预设，点开即用" />
+
+<img src="docs/screenshots/workshop-accessories.png" alt="工坊饰品广场：116 件社区饰品，分头饰 / 脸部 / 颈部 / 尾尖" />
+
+<img src="docs/screenshots/workshop-keyboards.png" alt="工坊键盘广场：11 套键鼠配色，一键换上" />
+
+- **皮肤广场 121**：点缩略图即套用，支持按标签筛选、动作试玩，喜欢就下载 `.kspet`。
+- **饰品广场 116**：墨镜、皇冠、手表、猫爪垫等社区饰品按挂点分类，点一下试戴、再点一下摘下。
+- **键盘广场 11**：一键换键帽配色 + 主题鼠标 + 桌垫；点「自捏键鼠」还能逐色调底壳 / 键帽 / 鼠标、选 8 种鼠标造型、10 种桌垫纹样、分体键盘 + 腕托，甚至上传自己的图片铺满桌垫。
+
+### 📤 投稿与审核
+
+宠物 / 配饰 / 键鼠三条独立投稿管线：宠物在「投稿包」下载 zip →「投稿到广场」；配饰在自制饰品卡片点「投稿」；键鼠在自捏编辑器点「投稿这套」——分别提交预填的 GitHub Issue，审核通过后上架对应广场。提交后在「我的投稿」贴回 Issue 链接即可追踪状态。
+
+社区素材署名与「不打包他人 PNG」的边界见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)。
+
+### 🖥️ 桌面端导入
+
+把 `.kspet` 拖到宠物身上，或走菜单「伙伴图鉴 → 导入宠物」；导入后自动落盘到 `cats.json` 并切换，图鉴里两步确认即可删除（内置角色不可删）。2D Canvas 与 3D Sprite 双引擎都会渲染饰品，缓存命中的饰品离线照样显示。
 
 ### 🎥 直播画面同步换装
 
