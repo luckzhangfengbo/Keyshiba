@@ -69,7 +69,7 @@ ZH = {
         ('pack', '④ 宠物投稿', ['进「投稿包」填简介，点「下载投稿包」拿到 zip。', '点「投稿到广场」打开预填的 GitHub Issue 表单，把 zip 拖进附件提交（需 GitHub 登录）；通过后进皮肤广场。']),
         ('accessories', '⑤ 配饰独立投稿', ['在「饰品 → 自制饰品」里点这件饰品的「投稿」，下载配饰 zip 并打开配饰表单。', '管理员单独审核，通过后只进饰品广场，不会混进宠物投稿。']),
         ('keyboards', '⑥ 键鼠独立投稿', ['在「自捏键鼠」编辑器点「投稿这套」，下载键鼠 zip 并打开键鼠表单。', '单独审核，通过后只进键盘广场，也不会混进宠物投稿。']),
-        ('gallery', '⑦ 追踪审核', ['提交后把三类投稿的 Issue 链接分别贴回「我的投稿」，即可看到各自的待审核 / 已通过 / 已上架状态。', '管理员在 GitHub 审核，通过后作品自动归档到对应广场，点「换上」就能被大家使用。']),
+        ('gallery', '⑦ 追踪审核', ['在「我的投稿」点顶部「贴回投稿 Issue 链接」（或卡片上的同名按钮），粘贴各自的 Issue 链接，即可分别看到待审核 / 已通过 / 已上架。', '管理员在 GitHub 审核，通过后作品自动归档到对应广场，点「换上」就能被大家使用。']),
     ],
     'foot': 'KeyShiba 宠物工坊 · 开源免费 · 内容以实际界面为准',
 }
@@ -111,7 +111,7 @@ EN = {
         ('pack', '4 · Pet submission', ['Open Submission Pack, add an intro and download the zip.', 'Click “Submit to plaza”, drop the zip into the prefilled GitHub Issue form and submit (GitHub sign-in required); approved pets land in the Skin Plaza.']),
         ('accessories', '5 · Accessory submission', ['In Accessories → My accessories, hit “Submit” on your own item to download the accessory zip and open its form.', 'Admins review it separately; approved accessories land only in the Accessories Plaza.']),
         ('keyboards', '6 · Keyboard submission', ['In the Desk Craft editor, hit “Submit this set” to download the keyboard zip and open its form.', 'Reviewed separately; approved sets land only in the Keyboard Plaza.']),
-        ('gallery', '7 · Track review', ['Paste each Issue link into “My submissions” to see pending / approved / published status for all three tracks.', 'Approved works are archived to their own plaza automatically — apply with one click.']),
+        ('gallery', '7 · Track review', ['In “My submissions”, click “Paste your Issue link” at the top (or on a card) and paste each link to see pending / approved / published separately.', 'Approved works are archived to their own plaza automatically — apply with one click.']),
     ],
     'foot': 'KeyShiba Pet Studio · open source & free · screenshots reflect the current UI',
 }

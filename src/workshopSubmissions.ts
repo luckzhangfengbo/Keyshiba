@@ -39,6 +39,8 @@ export interface SubmissionRecord {
   accessoryAnchor?: string;
   /** 键鼠投稿：配色方案，用于「我的投稿」缩略图与再次换上。 */
   deskLook?: DeskLook;
+  /** 只贴了 Issue 链接做状态追踪，本机没有作品数据；卡片上不显示「换上/下载」。 */
+  trackingOnly?: boolean;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;

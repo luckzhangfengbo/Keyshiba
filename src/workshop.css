@@ -3179,6 +3179,41 @@ body {
   font-size: 11.5px;
 }
 
+/* 顶部按钮组：贴回 Issue / 投稿当前这只，整体靠右 */
+.ws-mine-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ws-mine-head-actions .ws-btn {
+  margin-left: 0;
+}
+
+/* 贴回 Issue 的行内表单：顶部入口点开后出现 */
+.ws-mine-paste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.ws-mine-paste .ws-mine-issue-input {
+  flex: 1 1 240px;
+  max-width: none;
+}
+
+.ws-mine-paste .ws-hint {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
 /* 九宫格 / 列表切换：胶囊里两个图标 */
 .ws-mine-view {
   display: inline-flex;
@@ -3230,25 +3265,10 @@ body {
 }
 
 .ws-mine-empty {
-  font-size: 11.5px;
-  color: var(--ink-muted);
-}
-
-/* 空列表时的示例卡片：虚线边框 + 一行说明，一眼看出是样张 */
-.ws-mine-demo-hint {
   grid-column: 1 / -1;
   margin: 0;
   font-size: 11.5px;
   color: var(--ink-muted);
-}
-
-.ws-mine-card.is-demo {
-  border-style: dashed;
-  background: var(--surface);
-}
-
-.ws-mine-card.is-demo .ws-mine-title {
-  color: var(--ink-secondary);
 }
 
 .ws-mine-card {
@@ -3363,6 +3383,39 @@ body {
   color: var(--ink);
   font: inherit;
   font-size: 10.5px;
+}
+
+/* 卡片上的「贴回 Issue 链接」必须是看得见的文字，之前只有一个小图标 */
+.ws-mine-bind-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.ws-mine-bind-btn svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.ws-mine-bind-btn:hover {
+  border-color: var(--accent);
+}
+
+.ws-mine-track-tag {
+  margin-left: 5px;
+  color: var(--ink-muted);
+  font-size: 9.5px;
 }
 
 /* 卡片操作全是图标按钮：文字走 title / aria-label，不再挤占卡片空间 */

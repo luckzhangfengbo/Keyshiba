@@ -46,6 +46,7 @@ import {
   listCustomAccessories,
   listSubmissions,
   saveCustomAccessory,
+  type SubmissionKind,
   type SubmissionRecord,
 } from './workshopSubmissions';
 import { createRigStudio, type RigStudio } from './workshopRig';
@@ -1413,11 +1414,60 @@ function issueStateFromLabels(
   rawState: string | undefined,
   labels: Array<{ name?: string }> | undefined,
 ): IssueReviewState {
-  const names = new Set((labels ?? []).map((label) => String(label.name ?? '')));
-  if (names.has('submission:published')) return 'published';
-  if (names.has('submission:approved')) return 'approved';
+  const names = (labels ?? []).map((label) => String(label.name ?? ''));
+  // 宠物用 submission:approved，配饰/键鼠用 submission:accessory:approved / submission:desk:approved。
+  if (names.some((name) => /^submission:(?:[^:]+:)?published$/.test(name))) return 'published';
+  if (names.some((name) => /^submission:(?:[^:]+:)?approved$/.test(name))) return 'approved';
   if (rawState === 'closed') return 'closed';
   return 'pending';
+}
+
+/** 按 Issue 标题/标签判断投稿类型，贴链接追踪时也能显示正确的卡片样式。 */
+function issueKindFromMeta(title: string, labels: string[]): SubmissionKind {
+  const text = `${title} ${labels.join(' ')}`;
+  if (/配饰|accessory/i.test(text)) return 'accessory';
+  if (/键鼠|键盘|desk|keyboard/i.test(text)) return 'desk';
+  return 'skin';
+}
+
+/** 贴回链接时读取公开 Issue 的基本信息；读不到也能先建一条状态追踪。 */
+async function fetchIssueMeta(issueUrl: string): Promise<{
+  title?: string;
+  author?: string;
+  createdAt?: string;
+  kind: SubmissionKind;
+  labels: string[];
+} | null> {
+  const num = parseIssueNumber(issueUrl);
+  if (!num) return null;
+  try {
+    const response = await fetch(`${COMMUNITY_API}/issues/${num}`, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      title?: string;
+      user?: { login?: string };
+      created_at?: string;
+      labels?: Array<{ name?: string }>;
+    };
+    const labels = (data.labels ?? []).map((label) => String(label.name ?? ''));
+    return {
+      title: typeof data.title === 'string' ? data.title : undefined,
+      author: data.user?.login,
+      createdAt: typeof data.created_at === 'string' ? data.created_at : undefined,
+      kind: issueKindFromMeta(String(data.title ?? ''), labels),
+      labels,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 把用户贴进来的 GitHub Issue 链接统一成 canonical 格式，避免大小写/斜杠差异。 */
+function canonicalIssueUrl(issueUrl: string): string | null {
+  const match = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/issues\/(\d+)/i.exec(issueUrl.trim());
+  return match ? `https://github.com/${match[1]}/${match[2]}/issues/${match[3]}` : null;
 }
 
 const issueStateCache = new Map<string, { at: number; state: IssueReviewState }>();
@@ -3082,12 +3132,87 @@ function buildMinePanel(): HTMLElement {
   syncViewBtns();
   viewSwitch.append(gridBtn, listBtn);
 
+  // 顶部显式入口：没有本地作品也能只贴 Issue 链接追踪状态。
+  const pasteBtn = document.createElement('button');
+  pasteBtn.type = 'button';
+  pasteBtn.className = 'ws-btn ws-btn-ghost';
+  setLocalizedText(pasteBtn, '贴回投稿 Issue 链接');
+  const pasteBox = document.createElement('div');
+  pasteBox.className = 'ws-mine-paste';
+  pasteBtn.addEventListener('click', () => {
+    if (pasteBox.isConnected) {
+      pasteBox.remove();
+      return;
+    }
+    pasteBox.textContent = '';
+    const input = document.createElement('input');
+    input.type = 'url';
+    input.className = 'ws-mine-issue-input';
+    input.placeholder = '贴回投稿 Issue 链接';
+    const confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'ws-btn ws-btn-primary';
+    setLocalizedText(confirm, '绑定');
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ws-btn ws-btn-ghost';
+    setLocalizedText(cancel, '取消');
+    const hint = document.createElement('p');
+    hint.className = 'ws-hint';
+    setLocalizedText(hint, '粘贴 Issue 链接后，这里会显示待审核 / 已通过 / 已上架');
+    cancel.addEventListener('click', () => pasteBox.remove());
+    confirm.addEventListener('click', async () => {
+      const url = canonicalIssueUrl(input.value);
+      if (!url) {
+        toast('请填 GitHub Issue 链接（形如 .../issues/123）');
+        return;
+      }
+      const existing = (await listSubmissions()).find((row) => row.issueUrl === url);
+      if (existing) {
+        toast('已绑定，点「查看审核进度」就能打开');
+        pasteBox.remove();
+        return;
+      }
+      confirm.disabled = true;
+      setLocalizedText(confirm, '正在读取 Issue…');
+      const meta = await fetchIssueMeta(url);
+      const num = parseIssueNumber(url) ?? '';
+      const rawTitle = meta?.title?.replace(/^\[投稿[^\]]*\]\s*/, '') ?? '';
+      const title = rawTitle || `Issue #${num}`;
+      const record: SubmissionRecord = {
+        id: `issue-${num}-${Date.now().toString(36)}`,
+        kind: meta?.kind ?? 'skin',
+        title,
+        author: meta?.author || 'GitHub',
+        description: '',
+        tags: meta?.labels ?? [],
+        createdAt: meta?.createdAt || new Date().toISOString(),
+        kspet: '',
+        skin: { ...previewSkin() },
+        accessoryCount: 0,
+        issueUrl: url,
+        trackingOnly: true,
+      };
+      await addSubmission(record);
+      pasteBox.remove();
+      toast(meta ? '已绑定，点「查看审核进度」就能打开' : '读取 Issue 失败，仍已按链接加入追踪');
+      reload();
+    });
+    pasteBox.append(input, confirm, cancel, hint);
+    mineBox.insertBefore(pasteBox, mineGrid);
+    translateDom(pasteBox);
+    input.focus();
+  });
+
   const publishBtn = document.createElement('button');
   publishBtn.type = 'button';
   publishBtn.className = 'ws-btn ws-btn-primary';
   setLocalizedText(publishBtn, '投稿当前这只');
   publishBtn.addEventListener('click', () => void publishPet());
-  mineHead.append(viewSwitch, publishBtn);
+  const headActions = document.createElement('div');
+  headActions.className = 'ws-mine-head-actions';
+  headActions.append(pasteBtn, publishBtn);
+  mineHead.append(viewSwitch, headActions);
   mineBox.append(mineHead, mineGrid);
   wrap.appendChild(mineBox);
   reload();
@@ -3205,15 +3330,10 @@ function mineIconButton(
   return btn;
 }
 
-/** 一张「我的投稿」卡片。demoTone 有值即示例卡片：不发请求、点了只提示。 */
-function buildMineCard(
-  record: SubmissionRecord,
-  host: HTMLElement,
-  demoTone?: IssueReviewState | 'local',
-): HTMLElement {
-  const isDemo = demoTone !== undefined;
+/** 一张「我的投稿」卡片。 */
+function buildMineCard(record: SubmissionRecord, host: HTMLElement): HTMLElement {
   const card = document.createElement('article');
-  card.className = isDemo ? 'ws-mine-card is-demo' : 'ws-mine-card';
+  card.className = 'ws-mine-card';
 
   const kind = record.kind ?? 'skin';
   // 缩略图放在卡片顶部：宠物用猫缩略图，配饰用 PNG，键鼠用配色缩略图。
@@ -3260,14 +3380,7 @@ function buildMineCard(
 
   const status = document.createElement('span');
   status.className = 'ws-mine-status';
-  if (demoTone === 'local') {
-    status.classList.add('is-local');
-    setLocalizedText(status, '尚未提交');
-  } else if (demoTone) {
-    status.classList.add(ISSUE_STATE_CLASS[demoTone]);
-    setLocalizedText(status, ISSUE_STATE_SHORT[demoTone]);
-    status.title = ISSUE_STATE_TEXT[demoTone];
-  } else if (record.issueUrl) {
+  if (record.issueUrl) {
     status.classList.add(ISSUE_STATE_CLASS.pending);
     setLocalizedText(status, '正在读取审核状态…');
     void applyIssueStatus(status, record.issueUrl);
@@ -3282,16 +3395,7 @@ function buildMineCard(
   const trackBtns = document.createElement('span');
   trackBtns.className = 'ws-mine-track-btns';
   track.append(status, trackBtns);
-  if (isDemo) {
-    if (demoTone === 'local') {
-      trackBtns.appendChild(mineIconButton('绑定', 'link'));
-    } else {
-      trackBtns.append(
-        mineIconButton('查看审核进度 ↗', 'external'),
-        mineIconButton('刷新状态', 'refresh'),
-      );
-    }
-  } else if (record.issueUrl) {
+  if (record.issueUrl) {
     const link = document.createElement('a');
     link.className = 'ws-mine-ico-btn';
     link.href = record.issueUrl;
@@ -3306,8 +3410,14 @@ function buildMineCard(
     });
     trackBtns.append(link, refresh);
   } else {
-    // 默认不摆输入框：点链接图标才把这一行换成输入 + 确认 / 取消。
-    const bind = mineIconButton('绑定', 'link');
+    // 显式文字按钮：之前只有一个小图标，用户根本找不到粘贴入口。
+    const bind = document.createElement('button');
+    bind.type = 'button';
+    bind.className = 'ws-mine-bind-btn';
+    bind.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MINE_ICON_PATHS.link}</svg>`;
+    const bindLabel = document.createElement('span');
+    setLocalizedText(bindLabel, '贴回投稿 Issue 链接');
+    bind.appendChild(bindLabel);
     bind.addEventListener('click', () => {
       const input = document.createElement('input');
       input.type = 'url';
@@ -3321,8 +3431,8 @@ function buildMineCard(
         translateDom(track);
       };
       confirm.addEventListener('click', async () => {
-        const url = input.value.trim();
-        if (!parseIssueNumber(url)) {
+        const url = canonicalIssueUrl(input.value);
+        if (!url) {
           toast('请填 GitHub Issue 链接（形如 .../issues/123）');
           return;
         }
@@ -3347,7 +3457,14 @@ function buildMineCard(
     if (!window.confirm(`删除投稿「${record.title}」？`)) return;
     void deleteSubmission(record.id).then(() => refreshMineSubmissions(host));
   });
-  if (kind === 'accessory') {
+  if (record.trackingOnly) {
+    // 只贴了链接、本机没有作品数据，不显示会点出空数据的「换上/下载」。
+    const tag = document.createElement('span');
+    tag.className = 'ws-mine-track-tag';
+    setLocalizedText(tag, '只追踪状态');
+    meta.appendChild(tag);
+    actions.append(remove);
+  } else if (kind === 'accessory') {
     const wear = mineIconButton('戴上', 'apply', 'ws-mine-ico-btn is-primary');
     wear.addEventListener('click', () => applyAccessorySubmission(record));
     actions.append(wear, remove);
@@ -3365,37 +3482,7 @@ function buildMineCard(
   body.append(title, meta, track, actions);
   card.append(media, body);
 
-  if (isDemo) {
-    // 示例卡片只用来看排版：任何点击都拦下来，别真去换肤 / 下载 / 删库。
-    card.addEventListener(
-      'click',
-      (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        toast('这是示例卡片，投稿后这里会显示你自己的投稿');
-      },
-      true,
-    );
-  }
   return card;
-}
-
-/** 空列表时的两张示例卡：拿真实预设渲染，看的还是真实缩略图。 */
-function demoSubmissionCards(): { record: SubmissionRecord; tone: IssueReviewState | 'local' }[] {
-  const presets = WORKSHOP_PRESETS.slice(0, 2);
-  return presets.map((preset, index) => ({
-    record: {
-      id: `demo-${preset.id}`,
-      title: preset.title,
-      author: '示例作者',
-      tags: preset.tags,
-      createdAt: new Date(Date.now() - (index + 1) * 86_400_000).toISOString(),
-      kspet: '',
-      skin: { ...preset.skin, id: preset.id, name: preset.title, builtin: false },
-      accessoryCount: 0,
-    },
-    tone: index === 0 ? ('published' as const) : ('local' as const),
-  }));
 }
 
 async function refreshMineSubmissions(host: HTMLElement): Promise<void> {
@@ -3405,13 +3492,10 @@ async function refreshMineSubmissions(host: HTMLElement): Promise<void> {
   host.textContent = '';
   if (!rows.length) {
     const hint = document.createElement('p');
-    hint.className = 'ws-mine-demo-hint';
-    setLocalizedText(hint, '还没有投稿，下面先用两张示例卡片看看效果。');
+    hint.className = 'ws-mine-empty';
+    setLocalizedText(hint, '还没有投稿。捏完后在「投稿包」页下载 zip、点「投稿到广场」，审核通过就会上架广场。');
     host.appendChild(hint);
-    for (const demo of demoSubmissionCards()) {
-      host.appendChild(buildMineCard(demo.record, host, demo.tone));
-    }
-    translateDom(host);
+    translateDom(hint);
     return;
   }
   for (const record of rows) {
@@ -3495,6 +3579,7 @@ function buildAccessoryPanel(): HTMLElement {
     card.title = entry.description || entry.title;
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
+    makeAccessoryCardDraggable(card, entry);
 
     const media = document.createElement('div');
     media.className = 'ws-acc-media';
@@ -3688,14 +3773,28 @@ function buildAccessoryPanel(): HTMLElement {
   return wrap;
 }
 
+const ACCESSORY_DRAG_MIME = 'application/x-keyshiba-accessory';
+
+/** 饰品卡片可拖到实时预览直接戴上；点击仍然只是切换佩戴。 */
+function makeAccessoryCardDraggable(card: HTMLElement, entry: AccessoryEntry): void {
+  card.draggable = true;
+  card.addEventListener('dragstart', (event) => {
+    if (!event.dataTransfer) return;
+    event.dataTransfer.setData(ACCESSORY_DRAG_MIME, entry.id);
+    event.dataTransfer.setData('text/plain', entry.title);
+    event.dataTransfer.effectAllowed = 'copy';
+  });
+}
+
 /** 本机图库里的一件：点卡片戴上，右上角叉删掉。 */
 function renderCustomAccessoryCard(entry: AccessoryEntry): HTMLButtonElement {
   const card = document.createElement('button');
   card.type = 'button';
   card.className = 'ws-acc-card ws-custom-acc-card';
-  card.dataset.id = entry.id;
-  card.title = entry.title;
-  const media = document.createElement('span');
+    card.dataset.id = entry.id;
+    card.title = entry.title;
+    makeAccessoryCardDraggable(card, entry);
+    const media = document.createElement('span');
   media.className = 'ws-acc-media';
   const img = document.createElement('img');
   img.loading = 'lazy';
@@ -4389,6 +4488,21 @@ frame.addEventListener('dragleave', () => frame.classList.remove('is-drop-target
 frame.addEventListener('drop', (event) => {
   event.preventDefault();
   frame.classList.remove('is-drop-target');
+  const accessoryId = event.dataTransfer?.getData(ACCESSORY_DRAG_MIME);
+  if (accessoryId) {
+    const entry = stickerEntry(accessoryId);
+    if (entry) {
+      if (accessoriesLayer?.isWorn(entry.id)) {
+        selectAccessory(entry.id);
+        toast(`「${entry.title}」已经戴上了`);
+      } else {
+        accessoriesLayer?.add(entry);
+        selectAccessory(entry.id);
+        toast(`戴上了「${entry.title}」`);
+      }
+    }
+    return;
+  }
   const file = event.dataTransfer?.files?.[0];
   if (!file) return;
   if (file.size > 8 * 1024 * 1024) {
@@ -4577,7 +4691,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       { title: '2 · 宠物投稿', text: '想上架宠物：进「投稿包」填简介，下载 zip 后点「投稿到广场」，把 zip 拖进附件提交；通过后进皮肤广场。', view: 'pack', action: '打开投稿包' },
       { title: '3 · 配饰单独投稿', text: '想上架配饰：在「饰品 → 自制饰品」里点这件饰品的「投稿」，下载配饰 zip 并在配饰表单里提交；单独审核，只进饰品广场。', view: 'accessories', action: '去饰品广场' },
       { title: '4 · 键鼠单独投稿', text: '想上架键鼠：在「键盘 → 自捏键鼠」编辑器点「投稿这套」，下载键鼠 zip 并在键鼠表单里提交；单独审核，只进键盘广场。', view: 'keyboards', action: '去键盘广场' },
-      { title: '5 · 追踪审核', text: '三种投稿提交后，把各自的 Issue 链接贴回「我的投稿」，可分别查看待审核 / 已通过 / 已上架状态。', view: 'mine', action: '看我的投稿' },
+      { title: '5 · 追踪审核', text: '三种投稿提交后，在「我的投稿」点顶部「贴回投稿 Issue 链接」（或卡片上的同名按钮）粘贴各自的 Issue 链接，即可分别查看待审核 / 已通过 / 已上架。', view: 'mine', action: '看我的投稿' },
     ],
   },
   {

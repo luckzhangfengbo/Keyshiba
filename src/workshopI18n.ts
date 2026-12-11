@@ -543,6 +543,8 @@ const EN: Record<string, string> = {
   '点「投稿到广场」会打开投稿表单并填好作品信息，把刚下载的 zip 拖进附件提交即可（需 GitHub 登录）。':
     'Publish to plaza opens a prefilled form — drop the zip you just downloaded into the attachment and submit (GitHub sign-in required).',
   '去投稿': 'Submit now',
+  '三种投稿提交后，在「我的投稿」点顶部「贴回投稿 Issue 链接」（或卡片上的同名按钮）粘贴各自的 Issue 链接，即可分别查看待审核 / 已通过 / 已上架。':
+    'After submitting any of the three, open My submissions and click Paste your Issue link at the top (or the same button on a card). Each one shows Pending / Approved / Published separately.',
   '4 · 追踪审核': '4 · Track review',
   '审核由管理员在 GitHub 处理，通过后上架广场。提交后把 Issue 链接贴回广场「我的投稿」，就能随时看进度。':
     'Admins review on GitHub and approved cats appear in the plaza. Paste your Issue link into My submissions to check progress anytime.',
@@ -662,15 +664,16 @@ const EN: Record<string, string> = {
   '已上架': 'Published',
   '已关闭': 'Closed',
   '已提交': 'Submitted',
-  '还没有投稿，下面先用两张示例卡片看看效果。':
-    'No submissions yet — the two dashed cards below are samples so you can see the layout.',
-  '这是示例卡片，投稿后这里会显示你自己的投稿':
-    'This is a sample card — your own submissions will show up here',
   '九宫格': 'Grid view',
   '列表': 'List view',
   '取消': 'Cancel',
   '查看审核进度 ↗': 'Check review status ↗',
   '贴回投稿 Issue 链接': 'Paste your Issue link',
+  '粘贴 Issue 链接后，这里会显示待审核 / 已通过 / 已上架': 'Paste an Issue link to see Pending / Approved / Published here',
+  '只追踪状态': 'Status only',
+  '正在读取 Issue…': 'Loading Issue…',
+  '已加入追踪：': 'Tracking added: ',
+  '读取 Issue 失败，仍已按链接加入追踪': 'Could not load Issue details; tracking by link anyway',
   '绑定': 'Bind',
   '请填 GitHub Issue 链接': 'Enter a GitHub Issue link',
   '已绑定，点「查看审核进度」就能打开': 'Linked — click Check review status to open it',
