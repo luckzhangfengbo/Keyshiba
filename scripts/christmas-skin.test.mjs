@@ -9,7 +9,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+// 仓库文件为 CRLF；跨行断言统一按 LF 匹配，避免换行符造成假失败。
+const read = (p) => readFileSync(join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 
 let passed = 0;
 let failed = 0;
@@ -133,44 +134,58 @@ check('围巾点击循环包含 christmas', () => {
   hasPattern(mainTs, /\['red', 'blue', 'pink', 'green', 'christmas'\]/, '循环色序未包含圣诞');
 });
 
-console.log('\n[6] menu.html + menuMain.ts — 节日套装卡片');
+console.log('\n[6] menu.html + menuMain.ts — 节日套装卡片（动态渲染）');
 const menuHtml = read('menu.html');
-check('套装卡片与按钮存在', () => {
-  hasPattern(menuHtml, /id="christmas-set-card"/, '套装卡片缺失');
-  hasPattern(menuHtml, /data-christmas-set="apply"/, '一键穿戴按钮缺失');
-  hasPattern(menuHtml, /id="christmas-set-limited"/, '限时小标缺失');
-});
-check('项圈圣诞色块按钮存在', () => {
+check('套装卡片容器与项圈圣诞色块存在', () => {
+  hasPattern(menuHtml, /id="sets-grid"/, '套装卡片容器缺失');
   hasPattern(menuHtml, /data-collar="christmas"/, '色块按钮缺失');
 });
 const styleCss = read('src/style.css');
-check('卡片样式与圣诞色块样式', () => {
-  hasPattern(styleCss, /\.christmas-set-card \{/, '卡片样式缺失');
-  hasPattern(styleCss, /\.swatch-christmas \{/, '色块样式缺失');
-  hasPattern(styleCss, /\.christmas-set-limited\.hidden \{\n\s+display: none;/, '限时小标隐藏规则缺失');
-  assert(!/color: rgba\(235, 238, 244, 0\.66\)/.test(styleCss.slice(styleCss.indexOf('.christmas-set-desc'), styleCss.indexOf('.christmas-set-desc') + 260)), '描述文字颜色不适合浅色主题');
+check('套装卡片 / 按钮与圣诞色块样式', () => {
+  hasPattern(styleCss, /\.set-card \{/, '卡片样式缺失');
+  hasPattern(styleCss, /\.set-card\.active \{/, '穿戴态样式缺失');
+  hasPattern(styleCss, /\.set-apply-btn \{/, '穿戴按钮样式缺失');
+  hasPattern(styleCss, /\.collar-swatch\.swatch-christmas \{/, '色块样式缺失');
 });
 const menuMain = read('src/menuMain.ts');
-check('一键穿戴点击处理（四项联动）', () => {
-  hasPattern(menuMain, /dataset\.christmasSet/, '点击监听缺失');
-  hasPattern(menuMain, /\[data-christmas-set\]/, '点击代理 closest 选择器未放行卡片按钮');
-  hasPattern(menuMain, /charm: 'plush-cat-christmas',/, '挂饰未联动');
-  hasPattern(menuMain, /collarColor: 'christmas',/, '围巾未联动');
-  hasPattern(menuMain, /keyboardSkin: 'christmas',/, '键盘皮肤未联动');
-  hasPattern(menuMain, /mouseSkin: 'christmas',/, '鼠标皮肤未联动');
+const petOutfits = read('src/petOutfits.ts');
+check('圣诞套装四项联动定义', () => {
+  hasPattern(
+    petOutfits,
+    /id: 'christmas',[\s\S]*?keyboardSkin: 'christmas',\n\s+mouseSkin: 'christmas',\n\s+charm: 'plush-cat-christmas',\n\s+collar: 'christmas',/,
+    '套装定义未联动键盘 / 鼠标 / 挂饰 / 围巾',
+  );
 });
-check('一键脱下（穿戴态再点一次 = 恢复默认四项）', () => {
-  hasPattern(menuMain, /christmas_set_remove/, '脱下文案未接线');
-  hasPattern(menuMain, /if \(setApplied\) \{/, '穿戴态分支缺失');
-  hasPattern(menuMain, /charm: 'none',\n\s+collarColor: 'none',\n\s+keyboardSkin: 'classic',\n\s+mouseSkin: 'classic',/, '脱下未恢复默认四项');
-  hasPattern(menuMain, /setApplied \? t\('menu\.christmas_set_remove'\) : t\('menu\.christmas_set_apply'\)/, '按钮文案未按穿戴态切换');
+check('一键穿戴点击处理（套装定义驱动）', () => {
+  hasPattern(menuMain, /dataset\.set/, '点击监听缺失');
+  hasPattern(menuMain, /\[data-set\]/, '点击代理 closest 选择器未放行卡片按钮');
+  hasPattern(menuMain, /keyboardSkin: def\.keyboardSkin/, '键盘皮肤未联动');
+  hasPattern(menuMain, /mouseSkin: def\.mouseSkin/, '鼠标皮肤未联动');
+  hasPattern(menuMain, /charm: def\.charm \?\? 'none'/, '挂饰未联动');
+  hasPattern(menuMain, /collarColor: def\.collar \?\? 'none'/, '围巾未联动');
 });
-check('限时窗口 12/15 - 1/6', () => {
-  hasPattern(menuMain, /now\.getMonth\(\) === 11 && now\.getDate\(\) >= 15/, '12/15 起始缺失');
-  hasPattern(menuMain, /now\.getMonth\(\) === 0 && now\.getDate\(\) <= 6/, '1/6 截止缺失');
+check('一键脱下（穿戴态再点一次 = 还原穿上前的自捏搭配）', () => {
+  hasPattern(menuMain, /if \(isSkinSetApplied\(def\)\) \{/, '穿戴态分支缺失');
+  hasPattern(menuMain, /const base = loadSkinSetBaseLook\(\);/, '未读取穿上前的搭配快照');
+  hasPattern(menuMain, /saveSkinSetBaseLook\(null\)/, '脱下后未清空快照');
+  hasPattern(menuMain, /keyboardSkin: base\.keyboardSkin/, '键盘皮肤未还原');
+  hasPattern(menuMain, /mouseSkin: base\.mouseSkin/, '鼠标皮肤未还原');
+  hasPattern(menuMain, /charm: base\.charm/, '挂饰未还原');
+  hasPattern(menuMain, /collarColor: base\.collarColor/, '围巾未还原');
+  hasPattern(menuMain, /keyboardSkin: 'classic',\n\s+mouseSkin: 'classic',/, '无快照时未回退经典默认');
 });
-check('已穿戴状态与三卡联动', () => {
-  hasPattern(menuMain, /setApplied/, '已穿戴状态判断缺失');
+check('套装互切不覆盖自捏搭配快照', () => {
+  hasPattern(menuMain, /if \(!isAnySkinSetApplied\(\)\) \{/, '互切时仍刷新快照，会冲掉自捏搭配');
+});
+check('限时窗口 → 季节图鉴点亮', () => {
+  const seasonCollection = read('src/seasonCollection.ts');
+  hasPattern(seasonCollection, /PARTIAL_LIT_IDS = \['classic', 'christmas'/, '圣诞套装未参与图鉴点亮');
+  hasPattern(seasonCollection, /wornSetIds\.includes\(def\.id\)/, '图鉴点亮未挂钩穿戴记录');
+});
+check('已穿戴状态与卡片联动', () => {
+  hasPattern(menuMain, /function isSkinSetApplied\(def: SkinSetDef\): boolean/, '穿戴态判断缺失');
+  hasPattern(menuMain, /btn\.classList\.toggle\('active', applied\)/, '卡片穿戴态未同步');
+  hasPattern(menuMain, /actionBtn\.textContent = applied \? t\('menu\.set_active'\) : t\('menu\.set_apply'\)/, '按钮文案未按穿戴态切换');
 });
 
 console.log('\n[7] deskSkins.ts — 桌垫圣诞化');

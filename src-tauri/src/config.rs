@@ -555,10 +555,24 @@ pub fn normalize_charm(raw: &str) -> String {
     }
 }
 
+/// 自捏键鼠主题 id（`custom-<base36>-<base36>`，见 src/customDeskSkins.ts 的 makeCustomDeskId）。
+/// 前端启动时会把同名记录重新注册进 deskSkins，所以这里放宽到「形状合法就放行」，
+/// 否则导入 .kspet 时随包的自捏主题会被写成 classic。
+fn is_custom_desk_skin_id(id: &str) -> bool {
+    id.len() > 7
+        && id.len() <= 48
+        && id.starts_with("custom-")
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 pub fn normalize_desk_skin(raw: &str) -> String {
-    match raw.trim().to_ascii_lowercase().as_str() {
+    let id = raw.trim().to_ascii_lowercase();
+    match id.as_str() {
         "christmas" | "cny" | "olivia" | "striker" | "retro" | "bento" | "analog" | "abyss"
-        | "grape" | "halloween" => raw.trim().to_ascii_lowercase(),
+        | "grape" | "halloween" => id,
+        _ if is_custom_desk_skin_id(&id) => id,
         _ => "classic".to_string(),
     }
 }

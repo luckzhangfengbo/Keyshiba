@@ -82,13 +82,44 @@ export function startWorkshopTour(force = false): boolean {
   document.body.appendChild(layer);
 
   let index = 0;
+  let sidebarOpenForTour = false;
+  let sidebarSettling = false;
+  let sidebarTimer = 0;
+  let sidebarWasOpenedByTour = false;
 
   const place = (): void => {
-    const step = steps[index];
-    const target = document.querySelector<HTMLElement>(step.target);
+    if (sidebarSettling) return;
+    let target = document.querySelector<HTMLElement>(steps[index].target);
     if (!target) {
-      index = Math.min(index + 1, STEPS.length - 1);
-      place();
+      // 换视图后目标可能被移除：找仍在的第一个步骤，避免 steps[index] 越界（原用 STEPS.length 会崩）
+      let found = -1;
+      for (let i = 0; i < steps.length; i += 1) {
+        if (document.querySelector(steps[i].target)) { found = i; break; }
+      }
+      if (found < 0) {
+        spot.style.width = '0px';
+        spot.style.height = '0px';
+        return;
+      }
+      index = found;
+      target = document.querySelector<HTMLElement>(steps[index].target);
+      if (!target) return;
+    }
+    spot.style.display = '';
+    const step = steps[index];
+    // 小屏侧栏是抽屉：高亮侧栏项之前先展开，等抽屉动画结束再量位置
+    const narrow = window.matchMedia('(max-width: 980px)').matches;
+    const needSidebar = narrow && Boolean(target.closest('#ws-sidebar'));
+    if (needSidebar !== sidebarOpenForTour) {
+      sidebarOpenForTour = needSidebar;
+      if (needSidebar) sidebarWasOpenedByTour = true;
+      window.dispatchEvent(new CustomEvent('keyshiba:tour-sidebar', { detail: { open: needSidebar } }));
+      sidebarSettling = true;
+      window.clearTimeout(sidebarTimer);
+      sidebarTimer = window.setTimeout(() => {
+        sidebarSettling = false;
+        place();
+      }, 240);
       return;
     }
     const rect = target.getBoundingClientRect();
@@ -107,24 +138,69 @@ export function startWorkshopTour(force = false): boolean {
 
     const cardRect = card.getBoundingClientRect();
     const gap = 12;
+    const edge = 12;
+    const spotWidth = Math.min(window.innerWidth, rect.width + pad * 2);
+    const spotHeight = Math.min(window.innerHeight, rect.height + pad * 2);
+    const spotLeft = Math.max(0, rect.left - pad);
+    const spotTop = Math.max(0, rect.top - pad);
+    const spotRight = Math.min(window.innerWidth, spotLeft + spotWidth);
+    const spotBottom = Math.min(window.innerHeight, spotTop + spotHeight);
+
     let left = rect.right + gap;
     let top = rect.top;
-    if (left + cardRect.width > window.innerWidth - 12) {
-      left = Math.max(12, Math.min(rect.left - cardRect.width - gap, window.innerWidth - cardRect.width - 12));
+
+    // 桌面优先保持左右摆放；只有横向两侧都放不下时才改走上下摆放。
+    const fitsRight = left + cardRect.width <= window.innerWidth - edge;
+    const leftCandidate = rect.left - cardRect.width - gap;
+    const fitsLeft = leftCandidate >= edge;
+    if (!fitsRight && fitsLeft) {
+      left = leftCandidate;
+    } else if (!fitsRight) {
+      left = Math.max(edge, Math.min(leftCandidate, window.innerWidth - cardRect.width - edge));
+    } else if (rect.right > window.innerWidth * 0.7 && fitsLeft) {
+      left = leftCandidate;
     }
-    if (left === rect.right + gap && rect.right > window.innerWidth * 0.7) left = rect.left - cardRect.width - gap;
-    if (top < 12) top = 12;
-    if (top + cardRect.height > window.innerHeight - 12) {
-      top = Math.max(12, window.innerHeight - cardRect.height - 12);
+
+    if (top < edge) top = edge;
+    if (top + cardRect.height > window.innerHeight - edge) {
+      top = Math.max(edge, window.innerHeight - cardRect.height - edge);
     }
-    card.style.left = `${Math.max(12, Math.min(left, window.innerWidth - cardRect.width - 12))}px`;
-    card.style.top = `${top}px`;
+
+    const overlapsSpot =
+      left < spotRight &&
+      left + cardRect.width > spotLeft &&
+      top < spotBottom &&
+      top + cardRect.height > spotTop;
+    if (overlapsSpot && !fitsRight && !fitsLeft) {
+      // 窄屏横向空间不足：把卡片挪到高亮块下方，下方不够再放上方，最后夹回视口。
+      const below = rect.bottom + pad + gap;
+      const above = rect.top - pad - gap - cardRect.height;
+      if (below + cardRect.height <= window.innerHeight - edge) {
+        top = below;
+      } else if (above >= edge) {
+        top = above;
+      } else {
+        const belowRoom = window.innerHeight - edge - (rect.bottom + pad);
+        const aboveRoom = rect.top - pad - edge;
+        top = belowRoom >= aboveRoom
+          ? Math.max(edge, window.innerHeight - cardRect.height - edge)
+          : edge;
+      }
+    }
+
+    card.style.left = `${Math.max(edge, Math.min(left, window.innerWidth - cardRect.width - edge))}px`;
+    card.style.top = `${Math.max(edge, Math.min(top, window.innerHeight - cardRect.height - edge))}px`;
   };
 
   let keyHandler: ((event: KeyboardEvent) => void) | null = null;
 
   const close = (finished: boolean): void => {
     markSeen();
+    window.clearTimeout(sidebarTimer);
+    // 引导期间为了高亮侧栏项而展开过抽屉，结束时收回去
+    if (sidebarWasOpenedByTour) {
+      window.dispatchEvent(new CustomEvent('keyshiba:tour-sidebar', { detail: { open: false } }));
+    }
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, true);
     if (keyHandler) document.removeEventListener('keydown', keyHandler, true);

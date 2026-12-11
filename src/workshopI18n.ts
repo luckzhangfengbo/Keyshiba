@@ -17,6 +17,7 @@ const EN: Record<string, string> = {
   '工坊': 'Studio',
   '创作工具': 'Create',
   '社区广场': 'Community',
+  '社区投稿': 'Community pickup',
   '文件': 'Files',
   '毛色': 'Fur',
   '花纹': 'Pattern',
@@ -215,7 +216,16 @@ const EN: Record<string, string> = {
   '全部风格': 'All styles',
   '已换上': 'In use',
   '换上': 'Apply',
+  '换上这套': 'Apply this set',
   '下载': 'Download',
+  '下载 .kspet': 'Download .kspet',
+  '工坊打开': 'Open in studio',
+  '下载 PNG': 'Download PNG',
+  '裁剪到专属小卡': 'Crop to sticker card',
+  '搜索名称、简介或标签…': 'Search name, bio or tag…',
+  '搜索名称、作者或标签…': 'Search name, author or tag…',
+  '制作人：': 'By: ',
+  '没有找到匹配的键帽配色，试试清空搜索或切换标签。': 'No matching keycap set. Try clearing the search or switching tags.',
   '删除': 'Delete',
   '还没戴': 'Not worn',
 
@@ -275,6 +285,64 @@ const EN: Record<string, string> = {
   '上一步': 'Back',
   '下一步': 'Next',
   '开始捏': 'Start',
+  '收起': 'Collapse',
+  '方案名': 'Preset name',
+  '深色字符': 'Dark text',
+  '随机配色': 'Random colors',
+  '保存并换上': 'Save & apply',
+  '自捏键鼠': 'Custom desk',
+  '自捏键盘鼠标': 'Custom keyboard & mouse',
+  '8 色键鼠方案，键帽、底壳、鼠标滚轮都能改。': '8-color desk set: keycaps, case and mouse wheel are all editable.',
+  '按参考站的 8 色模型调，改一处预览立刻更新。': 'Built on the 8-color model; the preview updates as you edit.',
+  '配色、键鼠形态、桌垫纹样、分体/腕托都能改，改一处预览立刻更新。':
+    'Colors, keyboard & mouse shapes, deskmat motif, split board and wrist rest are all editable — the preview updates live.',
+  '形态与配件': 'Shape & parts',
+  '8 色配色': '8-color palette',
+  '鼠标造型': 'Mouse shape',
+  '键盘形态': 'Keyboard shape',
+  '桌垫纹样': 'Deskmat motif',
+  '经典': 'Classic',
+  '方糖': 'Squircle',
+  '圆润': 'Rounded',
+  '复古': 'Retro',
+  '超薄': 'Low profile',
+  '经典椭圆': 'Classic oval',
+  '礼物盒': 'Gift box',
+  '红包': 'Red packet',
+  '篮球': 'Basketball',
+  '复古球': 'Retro ball',
+  '饭团': 'Onigiri',
+  '磁带': 'Cassette',
+  '南瓜': 'Pumpkin',
+  '无桌垫': 'No deskmat',
+  '落雪': 'Snowfall',
+  '云朵': 'Clouds',
+  '花瓣': 'Petals',
+  '蜂窝': 'Honeycomb',
+  '圆点': 'Dots',
+  '便当': 'Bento',
+  '网格': 'Grid',
+  '深海': 'Deep sea',
+  '葡萄': 'Grape',
+  '万圣': 'Halloween',
+  '桌垫底色': 'Deskmat base',
+  '分体键盘': 'Split keyboard',
+  '腕托': 'Wrist rest',
+  '上传自己的图案（桌垫背景）': 'Upload your own art (deskmat background)',
+  '＋': '+',
+  '点击选择图片，或拖到这里': 'Click to choose an image, or drag it here',
+  'PNG / JPG / WEBP · 自动铺满桌垫，可随时清除': 'PNG / JPG / WEBP · tiled across the mat, removable anytime',
+  '清除图案': 'Clear art',
+  '上传 PNG 做饰品': 'Upload a PNG sticker',
+  '点击选择，或把白底图片拖到这里': 'Click to choose, or drop a white-background image here',
+  '图片太大了（上限 8 MB）': 'Image too large (8 MB max)',
+  '读取图片失败': 'Failed to read image',
+  '这张图片没法解析': 'This image could not be decoded',
+  '制作：你 · 自捏键鼠': 'By: you · custom desk',
+  '制作：KeyShiba · 内置配色': 'By: KeyShiba · built-in',
+  '投稿走 GitHub 审核，通过后才会上架广场': 'Submissions go through GitHub review before appearing in the plaza',
+  '点画面上的贴纸选中：拖动移动 · 顶部圆点旋转 · 右下圆点缩放 · 方向键微调':
+    'Click a sticker to select: drag to move · top dot to rotate · bottom-right dot to scale · arrow keys to nudge',
 
   // —— 投稿包 ——
   '投稿包': 'Submission pack',
@@ -478,6 +546,8 @@ const EN: Record<string, string> = {
   '4 · 追踪审核': '4 · Track review',
   '审核由管理员在 GitHub 处理，通过后上架广场。提交后把 Issue 链接贴回广场「我的投稿」，就能随时看进度。':
     'Admins review on GitHub and approved cats appear in the plaza. Paste your Issue link into My submissions to check progress anytime.',
+  '审核由管理员在 GitHub 处理，通过后上架广场。提交后把 Issue 链接贴回侧栏「我的投稿」，就能随时看进度。':
+    'Admins review on GitHub and approved cats appear in the plaza. Paste your Issue link into My submissions in the sidebar to check progress anytime.',
   '看我的投稿': 'My submissions',
   '捏猫指南': 'Cat guide',
   '这里每一步都会直接跳到对应工具，边看边改。': 'Each step jumps straight to its tool — follow along and edit as you go.',
@@ -537,6 +607,36 @@ const EN: Record<string, string> = {
   '键盘配色会写进投稿包；保存 .kspet 时也会把当前键盘主题一起带上。':
     'Keyboard colors go into the pack and .kspet saves carry the current theme too.',
 
+  // —— 捏键鼠指南 ——
+  '捏键鼠指南': 'Custom desk guide',
+  '键盘鼠标不只是配色：造型、桌垫、分体、腕托、自己的图片都能捏，改一处预览立刻更新。':
+    'A desk set is more than colors: shape, deskmat, split board, wrist rest and your own art — the preview updates live.',
+  '1 · 打开自捏编辑器': '1 · Open the editor',
+  '侧栏「键盘」进键盘广场，点顶部「自捏键鼠」展开编辑器；右侧大图是实时预览。':
+    'Open Keyboards in the sidebar, then click Custom desk up top; the big image is a live preview.',
+  '2 · 调 8 色与字符': '2 · Edit the 8 colors',
+  '底壳、定位板、键帽、强调键、鼠标外壳/描边、滚轮逐改；「深色字符」切换键帽字色。':
+    'Tune case, plate, keycaps, accent, mouse shell/outline and wheel; Dark text toggles the legends.',
+  '去调色': 'Edit colors',
+  '3 · 换键鼠形态': '3 · Change desk shapes',
+  '「形态与配件」里鼠标有 8 种造型（椭圆、礼物盒、红包、篮球、复古球、饭团、磁带、南瓜），键盘另有 5 种外壳形态（经典、方糖、圆润、复古、超薄）——改的是轮廓，不只是颜色。':
+    'Shape & parts has 8 mouse shapes (oval, gift box, red packet, basketball, retro ball, onigiri, cassette, pumpkin) and 5 keyboard case shapes (classic, squircle, rounded, retro, low profile) — these change the outline, not just the colors.',
+  '去换造型': 'Change shape',
+  '4 · 玩桌垫纹样': '4 · Play with deskmats',
+  '10 种程序化纹样任选，或选「无桌垫」；桌垫底色单独调，纹样配色跟着你的强调键走。':
+    'Pick from 10 procedural motifs or No deskmat; set the base color separately, motif colors follow your accent.',
+  '去挑桌垫': 'Pick a mat',
+  '5 · 分体键盘与腕托': '5 · Split board & wrist rest',
+  '勾「分体键盘」变左右分体 + 螺旋线，勾「腕托」加同色托板，2D/3D 都同步。':
+    'Tick Split keyboard for a split board with a coiled cable, or Wrist rest for a matching pad — both work in 2D and 3D.',
+  '去试试': 'Try it',
+  '6 · 上传自己的图片': '6 · Upload your own image',
+  '在「上传自己的图案」里点选或拖进 PNG/JPG/WEBP，会铺满桌垫背景；点「清除图案」还原。':
+    'In Upload your own art, pick or drop a PNG/JPG/WEBP to cover the mat; click Clear art to reset.',
+  '7 · 保存并换上': '7 · Save & apply',
+  '取个方案名点「保存并换上」，进本机图库；想分享就走投稿包，键盘主题会一起带上。':
+    'Name it and click Save & apply to add it to your library; bundle it to share, the theme travels along.',
+
   // —— 投稿包 / 我的投稿（阶段一、三新增） ——
   '一句话简介（投稿卡片上显示）': 'One-line intro (shown on the card)',
   '例如：粉白软萌三花配浅蓝瞳，支持二创改花斑': 'e.g. Soft pink-and-white calico with blue eyes, remix friendly',
@@ -556,6 +656,19 @@ const EN: Record<string, string> = {
     'No submissions yet. When done, download the zip on the Submission pack tab and click Submit to plaza — approved cats appear in the plaza.',
   '已提交 · 等待管理员审核': 'Submitted · awaiting admin review',
   '已记录 · 尚未提交到 GitHub': 'Saved locally · not submitted to GitHub',
+  '尚未提交': 'Not submitted yet',
+  '审核中': 'In review',
+  '已通过': 'Approved',
+  '已上架': 'Published',
+  '已关闭': 'Closed',
+  '已提交': 'Submitted',
+  '还没有投稿，下面先用两张示例卡片看看效果。':
+    'No submissions yet — the two dashed cards below are samples so you can see the layout.',
+  '这是示例卡片，投稿后这里会显示你自己的投稿':
+    'This is a sample card — your own submissions will show up here',
+  '九宫格': 'Grid view',
+  '列表': 'List view',
+  '取消': 'Cancel',
   '查看审核进度 ↗': 'Check review status ↗',
   '贴回投稿 Issue 链接': 'Paste your Issue link',
   '绑定': 'Bind',
@@ -567,6 +680,94 @@ const EN: Record<string, string> = {
   '已关闭 · 未上架': 'Closed · not published',
   '已提交 · 打开链接查看审核进度': 'Submitted · open the link for review progress',
   '刷新状态': 'Refresh status',
+  '本机投稿 · 追踪 GitHub 审核': 'Local submissions · track GitHub review',
+  '只显示当前浏览器保存的投稿，其他用户看不到': 'Only submissions saved in this browser — nobody else can see them',
+  '全部投稿（管理员视图）': 'All submissions (admin view)',
+  '来自 GitHub 公开 Issue，状态与审核标签同步': 'From public GitHub Issues, synced with review labels',
+  '刷新列表': 'Refresh list',
+  '正在读取全部投稿…': 'Loading all submissions…',
+  '没有找到 GitHub 投稿 Issue': 'No GitHub submission issues found',
+  '打开 GitHub Issue ↗': 'Open GitHub Issue ↗',
+  '条评论': 'comments',
+  '读取失败：': 'Load failed: ',
+
+  // —— 右上角产品介绍 / 手册下拉 ——
+  '产品介绍与使用手册': 'About & user manual',
+  '开源透明的桌面打字伙伴：陪你打字、摸头、敲键盘，也能捏成你喜欢的样子。手册用截图讲解每项功能，并附「从捏猫到投稿」的完整示例。':
+    'An open-source, transparent desktop typing companion: it keeps you company while you type, reacts to pets and taps the keyboard, and can be reshaped however you like. The illustrated manual covers every feature with screenshots and a full walkthrough from crafting a cat to publishing it.',
+  '中文图文手册': 'Chinese illustrated manual',
+  'PDF · 点击下载': 'PDF · click to download',
+  'English Manual': 'English Manual',
+  'PDF · click to download': 'PDF · click to download',
+  '扫码加入 QQ 交流群': 'Scan to join the QQ community',
+  'QQ 交流群': 'QQ community',
+  '群号：1125459178': 'Group ID: 1125459178',
+  '扫码或搜群号加入': 'Scan or search the group ID',
+
+  // —— 支持作者 ——
+  '支持作者创作': 'Support the author',
+  '关闭支持作者': 'Close support dialog',
+  '如果 KeyShiba 陪你写过代码、打过卡，欢迎扫码支持。': 'If KeyShiba has kept you company while coding or working, scan to support.',
+  '微信扫码 · 金额随意 · 感谢每一位铲屎官': 'Scan with WeChat · any amount · thanks for being here',
+
+  // —— 动态面板高频补充：页签 / 副标题 / 标签胶囊 / 卡片 / 参考工具 / 标题 ——
+  '键帽配色 · 搜索筛选 · 点一下换上': 'Keycap colors · search & filter · click to apply',
+  '皮肤广场': 'Skin plaza',
+  '饰品广场': 'Accessory plaza',
+  '键鼠广场': 'Keyboard & mouse plaza',
+  '参考工具': 'Reference tools',
+  '宠物工坊 · KeyShiba': 'Pet Studio · KeyShiba',
+  '日常': 'Everyday',
+  '节日': 'Festive',
+  '暗色': 'Dark',
+  '可改': 'Editable',
+  '自捏': 'Custom',
+  '键鼠': 'Keyboard & mouse',
+  '红色': 'Red',
+  '粉色': 'Pink',
+  '绿色': 'Green',
+  '米色': 'Beige',
+  '蓝紫': 'Blue-purple',
+  '金色': 'Gold',
+  '已换上优先': 'In use first',
+  '键鼠方案名': 'Desk preset name',
+  '我的键鼠配色': 'My desk colors',
+  '定位板': 'Plate',
+  '键盘底壳': 'Keyboard case',
+  '强调键': 'Accent key',
+  '键帽': 'Keycaps',
+  '鼠标外壳': 'Mouse shell',
+  '鼠标描边': 'Mouse outline',
+  '滚轮': 'Scroll wheel',
+  '键帽使用深色字符': 'Dark keycap legends',
+  '（未填写）': '(not filled in)',
+  '导入的键鼠配色': 'Imported desk colors',
+  '我的小猫': 'My cat',
+  '切换到中文': 'Switch to Chinese',
+  '中': 'ZH',
+  '下载失败，请重试': 'Download failed, try again',
+  '这个宠物文件读不了': "Couldn't read this pet file",
+  '投稿表单已打开：把 zip 拖进附件提交，再把 Issue 链接贴回「我的投稿」追踪审核':
+    'Form opened: attach the zip and submit, then paste the Issue link into My submissions to track review',
+
+  // 键盘广场内置卡片的名称与描述（translateDom 以中文原文为 key）
+  '原味黑白': 'Classic B&W',
+  '黑白键帽配白色鼠标，最耐看的一套': 'Black-and-white keycaps with a white mouse — a timeless set',
+  '圣诞诺埃尔': 'Christmas Noël',
+  '奶白键帽 + 正红修饰，礼物盒鼠标': 'Cream keycaps with red accents and a gift-box mouse',
+  '万圣夜': 'Halloween',
+  '南瓜鼠标配蛛网桌垫': 'Pumpkin mouse on a cobweb mat',
+  '新春红包': 'Lucky red packet',
+  '红金键帽，红包造型鼠标': 'Red-and-gold keycaps with a red-packet mouse',
+  '复古 9009': 'Retro 9009',
+  '米灰键帽 + 复古球鼠标': 'Beige-gray keycaps with a retro ball mouse',
+  '便当配色，饭团鼠标': 'Bento colors with an onigiri mouse',
+  '葡萄汽水': 'Grape soda',
+  '蓝紫渐变，磁带鼠标': 'Blue-purple gradient with a cassette mouse',
+  '深渊': 'Abyss',
+  '深海蓝黑，深色桌垫': 'Deep blue-black with a dark deskmat',
+  '黑金撞色，篮球鼠标': 'Black-and-gold contrast with a basketball mouse',
+  '粉白键帽 + 玫瑰点缀': 'Pink-and-white keycaps with rose accents',
 };
 
 /** 带变量、没法逐字命中的句子：`{0}` 这类占位按顺序替换。 */
@@ -604,6 +805,13 @@ const PATTERNS: { re: RegExp; en: string }[] = [
   { re: /^(.+) 不是有效的 JSON$/, en: '{0} is not valid JSON' },
   { re: /^(.+) 里没有宠物数据$/, en: '{0} has no pet data' },
   { re: /^(.+) 既不是 \.kurocat 也不是 \.kspet$/, en: '{0} is neither .kurocat nor .kspet' },
+  { re: /^制作人：(.+)$/, en: 'By: {0}' },
+  { re: /^全部 \((\d+)\)$/, en: 'All ({0})' },
+  { re: /^有 (\d+) 种搭配$/, en: '{0} combinations' },
+  { re: /^♥ 已点赞 (\d+)$/, en: '♥ Liked {0}' },
+  { re: /^♡ 点赞 (\d+)$/, en: '♡ Like {0}' },
+  { re: /^这些部位贴图超过 512KB，未写入文件：(.+)$/, en: 'These part textures exceed 512 KB and were not saved: {0}' },
+  { re: /^已导入「(.+)」；这些部位贴图超过 512KB 已跳过：(.+)$/, en: 'Imported “{0}”; these part textures exceed 512 KB and were skipped: {1}' },
 ];
 
 function readInitialLang(): WorkshopLang {
@@ -650,6 +858,12 @@ function translateKey(key: string): string | null {
   const sized = /^(.+?) · (\d+) × (\d+)$/.exec(key);
   if (sized && EN[sized[1]!]) return `${EN[sized[1]!]} · ${sized[2]} × ${sized[3]}`;
 
+  // 标签胶囊统一是 `#中文标签`，只翻标签本体，保留前面的 #
+  if (key.startsWith('#')) {
+    const tag = EN[key.slice(1)];
+    if (tag !== undefined) return `#${tag}`;
+  }
+
   for (const { re, en } of PATTERNS) {
     const match = key.match(re);
     if (match) {
@@ -665,10 +879,6 @@ const attrOrigins = new WeakMap<Element, Record<string, string>>();
 const SKIP_SELECTOR = [
   '.ws-card-title',
   '.ws-card-author',
-  '.ws-card-tags',
-  '.ws-card-tag',
-  '.wk-name',
-  '.wk-desc',
   '.ws-acc-name',
   '.ws-acc-tag',
   '.ws-card-meta',
@@ -741,11 +951,17 @@ export function translateDom(root: ParentNode = document): void {
   for (const element of elements) translateAttributes(element);
 }
 
+/** document.title 不在 DOM 树里，切语言时单独同步。 */
+function syncDocumentTitle(): void {
+  document.title = tr('宠物工坊 · KeyShiba');
+}
+
 export function setLang(next: WorkshopLang): void {
   if (next === lang) return;
   const prev = lang;
   lang = next;
   document.documentElement.lang = next === 'en' ? 'en' : 'zh-CN';
+  syncDocumentTitle();
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch {
@@ -768,5 +984,6 @@ export function toggleLang(): WorkshopLang {
 
 export function initLangDom(): void {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  syncDocumentTitle();
   translateDom(document);
 }

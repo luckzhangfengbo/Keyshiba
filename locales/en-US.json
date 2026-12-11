@@ -117,6 +117,7 @@
     "muted_short": "Muted",
     "toggle_top": "Always on Top",
     "toggle_yield_fullscreen": "Yield to Fullscreen Apps",
+    "toggle_menu_skins": "Show built-in skins menu",
     "toggle_autostart": "Launch at Startup",
     "toggle_autostart_admin": "Start as Administrator",
     "toggle_autostart_admin_title": "Requires one UAC prompt to enable, then launches elevated silently at logon (ideal for games)",

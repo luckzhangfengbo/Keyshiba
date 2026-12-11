@@ -117,6 +117,7 @@
     "muted_short": "已静音",
     "toggle_top": "始终置顶显示",
     "toggle_yield_fullscreen": "全屏看视频/游戏自动退让",
+    "toggle_menu_skins": "显示内置皮肤菜单",
     "toggle_autostart": "开机自动启动",
     "toggle_autostart_admin": "以管理员身份自启",
     "toggle_autostart_admin_title": "仅设置时需一次 UAC 授权，之后开机免弹窗静默提权（适合长期游戏）",

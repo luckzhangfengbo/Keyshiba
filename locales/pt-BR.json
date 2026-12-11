@@ -117,6 +117,7 @@
     "muted_short": "Mudo",
     "toggle_top": "Sempre no topo",
     "toggle_yield_fullscreen": "Ceder em tela cheia",
+    "toggle_menu_skins": "Mostrar menu de skins integrado",
     "toggle_autostart": "Iniciar com o sistema",
     "toggle_autostart_admin": "Iniciar como administrador",
     "toggle_autostart_admin_title": "Pede UAC só ao ativar; depois inicia elevado em silêncio no login",

@@ -12,11 +12,12 @@ import {
   resolveKeyboardPalette,
   resolveMousePalette,
   resolveDeskSkin,
+  keyboardShapeProfile,
   type DeskSkinId,
   type DeskMousePalette,
   type DeskMouseShape,
 } from './deskSkins';
-import { paintDeskMatCanvas } from './deskMatMotifs';
+import { deskArtKey, paintDeskMatCanvas } from './deskMatMotifs';
 import { paintMacBookLegend } from './macbookLegend';
 import {
   drawClickMark,
@@ -705,9 +706,17 @@ export class KeyShibaEngine {
       return { x: this.catCenterX, y: this.catTopY + this.catHeight * 0.44 };
     }
     const headPt = this.spinePoint(0.24, Math.sin(this.breathPhase));
+    const contour = this.customSkin?.contour;
+    // 嘴的落点必须和 drawFace 的公式一致：局部 (wShift, 16.6 + mouthOffsetY*7 + snoutLength*13)，
+    // 再随 headTilt 绕头心旋转，否则歪头/狗吻的猫会对着空气喂。
+    const snoutDrop = contour ? contour.snoutLength * 13.0 : 0;
+    const mouthY = contour ? 16.6 + contour.mouthOffsetY * 7.0 + snoutDrop : 19;
+    const localX = this.faceTurnX * 0.72;
+    const cos = Math.cos(this.headTilt);
+    const sin = Math.sin(this.headTilt);
     return {
-      x: headPt.x + this.faceTurnX * 0.72,
-      y: headPt.y + 19,
+      x: headPt.x + localX * cos - mouthY * sin,
+      y: headPt.y + localX * sin + mouthY * cos,
     };
   }
 
@@ -1401,15 +1410,44 @@ export class KeyShibaEngine {
       x: headPt.x + lx * cos - ly * sin,
       y: headPt.y + lx * sin + ly * cos,
     });
-    const noseC = rotHead(wShift, 11);
-    const chinC = rotHead(wShift * 0.75, 41);
+    // 命中区跟着自定义轮廓走：脸宽、下颌方正、鼻/嘴偏移、狗吻、胖瘦都会挪动五官，
+    // 固定椭圆会让按鼻子/摸下巴落到空白处。内置猫没有 contour，数值保持原样。
+    const contour = this.customSkin?.contour;
+    const hw = contour?.headWidth ?? 1;
+    const jawSq = contour?.jawSquareness ?? 0;
+    const chub = contour?.bodyChubbiness ?? 1;
+    const snoutDrop = contour ? contour.snoutLength * 13.0 : 0;
+    const noseY = contour ? 11.4 + contour.noseOffsetY * 7.0 + snoutDrop : 11;
+    const chinY = contour ? 41 + contour.mouthOffsetY * 7.0 + snoutDrop : 41;
+    const noseC = rotHead(wShift, noseY);
+    const chinC = rotHead(wShift * 0.75, chinY);
     const headC = rotHead(0, -14);
     const torsoC = this.spinePoint(0.72, breath);
     return {
-      nose: { x: noseC.x, y: noseC.y, rx: 34, ry: 28 },
-      chin: { x: chinC.x, y: chinC.y, rx: 35, ry: 19 },
-      head: { x: headC.x, y: headC.y, rx: 58, ry: 38 },
-      body: { x: torsoC.x, y: torsoC.y, rx: 68, ry: 56 },
+      nose: {
+        x: noseC.x,
+        y: noseC.y,
+        rx: 34 * (0.6 + 0.4 * hw),
+        ry: 28 * (0.7 + 0.3 * hw) + snoutDrop * 0.35,
+      },
+      chin: {
+        x: chinC.x,
+        y: chinC.y,
+        rx: 35 * (0.7 + 0.3 * hw),
+        ry: 19 * (1 + jawSq * 0.12),
+      },
+      head: {
+        x: headC.x,
+        y: headC.y,
+        rx: 58 * (0.55 + 0.45 * hw),
+        ry: 38 * (1 + jawSq * 0.08),
+      },
+      body: {
+        x: torsoC.x,
+        y: torsoC.y,
+        rx: 68 * chub,
+        ry: 56 * (0.7 + 0.3 * chub),
+      },
       tailPts: this.liveTailCurvePts,
     };
   }
@@ -2436,6 +2474,8 @@ export class KeyShibaEngine {
   private lastPointerSampleAt = -10000;
   private curiousUntil = -10000;
   private curiousAmount = 0;
+  private curiousDemoGxUntil = -10000;
+  private curiousDemoGx = 0;
   private annoy = 0;
   private lastPokeAt = -10000;
   private isCross = false;
@@ -3236,6 +3276,9 @@ export class KeyShibaEngine {
     this.isCross = false;
     this.annoy = 0;
     this.curiousUntil = now + durationMs;
+    const pointerGx = Math.tanh((this.cursorRelX - 0.5) * 2.15);
+    this.curiousDemoGx = this.hasPointerPosition && Math.abs(pointerGx) > 0.35 ? pointerGx : 1;
+    this.curiousDemoGxUntil = now + durationMs;
     this.curiousSpring.kick(2.4);
     this.earPerkSpring.kick(2.2);
   }
@@ -4846,6 +4889,11 @@ export class KeyShibaEngine {
         gy = screenGy * (1 - localBlend) + localGy * localBlend;
       }
     }
+
+    // Demo triggers have no reliable canvas pointer position (the action button keeps the
+    // cursor outside the trial canvas), so force a clear gaze/head-cock direction.
+    const curiousDemoActive = now < this.curiousDemoGxUntil && now < this.curiousUntil;
+    if (curiousDemoActive) gx = this.curiousDemoGx;
 
     const wakeElapsed = (now - this.wakeAt) / 1000;
     const wakeShake =
@@ -8861,7 +8909,7 @@ export class KeyShibaEngine {
     const matW = Math.max(1, matR - matL);
     const matH = Math.max(1, matB - matT);
 
-    const nextKey = `${this.keyboardSkinId}|${Math.round(matW)}|${Math.round(matH)}|${cacheScale}`;
+    const nextKey = `${this.keyboardSkinId}|${Math.round(matW)}|${Math.round(matH)}|${cacheScale}|${deskArtKey(skin.mat.artImage)}`;
     if (!this.matCacheCanvas || this.matCacheKey !== nextKey) {
       if (!this.matCacheCanvas) this.matCacheCanvas = document.createElement('canvas');
       this.matCacheCanvas.width = Math.round(matW * cacheScale);
@@ -8921,7 +8969,10 @@ export class KeyShibaEngine {
     const finish = resolveKeyboardPalette(this.keyboardSkinId, mac, this.whiteKeyboard);
     const isDenseLayout = this.keyboardLayout === '108' || this.keyboardLayout === '98';
     // 分体键盘（striker/analog 等 split 皮肤）：底座左右分块 + 缝隙螺旋航空线 + 右侧按键整体位移
-    const split = resolveDeskSkin(this.keyboardSkinId).split;
+    const kbSkin = resolveDeskSkin(this.keyboardSkinId);
+    const split = kbSkin.split;
+    // 键盘外壳形态：只改圆角/厚度这类纯视觉量，不碰按键坐标与命中检测。
+    const kbShape = keyboardShapeProfile(kbSkin.keyboardShape);
     const splitU = split ? Math.floor(layout.totalUnits * 0.62) : -1;
     const splitGapPx = split ? 13 : 0;
     const padX = 7;
@@ -9004,11 +9055,11 @@ export class KeyShibaEngine {
       }
 
       targetCtx.fillStyle = sideColor;
-      this.roundRect(targetCtx, x, y + 1.4, w, h, 1.8);
+      this.roundRect(targetCtx, x, y + kbShape.capDrop, w, h, kbShape.capRadius);
       targetCtx.fill();
 
       targetCtx.fillStyle = topColor;
-      this.roundRect(targetCtx, x, y, w, h - 0.9, 1.8);
+      this.roundRect(targetCtx, x, y, w, h - kbShape.capDrop * 0.64, kbShape.capRadius);
       targetCtx.fill();
 
       if (isTailHovered) {
@@ -9088,11 +9139,11 @@ export class KeyShibaEngine {
         g.fillStyle = finish.shell;
         g.strokeStyle = edge;
         g.lineWidth = lw;
-        this.trapezoidPath(g, topHalfW, botHalfW, -halfH, halfH, 6.5);
+        this.trapezoidPath(g, topHalfW, botHalfW, -halfH, halfH, kbShape.shellRadius);
         g.fill();
         g.stroke();
         g.fillStyle = finish.plate;
-        this.trapezoidPath(g, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, 3.5);
+        this.trapezoidPath(g, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, kbShape.plateRadius);
         g.fill();
       };
       if (!split) {
@@ -9136,7 +9187,7 @@ export class KeyShibaEngine {
       const padMargin = 20;
       const cacheLogW = Math.ceil(botHalfW * 2 + padMargin * 2);
       const cacheLogH = Math.ceil(this.kbHeight + padMargin * 2);
-      const nextKey = `${this.keyboardLayout}|${this.whiteKeyboard}|${this.keyboardSkinId}|${this.keyboardOrientation}|${this.kbWidth}|${this.kbHeight}|${cacheScale}|${this.chromaKeyBg ? 1 : 0}`;
+      const nextKey = `${this.keyboardLayout}|${this.whiteKeyboard}|${this.keyboardSkinId}|${kbSkin.keyboardShape ?? 'classic'}|${this.keyboardOrientation}|${this.kbWidth}|${this.kbHeight}|${cacheScale}|${this.chromaKeyBg ? 1 : 0}`;
 
       if (!this.kbCacheCanvas || this.kbCacheKey !== nextKey) {
         if (!this.kbCacheCanvas) this.kbCacheCanvas = document.createElement('canvas');
@@ -9159,7 +9210,7 @@ export class KeyShibaEngine {
             cg.shadowOffsetY = 5;
           }
           cg.fillStyle = finish.underShadow;
-          this.trapezoidPath(cg, topHalfW, botHalfW, -halfH + 3.5, halfH + 5.5, 6.5);
+          this.trapezoidPath(cg, topHalfW, botHalfW, -halfH + 3.5, halfH + 5.5, kbShape.shellRadius);
           cg.fill();
           cg.restore();
 
@@ -9192,7 +9243,7 @@ export class KeyShibaEngine {
         ctx.shadowOffsetY = 5;
       }
       ctx.fillStyle = finish.underShadow;
-      this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH + 3.5, halfH + 5.5, 6.5);
+      this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH + 3.5, halfH + 5.5, kbShape.shellRadius);
       ctx.fill();
       ctx.restore();
 
@@ -9212,7 +9263,7 @@ export class KeyShibaEngine {
       ctx.save();
       ctx.globalAlpha = this.privacyClose;
       ctx.fillStyle = 'rgba(15, 20, 32, 0.74)';
-      this.trapezoidPath(ctx, topHalfW - 2, botHalfW - 2, -halfH + 1.5, halfH - 1.5, 5.5);
+      this.trapezoidPath(ctx, topHalfW - 2, botHalfW - 2, -halfH + 1.5, halfH - 1.5, kbShape.plateRadius + 2);
       ctx.fill();
       ctx.strokeStyle = 'rgba(244, 114, 182, 0.45)';
       ctx.lineWidth = 1.4;

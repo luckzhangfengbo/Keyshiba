@@ -31,6 +31,39 @@ export type DeskMatMotif =
   | 'grape'
   | 'spooky';
 
+/**
+ * 键盘外壳形态。参数只影响外壳/键帽的圆角与厚度这类纯视觉量，
+ * 不改变任何按键坐标与命中检测，因此 2D/3D/缩略图三端可安全共用。
+ */
+export type DeskKeyboardShape = 'classic' | 'squircle' | 'rounded' | 'retro' | 'low';
+
+export interface DeskKeyboardShapeProfile {
+  /** 2D 外壳梯形圆角 */
+  shellRadius: number;
+  /** 2D 定位板圆角 */
+  plateRadius: number;
+  /** 2D 键帽圆角 */
+  capRadius: number;
+  /** 2D 键帽侧面下移量 */
+  capDrop: number;
+  /** 3D 外壳圆角（世界单位） */
+  radius3d: number;
+  /** 3D 外壳板厚系数（1 = 当前默认厚度） */
+  height3d: number;
+}
+
+export const KEYBOARD_SHAPE_PROFILES: Record<DeskKeyboardShape, DeskKeyboardShapeProfile> = {
+  classic: { shellRadius: 6.5, plateRadius: 3.5, capRadius: 1.8, capDrop: 1.4, radius3d: 0.068, height3d: 1 },
+  squircle: { shellRadius: 3, plateRadius: 2, capRadius: 0.9, capDrop: 1.2, radius3d: 0.032, height3d: 1.06 },
+  rounded: { shellRadius: 18, plateRadius: 14, capRadius: 5.2, capDrop: 2.2, radius3d: 0.15, height3d: 0.92 },
+  retro: { shellRadius: 11, plateRadius: 8, capRadius: 3.4, capDrop: 2.8, radius3d: 0.095, height3d: 1.22 },
+  low: { shellRadius: 4.5, plateRadius: 2.5, capRadius: 1.2, capDrop: 0.5, radius3d: 0.04, height3d: 0.6 },
+};
+
+export function keyboardShapeProfile(shape: DeskKeyboardShape | undefined): DeskKeyboardShapeProfile {
+  return KEYBOARD_SHAPE_PROFILES[shape ?? 'classic'] ?? KEYBOARD_SHAPE_PROFILES.classic;
+}
+
 export interface DeskKeyboardPalette {
   /** 键帽顶面（mac: finish.top / 非 mac: '#f8f8f5'） */
   capTop: string;
@@ -97,6 +130,8 @@ export interface DeskMatPalette {
   /** 程序化纹样 */
   motif: DeskMatMotif;
   motifColors: string[];
+  /** 自己上传的桌垫图案（data URL），盖在底色之上、纹样之下 */
+  artImage?: string;
 }
 
 export interface DeskSkin {
@@ -109,6 +144,8 @@ export interface DeskSkin {
   mouse: DeskMousePalette;
   /** 鼠标造型（classic/olivia 为经典椭圆，其余为专属主题造型） */
   mouseShape: DeskMouseShape;
+  /** 键盘外壳形态（缺省 = classic，保持内置皮肤与旧存档外观不变） */
+  keyboardShape?: DeskKeyboardShape;
   /** 主题桌垫（classic 无桌垫） */
   mat: DeskMatPalette | null;
   /** 分体键盘（左右分体 + 缝隙螺旋航空线） */

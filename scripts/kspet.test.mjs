@@ -10,6 +10,8 @@ import {
   serializeKspet,
   uniqueCatId,
 } from '../src/kspet.ts';
+import { adoptImportedDeskSkin } from '../src/customDeskSkins.ts';
+import { isDeskSkinId } from '../src/deskSkins.ts';
 import { WORKSHOP_PRESETS } from '../src/workshopPresets.ts';
 
 const baseSkin = {
@@ -35,6 +37,24 @@ test('kspet: build → serialize → parse 往返一致', () => {
   assert.equal(back.skin.headWidth, 1.1);
   assert.equal(back.accessories.length, 1);
   assert.equal(back.accessories[0].anchor, 'headTop');
+});
+
+test('kspet: 狗形态、头饰、眉型往返保留，非法值被丢掉', () => {
+  const pet = buildKspet({
+    name: '柯基',
+    skin: { ...baseSkin, morphology: 'dog', headwear: 'santa-set', eyebrowStyle: 'angry' },
+  });
+  const back = parseKspet(serializeKspet(pet));
+  assert.equal(back.skin.morphology, 'dog');
+  assert.equal(back.skin.headwear, 'santa-set');
+  assert.equal(back.skin.eyebrowStyle, 'angry');
+
+  const bad = parseKspet(
+    JSON.stringify({ ...pet, skin: { ...pet.skin, morphology: 'fish', headwear: 'crown', eyebrowStyle: 'x' } }),
+  );
+  assert.equal(bad.skin.morphology, undefined);
+  assert.equal(bad.skin.headwear, undefined);
+  assert.equal(bad.skin.eyebrowStyle, undefined);
 });
 
 test('kspet: 自制饰品内嵌 PNG 往返保留，假 PNG 与超大图被丢弃', () => {
@@ -183,4 +203,27 @@ test('预设：121 条全部可以打包并通过校验', () => {
 test('预设：近似标记比例合理', () => {
   const approx = WORKSHOP_PRESETS.filter((p) => p.approx).length;
   assert.ok(approx > 60 && approx < 121, `approx 数量异常：${approx}`);
+});
+
+test('kspet: 随包键鼠主题落成本机可解析的 id', () => {
+  // 内置主题：原样使用，带不带 look 都一样
+  assert.equal(adoptImportedDeskSkin({ id: 'olivia' })?.id, 'olivia');
+  assert.equal(adoptImportedDeskSkin({ id: 'classic', look: { key: '#ffffff' } })?.id, 'classic');
+  // 未知 id 又没 look：不写设置，避免留下解析不了的死 id
+  assert.equal(adoptImportedDeskSkin({ id: 'custom-abc-def' }), undefined);
+  assert.equal(adoptImportedDeskSkin(null), undefined);
+
+  const adopted = adoptImportedDeskSkin({
+    id: 'custom-m1x2y3-abcde',
+    name: '我的配色',
+    look: { key: '#112233', accent: '#ff8800', matMotif: 'dots' },
+  });
+  assert.ok(adopted);
+  assert.equal(adopted.id, 'custom-m1x2y3-abcde');
+  assert.ok(isDeskSkinId(adopted.id));
+
+  // 来源 id 形状不合规（手改文件/旧版本）时换成本机生成的 custom- id
+  const renamed = adoptImportedDeskSkin({ id: 'Bad Id/../x', look: { key: '#112233' } });
+  assert.ok(renamed && /^custom-[a-z0-9-]+$/.test(renamed.id));
+  assert.ok(isDeskSkinId(renamed.id));
 });

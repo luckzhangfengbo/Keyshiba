@@ -1,12 +1,38 @@
 /** 工坊自捏键鼠：沿用参考站的 8 色键鼠模型，注册为运行时 DeskSkin。 */
 
 import {
+  DESK_SKIN_ORDER,
   deskSkins,
+  isDeskSkinId,
   registerDeskSkin,
   unregisterDeskSkin,
+  type DeskMatMotif,
+  type DeskMatPalette,
   type DeskMouseShape,
+  type DeskKeyboardShape,
   type DeskSkin,
-} from './deskSkins';
+} from './deskSkins.ts';
+import { primeDeskArt } from './deskMatMotifs.ts';
+
+export const MOUSE_SHAPES: DeskMouseShape[] = [
+  'oval',
+  'gift',
+  'hongbao',
+  'basketball',
+  'retroball',
+  'onigiri',
+  'cassette',
+  'pumpkin',
+];
+
+export const MAT_MOTIFS: DeskMatMotif[] = [
+  'snow', 'clouds', 'petals', 'hex', 'dots', 'bento', 'grid', 'deepsea', 'grape', 'spooky',
+];
+
+export const KEYBOARD_SHAPES: DeskKeyboardShape[] = ['classic', 'squircle', 'rounded', 'retro', 'low'];
+
+/** 桌垫内联图案整串 data URL 的长度上限，避免 localStorage / 分享链被单张图撑爆。 */
+export const DESK_ART_IMAGE_MAX_LENGTH = 1024 * 1024;
 
 export interface DeskLook {
   base: string;
@@ -17,6 +43,20 @@ export interface DeskLook {
   mouseBorder: string;
   wheel: string;
   darkText: boolean;
+  /** 鼠标造型（引擎原生支持 8 种）。 */
+  mouseShape: DeskMouseShape;
+  /** 键盘外壳形态（5 种，改变轮廓而非配色）。 */
+  keyboardShape: DeskKeyboardShape;
+  /** 桌垫纹样；'none' 表示不要桌垫。 */
+  matMotif: DeskMatMotif | 'none';
+  /** 桌垫底色。 */
+  matBase: string;
+  /** 分体键盘。 */
+  split: boolean;
+  /** 腕托。 */
+  wristRest: boolean;
+  /** 自己上传的桌垫图案（data URL，随 .kspet 与本机保存）。 */
+  artImage?: string;
 }
 
 export interface CustomDeskRecord {
@@ -38,6 +78,12 @@ export const REFERENCE_LOOK: DeskLook = {
   mouseBorder: '#242429',
   wheel: '#F5B029',
   darkText: true,
+  mouseShape: 'oval',
+  keyboardShape: 'classic',
+  matMotif: 'dots',
+  matBase: '#f1ede4',
+  split: false,
+  wristRest: false,
 };
 
 function clampByte(value: number): number {
@@ -76,6 +122,10 @@ export function sanitizeLook(raw: Partial<DeskLook> | undefined | null): DeskLoo
     const value = raw?.[key];
     return typeof value === 'string' && HEX.test(value) ? value : fallback;
   };
+  const shape = raw?.mouseShape;
+  const kbShape = raw?.keyboardShape;
+  const motif = raw?.matMotif;
+  const art = raw?.artImage;
   return {
     base: pick('base', REFERENCE_LOOK.base),
     deck: pick('deck', REFERENCE_LOOK.deck),
@@ -85,6 +135,21 @@ export function sanitizeLook(raw: Partial<DeskLook> | undefined | null): DeskLoo
     mouseBorder: pick('mouseBorder', REFERENCE_LOOK.mouseBorder),
     wheel: pick('wheel', REFERENCE_LOOK.wheel),
     darkText: typeof raw?.darkText === 'boolean' ? raw.darkText : isDark(raw?.key ?? REFERENCE_LOOK.key) === false,
+    mouseShape: MOUSE_SHAPES.includes(shape as DeskMouseShape) ? (shape as DeskMouseShape) : 'oval',
+    keyboardShape: KEYBOARD_SHAPES.includes(kbShape as DeskKeyboardShape)
+      ? (kbShape as DeskKeyboardShape)
+      : 'classic',
+    matMotif: motif === 'none' || MAT_MOTIFS.includes(motif as DeskMatMotif)
+      ? (motif as DeskMatMotif | 'none')
+      : 'dots',
+    matBase: pick('matBase', REFERENCE_LOOK.matBase),
+    split: raw?.split === true,
+    wristRest: raw?.wristRest === true,
+    // 只接受内联 PNG/JPEG/WebP 且整串不超过 1MB，避免把任意文本/超大图塞进皮肤数据
+    artImage:
+      typeof art === 'string' && art.length <= DESK_ART_IMAGE_MAX_LENGTH && /^data:image\/(png|jpeg|webp);base64,/.test(art)
+        ? art
+        : undefined,
   };
 }
 
@@ -100,18 +165,36 @@ export function lookFromDeskSkin(id: string): DeskLook {
     mouseBorder: skin.mouse.outline,
     wheel: skin.mouse.wheel,
     darkText: !isDark(skin.keyboard.capInk),
+    mouseShape: skin.mouseShape,
+    keyboardShape: skin.keyboardShape ?? 'classic',
+    matMotif: skin.mat?.motif ?? 'none',
+    matBase: skin.mat?.base ?? REFERENCE_LOOK.matBase,
+    split: Boolean(skin.split),
+    wristRest: Boolean(skin.wristRest),
+    artImage: skin.mat?.artImage,
   });
 }
 
 export function buildDeskSkinFromRecord(record: CustomDeskRecord): DeskSkin {
   const look = sanitizeLook(record.look);
-  const shape: DeskMouseShape = 'oval';
+  const shape: DeskMouseShape = look.mouseShape;
+  // 桌垫：纹样 'none' 时不给桌垫；上传了图片就把图案画进桌垫底色。
+  const mat: DeskMatPalette | null = look.matMotif === 'none'
+    ? null
+    : {
+        base: look.matBase,
+        edge: shade(look.matBase, -0.12),
+        motif: look.matMotif,
+        motifColors: [look.accent, shade(look.deck, 0.24), shade(look.key, -0.06)],
+        ...(look.artImage ? { artImage: look.artImage } : {}),
+      };
   return {
     id: record.id,
     nameKey: record.name || '自捏键鼠',
     descKey: '自捏键鼠配色 · 可随时改',
     custom: true,
     mouseShape: shape,
+    keyboardShape: look.keyboardShape,
     keyboard: {
       capTop: look.key,
       capSide: shade(look.key, -0.12),
@@ -143,13 +226,9 @@ export function buildDeskSkinFromRecord(record: CustomDeskRecord): DeskSkin {
       legend: 'rgba(72,76,86,0.56)',
       trim: look.accent,
     },
-    mat: {
-      base: '#f1ede4',
-      edge: '#ded7c9',
-      motif: 'dots',
-      motifColors: [look.accent, shade(look.deck, 0.2)],
-    },
-    wristRest: null,
+    mat,
+    ...(look.split ? { split: { cableColor: look.accent } } : {}),
+    wristRest: look.wristRest ? look.deck : null,
     kbPreview: [look.base, look.deck, look.key, look.accent],
     mousePreview: [look.mouseBody, look.mouseBorder, look.wheel, look.accent],
   };
@@ -169,14 +248,19 @@ export function loadCustomDesks(): CustomDeskRecord[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((item): item is CustomDeskRecord => Boolean(item && typeof item === 'object' && typeof item.id === 'string'))
-      .map((item) => ({
-        id: item.id,
-        name: typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 32) : '自捏键鼠',
-        look: sanitizeLook(item.look as Partial<DeskLook>),
-        createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
-      }));
+    const valid = parsed.filter(
+      (item): item is CustomDeskRecord => Boolean(item && typeof item === 'object' && typeof item.id === 'string'),
+    );
+    // 旧版本曾把内置主题 id 存成自捏记录，启动时注册会覆盖内置皮肤：过滤掉并写回清理结果。
+    const cleaned = valid.filter((item) => !(DESK_SKIN_ORDER as readonly string[]).includes(item.id));
+    const records = cleaned.map((item) => ({
+      id: item.id,
+      name: typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 32) : '自捏键鼠',
+      look: sanitizeLook(item.look as Partial<DeskLook>),
+      createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+    }));
+    if (records.length !== valid.length) saveCustomDesks(records);
+    return records;
   } catch {
     return [];
   }
@@ -192,6 +276,47 @@ export function saveCustomDesks(records: CustomDeskRecord[]): void {
 
 export function makeCustomDeskId(): string {
   return `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** 导入 .kspet 时随包键鼠主题的落地结果。 */
+export interface AdoptedDeskSkin {
+  /** 可以安全写进设置的 id：内置主题，或本机已注册的自捏主题。 */
+  id: string;
+  /** 自捏主题重建出来的记录；内置主题没有。 */
+  record?: CustomDeskRecord;
+}
+
+/**
+ * 把 `.kspet` 随包携带的键鼠主题落到本机：
+ * - 内置 id：原样返回，调用方直接写进设置即可。
+ * - 自捏 look：按 look 重建记录写进本地列表并注册，导入后仍能继续编辑、再次分享。
+ * - 未知 id 又没有 look：返回 undefined，避免把设置写成本机解析不了的死 id。
+ * 与 src-tauri/src/config.rs 的 `normalize_desk_skin` 约定一致：自捏 id 必须是 `custom-` 前缀。
+ */
+export function adoptImportedDeskSkin(raw: unknown): AdoptedDeskSkin | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const input = raw as { id?: unknown; name?: unknown; look?: unknown };
+  const rawId = typeof input.id === 'string' ? input.id.trim().toLowerCase().slice(0, 48) : '';
+  if (!rawId) return undefined;
+  if (isDeskSkinId(rawId)) return { id: rawId };
+  if (!input.look || typeof input.look !== 'object' || Array.isArray(input.look)) return undefined;
+
+  const look = sanitizeLook(input.look as Partial<DeskLook>);
+  // 来源机器上的自捏 id 未必合规（旧版本、手改文件），形状不对就换一个本机 id。
+  const id = /^custom-[a-z0-9_-]{1,40}$/.test(rawId) ? rawId : makeCustomDeskId();
+  const name = typeof input.name === 'string' && input.name.trim()
+    ? input.name.trim().slice(0, 32)
+    : '导入的键鼠配色';
+  const record: CustomDeskRecord = { id, name, look, createdAt: new Date().toISOString() };
+  const records = loadCustomDesks();
+  const existing = records.findIndex((item) => item.id === id);
+  if (existing >= 0) records[existing] = record;
+  else records.unshift(record);
+  registerCustomDesk(record);
+  saveCustomDesks(records);
+  // 桌垫图案是 data URL：先预解码，引擎下一帧会按 deskArtKey 重建桌垫。
+  if (record.look.artImage) primeDeskArt(record.look.artImage);
+  return { id, record };
 }
 
 export function randomDeskLook(): DeskLook {
@@ -214,5 +339,11 @@ export function randomDeskLook(): DeskLook {
     mouseBorder: hsl(0.3, 0.18),
     wheel: hsl(0.78, 0.6),
     darkText: true,
+    mouseShape: MOUSE_SHAPES[Math.floor(Math.random() * MOUSE_SHAPES.length)],
+    keyboardShape: KEYBOARD_SHAPES[Math.floor(Math.random() * KEYBOARD_SHAPES.length)],
+    matMotif: MAT_MOTIFS[Math.floor(Math.random() * MAT_MOTIFS.length)],
+    matBase: hsl(0.14, 0.9),
+    split: Math.random() < 0.25,
+    wristRest: Math.random() < 0.35,
   });
 }

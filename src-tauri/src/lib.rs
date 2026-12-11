@@ -1557,12 +1557,12 @@ fn get_cats() -> Vec<CatSkinConfig> {
 }
 
 #[tauri::command]
-fn import_kspet(json: String) -> Result<CatSkinConfig, String> {
+fn import_kspet(json: String) -> Result<cats::ImportedKspet, String> {
     cats::import_kspet(&json)
 }
 
 #[tauri::command]
-fn import_kspet_file(path: String) -> Result<CatSkinConfig, String> {
+fn import_kspet_file(path: String) -> Result<cats::ImportedKspet, String> {
     cats::import_kspet_file(&path)
 }
 
@@ -5388,8 +5388,11 @@ fn win_is_iconic(hwnd: windows_sys::Win32::Foundation::HWND) -> bool {
     unsafe { IsIconic(hwnd) != 0 }
 }
 
-/// Returns true for Windows remote-desktop / VM console windows that should NEVER be covered by
-/// KeyShiba when running fullscreen on the same monitor (#40).
+/// Returns true for Windows remote-desktop / remote VM viewer windows that should NEVER be covered
+/// by KeyShiba when running fullscreen on the same monitor (#40).
+/// Local VM consoles (VMware Workstation/Player, VirtualBox) are intentionally NOT included:
+/// their guest surface is detected by `is_local_vm_player_exe()` and never demotes the pet.
+/// Only remote clients such as `vmware-view.exe` (Horizon) must yield.
 #[cfg(any(windows, test))]
 pub(crate) fn is_remote_desktop_window(class_name: &str, exe_name: &str) -> bool {
     if class_name.eq_ignore_ascii_case("TscShellContainerClass") {
@@ -5404,14 +5407,24 @@ pub(crate) fn is_remote_desktop_window(class_name: &str, exe_name: &str) -> bool
             | "rdclient.exe"
             | "wfica32.exe"
             | "vmware-view.exe"
-            | "vmplayer.exe"
-            | "vmware.exe"
-            | "virtualboxvm.exe"
             | "rustdesk.exe"
             | "todesk.exe"
             | "sunloginclient.exe"
             | "parsec.exe"
     )
+}
+
+/// Local virtual-machine players/consoles. VMware runs the fullscreen guest surface in
+/// `vmware-vmx.exe`, which Windows may report as `QUNS_RUNNING_D3D_FULL_SCREEN`; treating it as an
+/// exclusive fullscreen game would demote the pet behind the VM until it vanishes (# VMware).
+/// These windows are ordinary local apps: the pet must stay visible even in VM fullscreen mode.
+#[cfg(any(windows, test))]
+pub(crate) fn is_local_vm_player_exe(exe_name: &str) -> bool {
+    let lower_exe = exe_name.to_ascii_lowercase();
+    matches!(
+        lower_exe.as_str(),
+        "vmware.exe" | "vmware-vmx.exe" | "vmplayer.exe" | "virtualboxvm.exe"
+    ) || lower_exe.starts_with("qemu-system-")
 }
 
 /// Returns true for Windows system flyouts / notification surfaces (Win11 Calendar, Notification
@@ -6166,6 +6179,8 @@ fn win_is_true_fullscreen_geometry(fg_hwnd: windows_sys::Win32::Foundation::HWND
 /// 2. True fullscreen video/game overlapping KeyShiba when `yield_on_fullscreen` is enabled.
 /// 3. Fullscreen Remote Desktop (`mstsc.exe` / `TscShellContainerClass`, etc.) or non-topmost
 ///    fullscreen dedicated screenshot utility overlapping KeyShiba.
+/// Local VM players (`vmware-vmx.exe`, etc.) are exempt from all three paths so the pet remains
+/// visible when a VMware/VirtualBox guest goes fullscreen on the host.
 #[cfg(windows)]
 fn win_detect_fg_yield_action(
     our_hwnd: windows_sys::Win32::Foundation::HWND,
@@ -6219,6 +6234,13 @@ fn win_detect_fg_yield_action(
         return check;
     }
 
+    // Local VM fullscreen surfaces are not games or remote sessions: skipping both the
+    // D3D-exclusive and fullscreen/remote demote paths keeps the pet visible over the VM.
+    let fg_exe = win_process_exe_name_by_pid(fg_pid);
+    if is_local_vm_player_exe(&fg_exe) {
+        return check;
+    }
+
     let is_d3d_exclusive = win_is_d3d_exclusive_fullscreen();
     let fg_overlaps_or_same_monitor =
         fg_overlaps || (is_d3d_exclusive && win_same_monitor(fg_hwnd, our_hwnd));
@@ -6241,7 +6263,6 @@ fn win_detect_fg_yield_action(
         if yield_on_fullscreen && win_is_true_fullscreen_geometry(fg_hwnd) {
             is_true_fs = true;
         } else {
-            let fg_exe = win_process_exe_name_by_pid(fg_pid);
             if (is_remote_desktop_window(&fg_cls, &fg_exe)
                 || (!win_is_topmost(fg_hwnd) && is_dedicated_screenshot_exe(&fg_exe)))
                 && win_is_fullscreen_on_monitor(fg_hwnd)
@@ -10260,8 +10281,20 @@ mod windows_zorder_tests {
         assert!(is_remote_desktop_window("AnyClass", "MSTSC.EXE"));
         assert!(is_remote_desktop_window("AnyClass", "msrdc.exe"));
         assert!(is_remote_desktop_window("AnyClass", "RustDesk.exe"));
+        assert!(is_remote_desktop_window("AnyClass", "VMware-View.exe")); // Horizon remote client
         assert!(!is_remote_desktop_window("Chrome_WidgetWin_1", "chrome.exe"));
         assert!(!is_remote_desktop_window("UnrealWindow", "Game.exe"));
+        // Local VM consoles must not force the pet behind them (# VMware fullscreen occlusion).
+        assert!(!is_remote_desktop_window("VMwareUnityWndClass", "vmware.exe"));
+        assert!(!is_remote_desktop_window("VMwarePlayerWndClass", "vmplayer.exe"));
+        assert!(!is_remote_desktop_window("VirtualBoxVM", "VirtualBoxVM.exe"));
+        assert!(is_local_vm_player_exe("vmware.exe"));
+        assert!(is_local_vm_player_exe("VMware-VMX.EXE")); // actual fullscreen guest window
+        assert!(is_local_vm_player_exe("vmplayer.exe"));
+        assert!(is_local_vm_player_exe("VirtualBoxVM.exe"));
+        assert!(is_local_vm_player_exe("qemu-system-x86_64.exe"));
+        assert!(!is_local_vm_player_exe("vmware-view.exe")); // Horizon is a remote client
+        assert!(!is_local_vm_player_exe("chrome.exe"));
 
         assert!(is_system_shell_flyout_class("Windows.UI.Core.CoreWindow"));
         assert!(is_system_shell_flyout_class("XamlExplorerHostIslandWindow"));

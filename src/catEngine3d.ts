@@ -48,6 +48,7 @@ import {
   makeRoundedSlabGeo,
   type GamepadInputState,
 } from './keyboard3d';
+import type { RigHandleId } from './rigHandles';
 import type { DeskSkinId } from './deskSkins';
 import type { CatNameTagConfig } from './catNameTag';
 import { getTagFontFamily, NAME_TAG_PALETTE, NAME_TAG_STRAPS, sanitizeTagName } from './catNameTag';
@@ -117,6 +118,15 @@ const HEAD_CY = 1.56;
 
 /** Logical sticker pixels → world units (a 56 px head-top sticker ≈ half a head width). */
 const STICKER_WORLD_PER_PX = 0.0095;
+
+/** 工坊 3D 编辑层用的投影结果：坐标相对 canvas，pxPerLogical 供拖拽换算。 */
+export interface AccessoryScreenPoint {
+  id: string;
+  x: number;
+  y: number;
+  /** 1 个饰品逻辑像素在当前镜头下占多少 CSS 像素。 */
+  pxPerLogical: number;
+}
 
 /** Reference-film cardboard box: 2D illustration space is 640x512 drawn into a
  *  512x410 canvas; the billboard is BOX_WORLD_W x BOX_WORLD_H world units. */
@@ -220,10 +230,14 @@ function createCleanLimb(
     order?: number;
     capStart?: boolean;
     capEnd?: boolean;
+    /** 肢体贴图坐标：只有需要贴手绘纹样的尾巴/手臂开启。 */
+    limbUv?: boolean;
   },
 ): SimpleLimb3D {
   const order = opts.order ?? 0;
-  const fill = new TaperTube3D(opts.segments, opts.radial, opts.fill, order);
+  const fill = new TaperTube3D(opts.segments, opts.radial, opts.fill, order, {
+    limbUv: opts.limbUv === true,
+  });
   parent.add(fill.mesh);
 
   const caps: THREE.Mesh[] = [];
@@ -559,6 +573,16 @@ function makeBlushTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** 1×1 全透明贴图：没有手绘眼睛时占位，避免采样未绑定的 sampler。 */
+let blankEyePaintTex: THREE.DataTexture | null = null;
+function blankEyePaintTexture(): THREE.DataTexture {
+  if (!blankEyePaintTex) {
+    blankEyePaintTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
+    blankEyePaintTex.needsUpdate = true;
+  }
+  return blankEyePaintTex;
+}
+
 /**
  * Analytical anti-aliased GLSL eye shader reproducing original KeyShiba's signature eyes:
  * - Luminous lemon-chartreuse almond-oval with subtle cheeky outward tilt (±0.10 rad)
@@ -588,6 +612,10 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
       uShineAmt: { value: 0 },
       uIs3D: { value: 1 },
       uLimbalAmt: { value: 0.28 },
+      // 手绘眼睛：.leftIris/.rightIris 贴图 + 「隐藏默认瞳孔」。
+      uIrisTex: { value: blankEyePaintTexture() },
+      uIrisAmt: { value: 0 },
+      uHidePupil: { value: 0 },
     },
     transparent: true,
     depthTest: true,
@@ -598,8 +626,10 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
     side: THREE.FrontSide,
     vertexShader: `
       varying vec2 vEye;
+      varying vec2 vEyeUv;
       void main() {
         vEye = uv * 2.0 - 1.0;
+        vEyeUv = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
@@ -627,7 +657,11 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
       uniform float uShineAmt;
       uniform float uIs3D;
       uniform float uLimbalAmt;
+      uniform sampler2D uIrisTex;
+      uniform float uIrisAmt;
+      uniform float uHidePupil;
       varying vec2 vEye;
+      varying vec2 vEyeUv;
 
       void main() {
         // Apply KeyShiba's subtle cheeky outward eye tilt
@@ -669,7 +703,14 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
         float limbal = smoothstep(0.84, 0.98, r);
         col = mix(col, col * 0.50 + vec3(0.01), limbal * uLimbalAmt);
 
+        // 手绘眼睛：贴图按整只眼睛的方框铺上来（画布里自带瞳孔/高光），透明像素保留渐变虹膜。
+        if (uIrisAmt > 0.5) {
+          vec4 paint = texture2D(uIrisTex, vEyeUv);
+          col = mix(col, paint.rgb, clamp(paint.a, 0.0, 1.0));
+        }
+
         // Crisp analytical pupil strictly clipped inside iris boundary (oval / round / sharp cat slit / dot / star)
+        if (uHidePupil < 0.5) {
         vec2 pd = (p - uPupilCenter) / max(uPupilRad, vec2(0.05));
         float pr;
         if (uPupilShape > 1.5 && uPupilShape < 2.5) {
@@ -690,11 +731,12 @@ function createEyeShaderMaterial(side: -1 | 1): THREE.ShaderMaterial {
           float starMask = (1.0 - smoothstep(0.68, 0.84, starR)) * pupilMask;
           col = mix(col, vec3(1.0), starMask * 0.92);
         }
+        }
 
         col *= (1.0 - lidShadow);
 
         // Specular catchlights (off on calm Black Cat for iconic KeyShiba gaze; sparkles in Curious & light breeds!)
-        if (uShineAmt > 0.02) {
+        if (uShineAmt > 0.02 && uHidePupil < 0.5) {
           float sAmt = clamp(uShineAmt, 0.0, 1.35);
           vec2 d1 = p - (uPupilCenter * 0.42 + vec2(-0.28, 0.32));
           float r1 = 0.205 * sAmt;
@@ -2100,7 +2142,8 @@ export class KeyShibaEngine3D {
     // 2) Subtle Grounded Side Hind Paws tucked cleanly beside lower thighs (dangle softly when scruffed!)
     const pawGeo = this.makePlushPawGeo();
     for (const s of [-1, 1] as const) {
-      const hp = new THREE.Mesh(pawGeo, this.pawMat);
+      // 后爪单独一份材质：.kspet 的 leftHindPaw / rightHindPaw 贴图只该落在后爪上。
+      const hp = new THREE.Mesh(pawGeo, this.furSystem.createMaterial('PAW', s));
       hp.scale.set(0.185, 0.11, 0.165);
       const bx = s * 0.56;
       const by = 0.065;
@@ -2469,6 +2512,7 @@ export class KeyShibaEngine3D {
 
     // 5) Compact Rounded KeyShiba 3D Ears (snug, slightly upright triangular cat tips; dynamically reshaped per earShape!)
     this.earGeo = this.buildEarGeometry('cat');
+    this.syncEarPaintBox();
     for (const s of [-1, 1] as const) {
       const g = new THREE.Group();
       g.position.set(s * 0.295, 0.255, -0.015);
@@ -2708,6 +2752,7 @@ export class KeyShibaEngine3D {
       capGeoStart: this.capGeoStart,
       capGeoEnd: this.capGeoEnd,
       capStart: false,
+      limbUv: true,
     });
     this.tailHitMeshes.push(this.tailLimb.fill.mesh, ...this.tailLimb.caps);
     // 套装·尾巴布套 + 主题环：复用同一条 tailCurve，逐帧吸附到尾巴中段。
@@ -2751,6 +2796,7 @@ export class KeyShibaEngine3D {
         capGeoStart: this.capGeoStart,
         capGeoEnd: this.capGeoEnd,
         order: 18,
+        limbUv: true,
       });
       const paw = new THREE.Mesh(pawGeo, this.pawMat);
       paw.renderOrder = 20;
@@ -3221,6 +3267,17 @@ export class KeyShibaEngine3D {
     const merged = mergeStaticGeometries(geos);
     for (const item of geos) item.geo.dispose();
     return merged;
+  }
+
+  /** 耳朵贴图投影框：正方形框（半边长 + 中心 y），让 256×256 的耳朵贴图保比例铺满耳廓。 */
+  private syncEarPaintBox(): void {
+    this.earGeo.computeBoundingBox();
+    const box = this.earGeo.boundingBox;
+    if (!box) return;
+    const halfW = Math.max(Math.abs(box.min.x), Math.abs(box.max.x));
+    const halfH = Math.max(halfW, (box.max.y - box.min.y) / 2);
+    const v = this.furSystem.uniforms.uEarBox.value as THREE.Vector4;
+    v.set(halfH, (box.max.y + box.min.y) / 2, halfW, 0);
   }
 
   private buildEarGeometry(shape: CatEarShape): THREE.BufferGeometry {
@@ -3757,6 +3814,7 @@ export class KeyShibaEngine3D {
     const nextEarGeo = this.buildEarGeometry(contour.earShape);
     const oldEarGeo = this.earGeo;
     this.earGeo = nextEarGeo;
+    this.syncEarPaintBox();
     this.earMountX =
       (contour.earShape === 'floppy'
         ? 0.50 * hw + jawSq * 0.055
@@ -4576,16 +4634,13 @@ export class KeyShibaEngine3D {
   private partTexHideMouth = false;
   private manualPartTextures = false;
   private paintLoadToken = 0;
+  private readonly eyePaintTextures = new Map<'leftIris' | 'rightIris', THREE.CanvasTexture>();
 
   /** 贴图画板：把头上身的合成图交给毛发着色器，并按开关让默认鼻/嘴让位。 */
   public setPartTextures(state: PartTextureState | null): void {
     this.manualPartTextures = Boolean(state);
     const textures = state?.textures ?? {};
-    this.furSystem.setPaintTextures(textures.head ?? null, textures.body ?? null);
-    const headPainted = Boolean(textures.head);
-    this.partTexHideNose = headPainted && Boolean(state?.options.hideDefaultNose);
-    this.partTexHideMouth = headPainted && Boolean(state?.options.hideDefaultMouth);
-    this.applyFaceVisibility();
+    this.applyPaintTextures(textures, state?.options);
     this.wakeRendering();
   }
 
@@ -4594,12 +4649,64 @@ export class KeyShibaEngine3D {
     const token = ++this.paintLoadToken;
     const textures = await decodePartTextures(skin.partTextures);
     if (token !== this.paintLoadToken || this.manualPartTextures) return;
-    this.furSystem.setPaintTextures(textures.head ?? null, textures.body ?? null);
     const options = skin.partTextureOptions;
-    this.partTexHideNose = Boolean(textures.head) && options?.hideDefaultNose !== false;
-    this.partTexHideMouth = Boolean(textures.head) && options?.hideDefaultMouth !== false;
-    this.applyFaceVisibility();
+    this.applyPaintTextures(textures, {
+      hideDefaultPupil: Boolean(options?.hideDefaultPupil),
+      hideDefaultNose: options?.hideDefaultNose !== false,
+      hideDefaultMouth: options?.hideDefaultMouth !== false,
+    });
     this.wakeRendering();
+  }
+
+  /** 全部位手绘贴图：部位各自投影，眼睛贴图单独交给眼睛着色器。 */
+  private applyPaintTextures(
+    textures: Partial<Record<string, HTMLCanvasElement | null>>,
+    options?: { hideDefaultPupil?: boolean; hideDefaultNose?: boolean; hideDefaultMouth?: boolean },
+  ): void {
+    this.furSystem.setPaintTextures({
+      head: textures.head ?? null,
+      body: textures.body ?? null,
+      leftEar: textures.leftEar ?? null,
+      rightEar: textures.rightEar ?? null,
+      leftArm: textures.leftArm ?? null,
+      rightArm: textures.rightArm ?? null,
+      tail: textures.tail ?? null,
+      leftHindPaw: textures.leftHindPaw ?? null,
+      rightHindPaw: textures.rightHindPaw ?? null,
+    });
+    const headPainted = Boolean(textures.head);
+    this.partTexHideNose = headPainted && Boolean(options?.hideDefaultNose);
+    this.partTexHideMouth = headPainted && Boolean(options?.hideDefaultMouth);
+    this.applyEyePaint(textures, Boolean(options?.hideDefaultPupil));
+    this.applyFaceVisibility();
+  }
+
+  /** 手绘眼睛：左右虹膜贴图各绑一只眼睛；勾了「隐藏默认瞳孔」就把解析瞳孔让位给画。 */
+  private applyEyePaint(
+    textures: Partial<Record<string, HTMLCanvasElement | null>>,
+    hideDefaultPupil: boolean,
+  ): void {
+    for (const e of this.eyes) {
+      const key: 'leftIris' | 'rightIris' = e.s === 1 ? 'rightIris' : 'leftIris';
+      const canvas = textures[key] ?? null;
+      const prev = this.eyePaintTextures.get(key);
+      let tex: THREE.CanvasTexture | null = null;
+      if (canvas) {
+        if (prev && prev.image === canvas) {
+          prev.needsUpdate = true;
+          tex = prev;
+        } else {
+          prev?.dispose();
+          tex = new THREE.CanvasTexture(canvas);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 4;
+          this.eyePaintTextures.set(key, tex);
+        }
+      }
+      e.mat.uniforms.uIrisTex.value = tex ?? blankEyePaintTexture();
+      e.mat.uniforms.uIrisAmt.value = tex ? 1 : 0;
+      e.mat.uniforms.uHidePupil.value = tex && hideDefaultPupil ? 1 : 0;
+    }
   }
 
   private applyFaceVisibility(): void {
@@ -7068,6 +7175,100 @@ export class KeyShibaEngine3D {
     ];
   }
 
+  /**
+   * 工坊 3D 编辑：把已佩戴饰品的世界坐标投到 canvas CSS 像素。
+   * DOM 交互层据此把选中框 / 旋转缩放手柄盖在 WebGL 精灵上，二者位置严格对齐。
+   */
+  public getAccessoryScreenPoints(): AccessoryScreenPoint[] {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return [];
+    const groups = [this.stickerHeadGroup, this.stickerTailGroup];
+    if (!groups.some(Boolean)) return [];
+    this.camera.updateMatrixWorld();
+    this.headMount.updateMatrixWorld(true);
+    this.catRoot.updateMatrixWorld(true);
+    const proj = (world: THREE.Vector3) => {
+      const p = world.clone().project(this.camera);
+      return { x: (p.x * 0.5 + 0.5) * rect.width, y: (-p.y * 0.5 + 0.5) * rect.height };
+    };
+    const out: AccessoryScreenPoint[] = [];
+    for (const group of groups) {
+      if (!group) continue;
+      for (const child of group.children) {
+        const id = child.userData.stickerId as string | undefined;
+        if (!id) continue;
+        const world = child.getWorldPosition(new THREE.Vector3());
+        const point = proj(world);
+        // offsetX 沿精灵父节点的局部 X 轴移动（头会转），投影比例必须量同一根轴。
+        const axis = new THREE.Vector3().setFromMatrixColumn(
+          (child.parent ?? this.headMount).matrixWorld,
+          0,
+        ).normalize();
+        const shifted = proj(world.clone().addScaledVector(axis, STICKER_WORLD_PER_PX));
+        out.push({
+          id,
+          ...point,
+          pxPerLogical: Math.max(0.1, Math.hypot(shifted.x - point.x, shifted.y - point.y)),
+        });
+      }
+    }
+    return out;
+  }
+
+  /** 工坊 3D 编辑：射线拾取饰品，命中返回 id；点空画布时仍走摸头/boop 反馈。 */
+  public hitTestStickerAtClientPoint(clientX: number, clientY: number): string | null {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return null;
+    const groups = [this.stickerHeadGroup, this.stickerTailGroup].filter(
+      (group): group is THREE.Group => Boolean(group),
+    );
+    if (!groups.length) return null;
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = -(((clientY - rect.top) / rect.height) * 2 - 1);
+    this.camera.updateMatrixWorld();
+    this.headMount.updateMatrixWorld(true);
+    this.catRoot.updateMatrixWorld(true);
+    this.raycaster.setFromCamera(this.tmpVec2.set(nx, ny), this.camera);
+    const hits = this.raycaster.intersectObjects(groups, true);
+    for (const hit of hits) {
+      let node: THREE.Object3D | null = hit.object;
+      while (node) {
+        const id = node.userData.stickerId as string | undefined;
+        if (id) return id;
+        node = node.parent;
+      }
+    }
+    return null;
+  }
+
+  /** 工坊 3D 编辑：7 个骨架手柄的屏幕落点（相对 canvas CSS 像素）。 */
+  public getRigAnchorsScreen(): Array<{ id: RigHandleId; x: number; y: number }> {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return [];
+    this.camera.updateMatrixWorld();
+    this.headMount.updateMatrixWorld(true);
+    this.catRoot.updateMatrixWorld(true);
+    const proj = (world: THREE.Vector3) => {
+      const p = world.clone().project(this.camera);
+      return { x: (p.x * 0.5 + 0.5) * rect.width, y: (-p.y * 0.5 + 0.5) * rect.height };
+    };
+    const head = (x: number, y: number, z: number) =>
+      new THREE.Vector3(x, y, z).applyMatrix4(this.headMount.matrixWorld);
+    const root = (x: number, y: number, z: number) =>
+      new THREE.Vector3(x, y, z).applyMatrix4(this.catRoot.matrixWorld);
+    const tip = this.tailCurve.points[this.tailCurve.points.length - 1];
+    const anchors: Array<[RigHandleId, THREE.Vector3]> = [
+      ['earTip', head(0.3, 0.56, 0)],
+      ['earSpread', head(0.3, 0.3, 0)],
+      ['headWidth', head(0.42, 0.02, 0.1)],
+      ['bodyWidth', root(0.56, 1.05, 0.12)],
+      ['eyeSpacing', head(0.232, 0.105, this.surfaceZ(0.232, 0.105) + 0.03)],
+      ['legLength', root(0.22, 0.34, 0.42)],
+      ['tailTip', tip.clone()],
+    ];
+    return anchors.map(([id, world]) => ({ id, ...proj(world) }));
+  }
+
   public onKeyDown(vk: number, repeat = false, fromDirectClick = false): void {
     if (this.externalRenderHook) return;
     if (this.privacyMode) {
@@ -7610,6 +7811,8 @@ export class KeyShibaEngine3D {
     // CSS/canvas 的角度是顺时针，Sprite 的 rotation 是逆时针，取负让 2D/3D 转往同一边
     material.rotation = (-rotationDeg * Math.PI) / 180;
     const sprite = new THREE.Sprite(material);
+    // 工坊 3D 编辑：射线拾取到 sprite 后靠它找回饰品 id，选中后 DOM 手柄浮到同一位置。
+    sprite.userData.stickerId = item.id;
     const applyScale = () => {
       const aspect = img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 1;
       sprite.scale.set(size, size * aspect, 1);

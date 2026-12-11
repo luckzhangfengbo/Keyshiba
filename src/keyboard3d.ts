@@ -4,6 +4,7 @@ import {
   resolveKeyboardPalette,
   resolveMousePalette,
   resolveDeskSkin,
+  keyboardShapeProfile,
   type DeskSkin,
   type DeskMouseShape,
   type DeskSkinId,
@@ -188,8 +189,17 @@ export class TaperTube3D {
   private readonly N = new THREE.Vector3();
   private readonly B = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
+  /** 肢体贴图坐标（u 沿肢体、v 绕轴朝前角度）与侧面渐隐权重；只有显式开启的管体才有。 */
+  private readonly tubUv: Float32Array | null = null;
+  private readonly tubMask: Float32Array | null = null;
 
-  constructor(segments: number, radial: number, material: THREE.Material, renderOrder = 0) {
+  constructor(
+    segments: number,
+    radial: number,
+    material: THREE.Material,
+    renderOrder = 0,
+    opts?: { limbUv?: boolean },
+  ) {
     this.n = segments;
     this.m = radial;
     this.cosTable = new Float32Array(radial);
@@ -211,6 +221,12 @@ export class TaperTube3D {
         1,
       ),
     );
+    if (opts?.limbUv) {
+      this.tubUv = new Float32Array(count * 2);
+      this.tubMask = new Float32Array(count);
+      geo.setAttribute('tubUv', new THREE.BufferAttribute(this.tubUv, 2));
+      geo.setAttribute('tubMask', new THREE.BufferAttribute(this.tubMask, 1));
+    }
     const index: number[] = [];
     for (let i = 0; i < segments; i++) {
       for (let j = 0; j < radial; j++) {
@@ -261,6 +277,21 @@ export class TaperTube3D {
       const bx = B.x;
       const by = B.y;
       const bz = B.z;
+      let frontAngle = 0;
+      if (this.tubUv) {
+        // 「朝前」= 物体空间 +z 投影到垂直于轴线的平面，再换成 (N, B) 基下的角度，
+        // 这样手绘贴图总落在肢体正面（和 2D 里沿肢体铺条带一致）。
+        let fx = -T.z * T.x;
+        let fy = -T.z * T.y;
+        let fz = 1 - T.z * T.z;
+        const fl = Math.hypot(fx, fy, fz);
+        if (fl > 1e-4) {
+          fx /= fl;
+          fy /= fl;
+          fz /= fl;
+          frontAngle = Math.atan2(fx * bx + fy * by + fz * bz, fx * nx + fy * ny + fz * nz);
+        }
+      }
       for (let j = 0; j < m; j++) {
         const ca = cosTable[j];
         const sa = sinTable[j];
@@ -273,10 +304,22 @@ export class TaperTube3D {
         nrm[k] = nx * ca + bx * sa;
         nrm[k + 1] = ny * ca + by * sa;
         nrm[k + 2] = nz * ca + bz * sa;
+        if (this.tubUv && this.tubMask) {
+          const TAU = Math.PI * 2;
+          let d = (j / m) * TAU - frontAngle;
+          d -= TAU * Math.round(d / TAU);
+          const ad = Math.abs(d);
+          const vi = (i * m + j) * 2;
+          this.tubUv[vi] = u;
+          this.tubUv[vi + 1] = 0.5 + d / 2.4;
+          this.tubMask[i * m + j] = 1 - THREE.MathUtils.smoothstep(ad, 0.95, 1.25);
+        }
       }
     }
     this.mesh.geometry.attributes.position.needsUpdate = true;
     this.mesh.geometry.attributes.normal.needsUpdate = true;
+    if (this.tubUv) this.mesh.geometry.attributes.tubUv.needsUpdate = true;
+    if (this.tubMask) this.mesh.geometry.attributes.tubMask.needsUpdate = true;
   }
 }
 
@@ -2309,11 +2352,13 @@ export class KeyboardAndMouse3D {
     // 分体键盘（split 皮肤）：底座左右分块 + 缝隙螺旋航空线 + 右侧按键整体位移
     const skin = resolveDeskSkin(this.keyboardSkinId);
     const split = skin.split;
+    // 键盘外壳形态：只改圆角与板厚这类纯视觉量，不动键位/命中检测。
+    const kbShape = keyboardShapeProfile(skin.keyboardShape);
     const gapG = split ? 0.14 : 0;
     const splitU = split ? Math.floor(layout.totalUnits * 0.62) : -1;
     const splitX = split ? (splitU - layout.totalUnits * 0.5) * U : 0;
     this.boardWidth = W;
-    this.boardH = mac ? 0.042 : 0.112;
+    this.boardH = (mac ? 0.042 : 0.112) * kbShape.height3d;
     this.capH = mac ? 0.016 : layoutId === '108' ? 0.048 : layoutId === '98' ? 0.052 : 0.056;
 
     this.boardGroup.position.set(0.24, 0.015, 1.08);
@@ -2344,11 +2389,11 @@ export class KeyboardAndMouse3D {
     let chassisGeo: THREE.BufferGeometry;
     if (split) {
       const mkHalfGeos = (hw: number, cx: number) => {
-        const b = makeRoundedSlabGeo(hw, D, this.boardH, 0.068, 0);
+        const b = makeRoundedSlabGeo(hw, D, this.boardH, kbShape.radius3d, 0);
         b.translate(cx, 0, 0);
-        const z = makeRoundedSlabGeo(hw - 0.014, D - 0.014, 0.014, 0.06, this.boardH - 0.008);
+        const z = makeRoundedSlabGeo(hw - 0.014, D - 0.014, 0.014, kbShape.radius3d * 0.88, this.boardH - 0.008);
         z.translate(cx, 0, 0);
-        const p = makeRoundedSlabGeo(hw - 0.062, D - 0.062, 0.008, 0.044, this.boardH + 0.004);
+        const p = makeRoundedSlabGeo(hw - 0.062, D - 0.062, 0.008, kbShape.radius3d * 0.65, this.boardH + 0.004);
         p.translate(cx, 0, 0);
         return [
           { geo: b, color: pal.base3d },
@@ -2363,9 +2408,9 @@ export class KeyboardAndMouse3D {
         ...mkHalfGeos(rightW, splitX + gapG / 2 + rightW / 2 + gapG),
       ]);
     } else {
-      const baseGeo = makeRoundedSlabGeo(W, D, this.boardH, 0.068, 0);
-      const bezelGeo = makeRoundedSlabGeo(W - 0.014, D - 0.014, 0.014, 0.06, this.boardH - 0.008);
-      const plateGeo = makeRoundedSlabGeo(W - 0.062, D - 0.062, 0.008, 0.044, this.boardH + 0.004);
+      const baseGeo = makeRoundedSlabGeo(W, D, this.boardH, kbShape.radius3d, 0);
+      const bezelGeo = makeRoundedSlabGeo(W - 0.014, D - 0.014, 0.014, kbShape.radius3d * 0.88, this.boardH - 0.008);
+      const plateGeo = makeRoundedSlabGeo(W - 0.062, D - 0.062, 0.008, kbShape.radius3d * 0.65, this.boardH + 0.004);
       chassisGeo = mergeStaticGeometries([
         { geo: baseGeo, color: pal.base3d },
         { geo: bezelGeo, color: pal.bezel3d },

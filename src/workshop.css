@@ -17,6 +17,7 @@
   --accent-hover: #92400e;
   --accent-soft: #fef3c7;
   --accent-ink: #78350f;
+  --on-accent: #ffffff;
 
   --radius-lg: 14px;
   --radius-md: 10px;
@@ -39,8 +40,8 @@
   --surface-soft: #262a33;
   --stage-cream: #2b2319;
 
-  --border: #30353f;
-  --border-strong: #424958;
+  --border: #4a5363;
+  --border-strong: #5a6474;
 
   --ink: #eef0f5;
   --ink-secondary: #b9c0cf;
@@ -50,6 +51,8 @@
   --accent-hover: #fbbf24;
   --accent-soft: #3a2a11;
   --accent-ink: #fcd9a0;
+  /* 暗夜的强调色变成亮琥珀，主按钮必须配深色字才够对比度 */
+  --on-accent: #14161b;
 
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-hover: 0 10px 26px rgba(0, 0, 0, 0.55);
@@ -77,6 +80,7 @@
   --accent-hover: #115e59;
   --accent-soft: #ccfbf1;
   --accent-ink: #134e4a;
+  --on-accent: #ffffff;
 
   --shadow-card: 0 1px 4px rgba(15, 60, 50, 0.06), 0 1px 2px rgba(15, 60, 50, 0.04);
   --shadow-hover: 0 8px 22px rgba(15, 60, 50, 0.12);
@@ -136,6 +140,11 @@ body {
   padding: 0 18px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+}
+
+/* 窄屏抽屉展开时侧栏 z-index 40，抬高顶栏保证汉堡按钮仍可点关闭 */
+.studio-shell.is-sidebar-open .ws-topbar {
+  z-index: 41;
 }
 
 .ws-topbar-left {
@@ -259,7 +268,7 @@ body {
 .ws-btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   box-shadow: var(--shadow-btn);
 }
 
@@ -314,6 +323,8 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
+  container-type: inline-size;
 }
 
 .ws-stage-title {
@@ -339,6 +350,20 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 舞台头部变窄时尽早让提示退场，把空间留给动作按钮，避免遮挡右侧面板 */
+@container (max-width: 520px) {
+  .ws-hint {
+    display: none;
+  }
+}
+
+/* 老浏览器不支持容器查询时，广场窄画布仍优先让位给动作按钮 */
+@media (max-width: 1500px) {
+  .ws-main.is-plaza .ws-hint {
+    display: none;
+  }
 }
 
 .ws-bg-pills {
@@ -373,7 +398,9 @@ body {
 .ws-canvas-frame {
   position: relative;
   height: min(62vh, 620px);
-  min-height: 400px;
+  min-height: min(400px, calc(100vh - 200px));
+  min-height: min(400px, calc(100dvh - 200px));
+  max-height: calc(100dvh - 160px);
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -694,7 +721,7 @@ body {
   color: #fff;
   font-size: 12.5px;
   box-shadow: var(--shadow-hover);
-  z-index: 60;
+  z-index: 100;
 }
 
 @media (max-width: 1080px) {
@@ -705,10 +732,6 @@ body {
 
 .ws-canvas-frame canvas[hidden] {
   display: none !important;
-}
-
-.ws-canvas-frame.is-3d .ws-sticker-layer {
-  display: none;
 }
 
 .ws-canvas-frame.is-drop-target {
@@ -749,6 +772,12 @@ body {
 
 .ws-sticker.is-missing {
   display: none;
+}
+
+/* 3D 下饰品本体由 WebGL 精灵绘制，DOM 图只保留透明命中区；选中框与手柄照常浮在精灵上。 */
+.ws-sticker-layer.is-3d .ws-sticker {
+  opacity: 0;
+  filter: none;
 }
 
 .ws-sticker-box.is-selected {
@@ -1065,6 +1094,78 @@ body {
   font-size: 11.5px;
 }
 
+/* 醒目的饰品上传投递区 */
+.ws-acc-upload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 9px 12px;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--accent-soft), rgba(255, 255, 255, 0));
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s var(--ease-spring), box-shadow 0.18s ease;
+}
+
+.ws-acc-upload:hover {
+  border-style: solid;
+  box-shadow: 0 6px 18px var(--accent-glow-soft);
+  transform: translateY(-2px);
+}
+
+.ws-acc-upload:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.ws-acc-upload.is-over {
+  border-style: solid;
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 4px var(--accent-glow-soft);
+}
+
+.ws-acc-upload.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.ws-acc-upload-ico {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: 0 3px 10px var(--accent-glow);
+}
+
+.ws-acc-upload-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ws-acc-upload-text b {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+
+.ws-acc-upload-text small {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
 .ws-custom-acc-card {
   position: relative;
 }
@@ -1277,6 +1378,10 @@ body {
   white-space: nowrap;
 }
 
+.ws-nav-item-standalone {
+  flex: 0 0 auto;
+}
+
 .ws-btn-with-ico {
   display: inline-flex;
   align-items: center;
@@ -1306,6 +1411,65 @@ body {
 
 .ws-sidebar-foot .ws-btn {
   flex: 1 1 0;
+}
+
+.ws-support-entry {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--accent-glow-soft);
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface));
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 6px 16px var(--accent-glow-soft);
+  transition: transform 0.2s var(--ease-spring), border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ws-support-entry:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 10px 22px var(--accent-glow);
+}
+
+.ws-support-entry-ico {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 4px 10px var(--accent-glow);
+}
+
+.ws-support-entry-ico svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ws-support-entry-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ws-support-entry-copy b {
+  font-size: 12.5px;
+}
+
+.ws-support-entry-arrow {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 19px;
+  line-height: 1;
 }
 
 .studio-main {
@@ -1378,6 +1542,14 @@ body {
   margin: 0;
   padding: 18px 22px 26px;
   grid-template-columns: minmax(300px, 0.8fr) minmax(360px, 1.2fr);
+}
+
+/* 超宽屏收窄居中，避免色板 label/value 被拉到两端；窄屏与 is-plaza 断点不受影响 */
+@media (min-width: 1700px) {
+  .ws-main {
+    max-width: 1600px;
+    margin-inline: auto;
+  }
 }
 
 .ws-content {
@@ -1671,6 +1843,16 @@ body {
     grid-template-columns: 1fr;
   }
 
+  /* 广场专用列宽特异性更高，必须在同一断点内覆盖，避免 390px 下面板被推离屏 */
+  .ws-main.is-plaza {
+    grid-template-columns: 1fr;
+  }
+
+  .ws-main.is-plaza .ws-content {
+    max-height: none;
+    overflow: visible;
+  }
+
   .ws-stage {
     position: static;
   }
@@ -1684,8 +1866,47 @@ body {
     height: min(52vh, 460px);
   }
 
+  /* 窄屏仍要能改名/填作者：缩小输入框而不是整块藏掉（问题 13） */
+  .ws-topbar {
+    height: auto;
+    min-height: var(--topbar-h);
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
   .ws-meta {
-    display: none;
+    flex: 1 1 240px;
+  }
+  .ws-meta .ws-field input {
+    width: 100%;
+    min-width: 0;
+  }
+  /* 顶栏右侧按钮在窄屏允许换行收缩，避免“随机/保存”被推到视口外 */
+  .ws-topbar-right {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+  .ws-topbar-right > * {
+    max-width: 100%;
+  }
+  .ws-topbar-right .ws-btn {
+    padding: 0 10px;
+  }
+
+  /* 窄屏顶栏换行后约 117px 高、z-index:41 盖在抽屉之上；展开时把抽屉内容整体下移，
+     使首个导航项「毛色」落到顶栏下方可点。导航自身可滚动，底部内容不会被挤出屏幕。 */
+  .studio-shell.is-sidebar-open .ws-sidebar {
+    padding-top: 120px;
+    overflow-y: auto;
+  }
+
+  /* 自捏编辑器被 scrollIntoView({block:'nearest'}) 带入视野时预留吸顶顶栏高度，
+     避免标题与名称行被顶栏盖住 */
+  .ws-desk-editor {
+    scroll-margin-top: 128px;
   }
 }
 
@@ -1693,6 +1914,20 @@ body {
   .ws-gallery-grid,
   .ws-main.is-plaza .ws-gallery-grid {
     grid-template-columns: 1fr;
+  }
+  /* 键盘广场/试玩画布在小屏不溢出 */
+  .ws-keyboard-grid {
+    grid-template-columns: 1fr;
+  }
+  .wa-dialog {
+    overflow-x: hidden;
+  }
+  .wa-stage,
+  .wa-canvas {
+    width: 100%;
+    max-width: 280px;
+    height: auto;
+    aspect-ratio: 280 / 240;
   }
 }
 
@@ -1706,6 +1941,12 @@ body {
 
 .ws-main.is-paint .ws-stage,
 .ws-main.is-paint .ws-content {
+  display: none;
+}
+
+/* 画板/拆件页没有整猫舞台，2D/3D 切换无处可见，隐藏以免成了“死按钮”（问题 6） */
+.ws-main.is-paint .ws-render-seg,
+.ws-main.is-explode .ws-render-seg {
   display: none;
 }
 
@@ -1750,6 +1991,10 @@ body {
   align-items: baseline;
   justify-content: space-between;
   padding: 2px 4px 0;
+  /* 窄屏 .wp-parts 变为横向 flex 滚动容器，标题/计数必须保持单行、不可收缩 */
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-width: max-content;
 }
 
 .wp-parts-title {
@@ -1761,6 +2006,9 @@ body {
 .wp-parts-hint {
   font-size: 11px;
   color: var(--ink-muted);
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-width: max-content;
 }
 
 .wp-part-group-title {
@@ -2290,11 +2538,7 @@ body {
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
 }
 
-@media (max-width: 900px) {
-  .ws-theme {
-    display: none;
-  }
-}
+/* 窄屏保留主题切换：顶栏已可换行，无需再隐藏（问题 13） */
 
 /* ---------- 新手引导 ---------- */
 
@@ -2385,14 +2629,14 @@ body {
 .wt-btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   box-shadow: var(--shadow-btn);
 }
 
 .wt-btn-primary:hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .wt-btn-ghost {
@@ -2540,7 +2784,7 @@ body {
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 10.5px;
   line-height: 1.5;
   white-space: nowrap;
@@ -2907,6 +3151,50 @@ body {
   font-size: 11.5px;
 }
 
+/* 九宫格 / 列表切换：胶囊里两个图标 */
+.ws-mine-view {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+}
+
+.ws-mine-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 21px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition:
+    color 0.14s ease,
+    background 0.14s ease;
+}
+
+.ws-mine-view-btn svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+.ws-mine-view-btn:hover {
+  color: var(--accent-ink);
+}
+
+.ws-mine-view-btn.is-active {
+  background: var(--surface);
+  color: var(--accent-ink);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
 .ws-mine-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
@@ -2918,22 +3206,41 @@ body {
   color: var(--ink-muted);
 }
 
+/* 空列表时的示例卡片：虚线边框 + 一行说明，一眼看出是样张 */
+.ws-mine-demo-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.ws-mine-card.is-demo {
+  border-style: dashed;
+  background: var(--surface);
+}
+
+.ws-mine-card.is-demo .ws-mine-title {
+  color: var(--ink-secondary);
+}
+
 .ws-mine-card {
   display: flex;
-  gap: 9px;
+  flex-direction: column;
+  gap: 7px;
   padding: 7px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-soft);
 }
 
+/* 缩略图占满卡片上方，猫才看得清（跟着卡片宽度走，九宫格里像方块图） */
 .ws-mine-media {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 58px;
-  height: 62px;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   border-radius: 8px;
   background: var(--stage-cream);
   overflow: hidden;
@@ -2984,8 +3291,26 @@ body {
 .ws-mine-track {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 5px;
-  margin-top: 2px;
+  margin-top: 3px;
+}
+
+.ws-mine-track-btns {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.ws-mine-track .ws-mine-status {
+  align-self: center;
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ws-mine-link {
@@ -3001,6 +3326,7 @@ body {
 .ws-mine-issue-input {
   flex: 1 1 auto;
   min-width: 0;
+  max-width: 180px;
   height: 24px;
   padding: 0 6px;
   border: 1px solid var(--border);
@@ -3011,22 +3337,202 @@ body {
   font-size: 10.5px;
 }
 
-.ws-mine-track .ws-btn {
-  min-height: 24px;
-  padding: 0 8px;
-  font-size: 10.5px;
+/* 卡片操作全是图标按钮：文字走 title / aria-label，不再挤占卡片空间 */
+.ws-mine-ico-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition:
+    color 0.14s ease,
+    border-color 0.14s ease,
+    background 0.14s ease;
+}
+
+.ws-mine-ico-btn svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.ws-mine-ico-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.ws-mine-ico-btn.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ws-mine-ico-btn.is-primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+
+.ws-mine-ico-btn.is-danger:hover {
+  border-color: #f0a9a9;
+  background: rgba(185, 28, 28, 0.08);
+  color: #b91c1c;
 }
 
 .ws-mine-actions {
   display: flex;
-  gap: 5px;
+  justify-content: flex-end;
+  gap: 4px;
   margin-top: auto;
+  padding-top: 2px;
 }
 
-.ws-mine-actions .ws-btn {
-  min-height: 23px;
-  padding: 0 8px;
+/* ---------- 列表视图：一行一条，缩略图缩到 46px ---------- */
+
+.ws-mine-grid.is-list {
+  grid-template-columns: 1fr;
+}
+
+.ws-mine-grid.is-list .ws-mine-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+}
+
+.ws-mine-grid.is-list .ws-mine-media {
+  width: 46px;
+  height: 48px;
+  aspect-ratio: auto;
+}
+
+.ws-mine-grid.is-list .ws-mine-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'title track actions'
+    'meta track actions';
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
+}
+
+.ws-mine-grid.is-list .ws-mine-title {
+  grid-area: title;
+}
+
+.ws-mine-grid.is-list .ws-mine-meta {
+  grid-area: meta;
+}
+
+.ws-mine-grid.is-list .ws-mine-track {
+  grid-area: track;
+  margin-top: 0;
+}
+
+.ws-mine-grid.is-list .ws-mine-actions {
+  grid-area: actions;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+/* 独立「我的投稿」页 + 管理员全部投稿 */
+.ws-mine-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ws-admin {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding-top: 12px;
+  background: transparent;
+}
+
+.ws-admin .ws-hint {
+  font-size: 10.5px;
+}
+
+.ws-admin-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
   font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.ws-admin-card {
+  display: flex;
+  gap: 9px;
+  padding: 8px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.ws-admin-num {
+  flex: none;
+  min-width: 42px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+
+.ws-admin-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* GitHub 审核状态：待审 / 通过 / 上架 / 关闭 / 本地记录，配色分开 */
+.ws-mine-status.is-local {
+  background: var(--surface-soft);
+  color: var(--ink-muted);
+}
+
+.ws-mine-status.is-pending {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.ws-mine-status.is-approved {
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+}
+
+.ws-mine-status.is-published {
+  background: rgba(22, 163, 74, 0.14);
+  color: #16a34a;
+}
+
+.ws-mine-status.is-closed {
+  background: rgba(120, 128, 140, 0.16);
+  color: var(--ink-muted);
+}
+
+[data-theme='night'] .ws-mine-status.is-approved {
+  color: #93c5fd;
+}
+
+[data-theme='night'] .ws-mine-status.is-published {
+  color: #86efac;
 }
 
 /* ---------- 传猫照 ---------- */
@@ -3197,9 +3703,10 @@ body {
 
 .ws-plaza-subbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border);
 }
@@ -3250,6 +3757,13 @@ body {
   color: var(--accent-ink);
 }
 
+/* 320px 中文下按钮不能被 flex 挤压成逐字竖排 */
+.ws-plaza-guide-link,
+.ws-plaza-create-desk {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .ws-keyboard-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
@@ -3287,7 +3801,7 @@ body {
 .wk-media {
   position: relative;
   padding: 8px 8px 0;
-  background: #f5f2ec;
+  background: var(--stage-cream);
   border-bottom: 1px solid var(--border);
 }
 
@@ -3375,7 +3889,7 @@ body {
   border: 0;
   border-radius: 7px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font: inherit;
   font-size: 11px;
   font-weight: 650;
@@ -3416,20 +3930,9 @@ body {
 }
 
 .ws-card-thumb {
-  height: 82%;
-  object-fit: contain;
-  object-position: center 22%;
-}
-
-.ws-card-keyboard {
-  position: absolute;
-  right: 8px;
-  bottom: 9px;
-  left: 8px;
-  display: block;
-  width: calc(100% - 16px);
-  height: auto;
-  border-radius: 7px;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 38%;
 }
 
 .ws-card-badge-left,
@@ -3463,8 +3966,24 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink-muted);
   font-size: 10.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* DOM 中作者是无类名的首个 span；超长作者单行截断，点赞 badge 保持完整 */
+.ws-card-byline > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-card-byline > span:last-child {
+  flex: 0 0 auto;
 }
 
 .ws-card-desc {
@@ -3505,7 +4024,7 @@ body {
 .ws-card-action.is-primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 650;
 }
 
@@ -3561,7 +4080,7 @@ body {
   border: 1px solid var(--accent);
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font: inherit;
   font-size: 11px;
   font-weight: 650;
@@ -3618,15 +4137,33 @@ body {
 }
 
 .ws-desk-editor-body {
-  display: grid;
-  grid-template-columns: 190px 1fr;
-  gap: 12px;
-  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-start;
 }
 
+/* 宽容器并排、窄容器自动堆叠，避免预览被挤成 0 宽 */
 .ws-desk-editor-controls {
+  flex: 1 1 300px;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 预览贴顶、限宽，避免大图糊且挤压控件区 */
+.ws-desk-editor-body .wk-preview {
+  flex: 1 1 340px;
+  min-width: 0;
+  max-width: 620px;
+  margin-inline: auto;
+}
+
+/* 8 色配色子网格 */
+.ws-desk-editor-colors {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -3655,6 +4192,11 @@ body {
   grid-column: 1 / -1;
 }
 
+/* 深色字符勾选项在配色网格里占满整行 */
+.ws-desk-editor-colors > .ws-desk-editor-ink {
+  grid-column: 1 / -1;
+}
+
 .ws-desk-editor-actions {
   display: flex;
   gap: 8px;
@@ -3663,6 +4205,150 @@ body {
 .ws-desk-editor-actions .ws-btn {
   flex: 1;
   min-height: 30px;
+}
+
+/* 自捏编辑器：形态分组 / 分段选择 / 上传图案 */
+.ws-desk-editor-group {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 4px;
+  border-top: 1px dashed var(--border);
+}
+
+/* 分组标题对齐侧栏 nav-title：小字、字距、弱化色 */
+.ws-desk-editor-group-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.08em;
+  padding-left: 1px;
+}
+
+/* 子项像侧栏 nav-item 一样相对标题缩进 */
+.ws-desk-editor-group > .ws-desk-editor-seg,
+.ws-desk-editor-group > .ws-desk-editor-sublabel,
+.ws-desk-editor-group > .ws-desk-editor-color,
+.ws-desk-editor-group > .ws-desk-editor-toggles,
+.ws-desk-editor-group > .ws-art-drop,
+.ws-desk-editor-group > .ws-art-clear {
+  margin-left: 14px;
+}
+
+.ws-desk-editor-sublabel {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  margin-top: 3px;
+}
+
+.ws-desk-editor-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ws-desk-editor-seg-btn {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.16s var(--ease-spring);
+}
+
+.ws-desk-editor-seg-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  transform: translateY(-1px);
+}
+
+.ws-desk-editor-seg-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+
+.ws-desk-editor-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* 自上传桌垫图案：醒目投递区 */
+.ws-art-drop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 11px;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--accent-soft), rgba(255, 255, 255, 0));
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s var(--ease-spring);
+}
+
+.ws-art-drop:hover {
+  border-style: solid;
+  box-shadow: 0 6px 18px var(--accent-glow-soft);
+  transform: translateY(-2px);
+}
+
+.ws-art-drop.is-over {
+  border-style: solid;
+  box-shadow: 0 0 0 4px var(--accent-glow-soft);
+}
+
+.ws-art-drop.has-art .ws-art-drop-ico {
+  background: var(--accent-hover);
+}
+
+.ws-art-drop-ico {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.ws-art-drop-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ws-art-drop-main {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ws-art-drop-sub {
+  font-size: 10px;
+  color: var(--ink-muted);
+  text-align: left;
+}
+
+.ws-art-clear {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0 9px;
+  font-size: 11px;
 }
 
 .wk-delete {
@@ -3762,6 +4448,50 @@ body {
   padding: 14px 20px 22px;
 }
 
+.ws-support-dialog {
+  width: min(420px, 100%);
+  max-height: min(86vh, 720px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 28%);
+}
+
+.ws-support-body {
+  padding: 2px 20px 22px;
+  text-align: center;
+}
+
+.ws-support-lead {
+  margin: 0 0 14px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.ws-support-qr {
+  display: inline-flex;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 10%);
+}
+
+.ws-support-qr img {
+  display: block;
+  width: min(260px, 70vw);
+  height: auto;
+  border-radius: 8px;
+}
+
+.ws-support-note {
+  margin: 12px 0 0;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
 .wg-intro {
   margin: 0 0 14px;
   color: var(--ink-muted);
@@ -3803,7 +4533,7 @@ body {
   border: 0;
   border-radius: 7px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font: inherit;
   font-size: 11px;
   font-weight: 650;
@@ -3876,11 +4606,30 @@ body {
   background: var(--surface-soft);
 }
 
+.wa-stage {
+  position: relative;
+  width: 280px;
+  height: 240px;
+}
+
 .wa-canvas {
   width: 280px;
   height: 240px;
   border-radius: var(--radius-md);
   background: transparent;
+}
+
+/* 试玩里的饰品层只读：对齐画布、隐藏编辑手柄、不拦截动作点击 */
+.wa-preview-readonly.ws-sticker-layer,
+.wa-preview-readonly .ws-sticker-layer {
+  inset: 0;
+  pointer-events: none;
+}
+.wa-preview-readonly .ws-sticker-handle {
+  display: none;
+}
+.wa-preview-readonly .ws-sticker-box.is-selected {
+  outline: none;
 }
 
 .wa-tip {
@@ -3940,7 +4689,38 @@ body {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
   gap: 8px;
+}
+
+/* 动作按钮与背景切换统一为同一种胶囊控件，避免试玩掉行、风格混杂 */
+.ws-stage-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ws-stage-actions .ws-btn {
+  height: 24px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.ws-stage-actions .ws-btn:hover {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(23, 25, 30, 0.08);
 }
 
 .ws-lang-btn {
@@ -3965,7 +4745,7 @@ body {
   flex-direction: column;
   gap: 6px;
   padding: 12px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--paper);
 }
@@ -3978,7 +4758,7 @@ body {
 }
 
 .ws-pack-key {
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 
 .ws-pack-val {
@@ -4020,7 +4800,7 @@ body {
   gap: 8px;
   font-size: 12.5px;
   line-height: 1.65;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 
 .ws-pack-actions {
@@ -4031,5 +4811,532 @@ body {
 .ws-pack-note {
   margin: 0;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ink-muted);
+}
+
+/* —— 右上角：产品介绍与使用手册下拉 —— */
+.ws-help {
+  position: relative;
+  display: inline-flex;
+}
+
+.ws-help-btn {
+  color: var(--accent);
+}
+
+.ws-help-btn[aria-expanded='true'] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.ws-help-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 320px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 14px 40px rgba(60, 44, 30, 0.18);
+  color: var(--ink);
+}
+
+.ws-help-pop[hidden] {
+  display: none;
+}
+
+.ws-help-brand {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.ws-help-title {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.ws-help-intro {
+  margin: 8px 0 12px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ink-muted);
+}
+
+.ws-help-doc {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.ws-help-doc + .ws-help-doc {
+  margin-top: 8px;
+}
+
+.ws-help-doc:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.ws-help-doc-flag {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ws-help-doc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ws-help-doc-text b {
+  font-size: 13px;
+}
+
+.ws-help-doc-text small {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.ws-help-doc-dl {
+  margin-left: auto;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.ws-help-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.ws-help-group:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.ws-help-group img {
+  flex: 0 0 auto;
+  width: 54px;
+  height: 54px;
+  border-radius: 7px;
+  object-fit: cover;
+  object-position: center 56%;
+  background: #1f1f1f;
+}
+
+.ws-help-group-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ws-help-group-copy b {
+  font-size: 13px;
+}
+
+.ws-help-group-copy small {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+/* ==================================================================
+   质感与动态效果层
+   分层阴影 / 玻璃拟态 / 渐变高光 / 侧栏滑动指示 / 面板入场 / 微交互
+   ================================================================== */
+
+/* --- 主题感知的质感令牌 --- */
+:root {
+  --ease-spring: cubic-bezier(0.22, 1.15, 0.36, 1);
+  --ease-smooth: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --accent-glow: rgba(180, 83, 9, 0.3);
+  --accent-glow-soft: rgba(180, 83, 9, 0.12);
+  --shadow-float: 0 16px 38px rgba(23, 25, 30, 0.13), 0 3px 10px rgba(23, 25, 30, 0.07);
+  --glass-topbar: rgba(255, 255, 255, 0.86);
+  --glass-line: rgba(255, 255, 255, 0.65);
+  --ambient-a: rgba(245, 158, 11, 0.16);
+  --ambient-b: rgba(180, 83, 9, 0.1);
+}
+
+[data-theme='night'] {
+  --accent-glow: rgba(245, 158, 11, 0.34);
+  --accent-glow-soft: rgba(245, 158, 11, 0.14);
+  --shadow-float: 0 16px 38px rgba(0, 0, 0, 0.55), 0 3px 10px rgba(0, 0, 0, 0.4);
+  --glass-topbar: rgba(20, 22, 27, 0.86);
+  --glass-line: rgba(255, 255, 255, 0.08);
+  --ambient-a: rgba(245, 158, 11, 0.15);
+  --ambient-b: rgba(245, 158, 11, 0.08);
+}
+
+[data-theme='mint'] {
+  --accent-glow: rgba(15, 118, 110, 0.3);
+  --accent-glow-soft: rgba(15, 118, 110, 0.12);
+  --shadow-float: 0 16px 38px rgba(15, 60, 50, 0.15), 0 3px 10px rgba(15, 60, 50, 0.08);
+  --glass-topbar: rgba(237, 246, 241, 0.88);
+  --glass-line: rgba(255, 255, 255, 0.7);
+  --ambient-a: rgba(20, 184, 166, 0.15);
+  --ambient-b: rgba(15, 118, 110, 0.1);
+}
+
+/* --- 精致滚动条 --- */
+.ws-sidebar-nav,
+.ws-tabpanels {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.ws-sidebar-nav::-webkit-scrollbar,
+.ws-tabpanels::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ws-sidebar-nav::-webkit-scrollbar-track,
+.ws-tabpanels::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ws-sidebar-nav::-webkit-scrollbar-thumb,
+.ws-tabpanels::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.ws-sidebar-nav::-webkit-scrollbar-thumb:hover,
+.ws-tabpanels::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+/* --- 顶栏：玻璃质感 + 品牌呼吸 --- */
+.ws-topbar {
+  background: var(--glass-topbar);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  box-shadow: inset 0 1px 0 var(--glass-line), 0 6px 20px rgba(23, 25, 30, 0.05);
+}
+
+.ws-brand-mark {
+  position: relative;
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface));
+  animation: ws-brand-breathe 4.5s ease-in-out infinite;
+}
+
+.ws-icon-btn {
+  transition: background 0.16s ease, color 0.16s ease, transform 0.18s var(--ease-spring);
+}
+
+.ws-icon-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(23, 25, 30, 0.08);
+}
+
+.ws-icon-btn:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.ws-chip {
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.18s var(--ease-spring);
+}
+
+.ws-chip:active {
+  transform: scale(0.95);
+}
+
+.ws-btn {
+  transition: transform 0.16s var(--ease-spring), box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.ws-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.ws-btn-primary {
+  position: relative;
+  overflow: hidden;
+}
+
+.ws-btn-primary::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -65%;
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.34), transparent);
+  transform: skewX(-20deg);
+  pointer-events: none;
+  transition: left 0.55s var(--ease-smooth);
+}
+
+.ws-btn-primary:hover::after {
+  left: 135%;
+}
+
+.ws-btn-primary:hover {
+  box-shadow: 0 5px 16px var(--accent-glow), var(--shadow-btn);
+}
+
+/* --- 侧栏：纹理底 + 滑动指示光带 + 入场/悬停微动 --- */
+.ws-sidebar {
+  background:
+    radial-gradient(420px 240px at 18% -12%, var(--accent-glow-soft), transparent 70%),
+    var(--sidebar-bg);
+  box-shadow: inset -1px 0 0 var(--glass-line), 10px 0 30px rgba(23, 25, 30, 0.04);
+}
+
+.ws-sidebar-nav {
+  position: relative;
+}
+
+.ws-nav-group {
+  position: relative;
+  z-index: 1;
+  animation: ws-group-in 0.5s var(--ease-smooth) both;
+}
+
+.ws-nav-group:nth-child(1) { animation-delay: 0.02s; }
+.ws-nav-group:nth-child(2) { animation-delay: 0.08s; }
+.ws-nav-group:nth-child(3) { animation-delay: 0.14s; }
+.ws-nav-group:nth-child(4) { animation-delay: 0.2s; }
+
+/* 滑动光带：JS 定位到当前项背后，切换时带弹性过渡 */
+.ws-nav-indicator {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 0;
+  height: 0;
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--accent-glow), var(--accent-glow-soft));
+  filter: blur(9px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 0.46s var(--ease-spring), height 0.46s var(--ease-spring), opacity 0.28s ease;
+}
+
+.ws-nav-item {
+  position: relative;
+  overflow: hidden;
+  transition: background 0.18s ease, color 0.16s ease, border-color 0.18s ease, transform 0.2s var(--ease-spring), box-shadow 0.2s ease;
+}
+
+.ws-nav-item:hover {
+  transform: translateX(3px);
+}
+
+.ws-nav-item:active {
+  transform: translateX(3px) scale(0.98);
+}
+
+.ws-nav-item.active {
+  background: linear-gradient(90deg, var(--accent-glow-soft), rgba(0, 0, 0, 0));
+  border-color: var(--accent-glow-soft);
+  box-shadow: inset 2px 0 0 var(--accent), 0 2px 10px var(--accent-glow-soft);
+}
+
+/* 当前项缓慢流光 */
+.ws-nav-item.active::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, 0.32) 50%, transparent 75%);
+  transform: translateX(-100%);
+  pointer-events: none;
+  animation: ws-nav-sheen 4.2s ease-in-out infinite;
+}
+
+.ws-nav-ico {
+  transition: color 0.16s ease, transform 0.3s var(--ease-spring);
+}
+
+.ws-nav-item:hover .ws-nav-ico,
+.ws-nav-item.active .ws-nav-ico {
+  transform: scale(1.14) rotate(-5deg);
+  color: var(--accent);
+}
+
+.ws-nav-label {
+  transition: transform 0.3s var(--ease-spring);
+}
+
+.ws-nav-item.active .ws-nav-label {
+  transform: translateX(2px);
+}
+
+.ws-nav-count {
+  transition: transform 0.3s var(--ease-spring), background 0.2s ease, color 0.2s ease;
+}
+
+.ws-nav-item.active .ws-nav-count {
+  animation: ws-count-pulse 2.6s ease-in-out infinite;
+}
+
+.ws-sidebar-foot .ws-btn {
+  transition: transform 0.2s var(--ease-spring), box-shadow 0.2s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.ws-sidebar-foot .ws-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px var(--shadow-float);
+}
+
+/* --- 舞台：环境光晕 + 卡片景深 --- */
+.ws-stage,
+.ws-content,
+.ws-panel {
+  transition: box-shadow 0.32s ease, border-color 0.22s ease, transform 0.32s var(--ease-smooth);
+}
+
+.ws-stage:hover,
+.ws-content:hover {
+  box-shadow: var(--shadow-float);
+}
+
+.ws-canvas-frame {
+  box-shadow: 0 0 0 1px var(--border), 0 10px 28px rgba(23, 25, 30, 0.07);
+}
+
+.ws-canvas-frame::after {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    radial-gradient(58% 48% at 22% 18%, var(--ambient-a), transparent 70%),
+    radial-gradient(52% 44% at 82% 84%, var(--ambient-b), transparent 70%);
+  mix-blend-mode: soft-light;
+  animation: ws-ambient 9s ease-in-out infinite alternate;
+}
+
+/* --- 面板入场：每次切页重建节点都会重新播放 --- */
+.ws-tabpanels > * {
+  animation: ws-panel-in 0.42s var(--ease-smooth) both;
+}
+
+.ws-tabpanels > *:nth-child(2) { animation-delay: 0.05s; }
+.ws-tabpanels > *:nth-child(3) { animation-delay: 0.1s; }
+.ws-tabpanels > *:nth-child(4) { animation-delay: 0.15s; }
+.ws-tabpanels > *:nth-child(5) { animation-delay: 0.2s; }
+.ws-tabpanels > *:nth-child(n + 6) { animation-delay: 0.24s; }
+
+/* --- 卡片：悬停浮起 + 配图缓慢推近 --- */
+.ws-card,
+.ws-acc-card,
+.ws-preset {
+  transition: transform 0.24s var(--ease-spring), box-shadow 0.24s ease, border-color 0.18s ease;
+}
+
+.ws-card:hover,
+.ws-acc-card:hover,
+.ws-preset:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-float);
+}
+
+.ws-card:active,
+.ws-acc-card:active,
+.ws-preset:active {
+  transform: translateY(-1px) scale(0.99);
+}
+
+.ws-card-media img,
+.ws-acc-card img,
+.ws-preset-media img {
+  transition: transform 0.5s var(--ease-smooth);
+}
+
+.ws-card:hover .ws-card-media img,
+.ws-acc-card:hover img,
+.ws-preset:hover .ws-preset-media img {
+  transform: scale(1.06);
+}
+
+.ws-tab.active::after {
+  transition: left 0.28s var(--ease-spring), right 0.28s var(--ease-spring);
+}
+
+/* --- 关键帧 --- */
+@keyframes ws-brand-breathe {
+  0%, 100% {
+    box-shadow: inset 0 0 0 1px var(--border), 0 2px 10px var(--accent-glow-soft);
+    transform: rotate(0deg);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px var(--border), 0 3px 16px var(--accent-glow);
+    transform: rotate(-6deg);
+  }
+}
+
+@keyframes ws-nav-sheen {
+  0%, 55% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@keyframes ws-count-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+
+@keyframes ws-group-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ws-panel-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ws-ambient {
+  from { transform: translate(-3%, -2%) scale(1); opacity: 0.75; }
+  to { transform: translate(3%, 2%) scale(1.08); opacity: 1; }
+}
+
+/* --- 无障碍：尊重系统「减少动态效果」 --- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .ws-nav-indicator {
+    display: none;
+  }
 }

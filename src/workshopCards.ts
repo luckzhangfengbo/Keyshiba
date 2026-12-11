@@ -68,26 +68,34 @@ async function capture(skin: CatSkinConfig): Promise<string | null> {
 async function pump(): Promise<void> {
   if (pumping) return;
   pumping = true;
-  while (queue.length) {
-    const job = queue.shift();
-    if (!job) break;
-    const key = cacheKey(job.skin);
-    let url = cache.get(key) ?? null;
-    if (!url) {
-      url = await capture(job.skin);
-      if (url) cache.set(key, url);
-    }
-    if (url) {
-      if (job.img) {
-        job.img.src = url;
-        job.img.classList.add('is-ready');
+  try {
+    while (queue.length) {
+      const job = queue.shift();
+      if (!job) break;
+      const key = cacheKey(job.skin);
+      let url = cache.get(key) ?? null;
+      if (!url) {
+        // 单张渲染失败不能卡死整条队列，否则之后所有卡片缩略图都空白。
+        try {
+          url = await capture(job.skin);
+        } catch {
+          url = null;
+        }
+        if (url) cache.set(key, url);
       }
-      job.resolve?.(url);
-    } else {
-      job.resolve?.(null);
+      if (url) {
+        if (job.img) {
+          job.img.src = url;
+          job.img.classList.add('is-ready');
+        }
+        job.resolve?.(url);
+      } else {
+        job.resolve?.(null);
+      }
     }
+  } finally {
+    pumping = false;
   }
-  pumping = false;
 }
 
 function enqueue(job: Job): void {

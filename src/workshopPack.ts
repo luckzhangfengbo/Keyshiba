@@ -16,6 +16,8 @@ export interface SubmissionMeta {
   version: number;
   title: string;
   author: string;
+  /** 投稿简介（最多 180 字）；老包没有这个字段。 */
+  description?: string;
   createdAt: string;
   tags: string[];
   deskSkin: string;
@@ -28,6 +30,8 @@ export interface SubmissionMeta {
 export interface SubmissionPackInput {
   title: string;
   author: string;
+  /** 投稿简介，打包时统一截到 180 字。 */
+  description?: string;
   kspet: string;
   tags: string[];
   deskSkin: string;
@@ -72,6 +76,7 @@ export function readmeText(meta: SubmissionMeta, lang: 'zh' | 'en'): string {
       `# ${meta.title}`,
       '',
       `Author: ${author || 'anonymous'}`,
+      ...(meta.description ? [`Description: ${meta.description}`] : []),
       `Desk: ${meta.deskSkin}`,
       `Accessories: ${meta.accessories} (custom stickers: ${meta.customAccessories})`,
       '',
@@ -89,6 +94,7 @@ export function readmeText(meta: SubmissionMeta, lang: 'zh' | 'en'): string {
     `# ${meta.title}`,
     '',
     `作者：${meta.author || '匿名铲屎官'}`,
+    ...(meta.description ? [`简介：${meta.description}`] : []),
     `键盘：${meta.deskSkin}`,
     `饰品：${meta.accessories} 个（自制 ${meta.customAccessories} 个）`,
     '',
@@ -112,6 +118,7 @@ export function buildSubmissionPack(input: SubmissionPackInput, lang: 'zh' | 'en
     version: SUBMISSION_VERSION,
     title: input.title,
     author: input.author || '匿名铲屎官',
+    description: (input.description ?? '').slice(0, 180),
     createdAt,
     tags: [...input.tags],
     deskSkin: input.deskSkin,

@@ -22,11 +22,22 @@ interface StickerView {
   img: HTMLImageElement;
 }
 
+/**
+ * 3D 模式下由引擎把 WebGL 精灵投到屏幕坐标，DOM 交互层只负责选中框与拖拽手柄；
+ * 2D 不传这个 adapter，继续用逻辑坐标换算。WebGL 精灵仍是可见的饰品本体。
+ */
+export interface AccessoryScreenAdapter {
+  pointFor(item: PetAccessory): { x: number; y: number } | null;
+  /** 1 个饰品逻辑像素在当前镜头下占多少 CSS 像素。 */
+  pxPerLogical(): number;
+}
+
 export class AccessoryLayer {
   private readonly layer: HTMLDivElement;
   private readonly views = new Map<string, StickerView>();
   private items: PetAccessory[] = [];
   private selectedId: string | null = null;
+  private screenAdapter: AccessoryScreenAdapter | null = null;
   private raf = 0;
   private lastPaint = 0;
 
@@ -40,6 +51,24 @@ export class AccessoryLayer {
     this.layer.className = 'ws-sticker-layer';
     this.container.appendChild(this.layer);
     this.raf = requestAnimationFrame(this.tick);
+  }
+
+  /** CSS 像素 / 逻辑像素：必须和引擎的 0.86 letterbox 一致，否则饰品会偏离指针且绘制偏大。 */
+  private cssPerLogical(): number {
+    const t = this.engine.getLogicalViewportTransform();
+    return t.uniformScale / Math.max(0.0001, t.dpr);
+  }
+
+  /** 3D 用投影比例，2D 用 letterbox 比例；拖拽位移靠它换算回饰品逻辑像素。 */
+  private pxPerLogical(): number {
+    return this.screenAdapter?.pxPerLogical() ?? this.cssPerLogical();
+  }
+
+  /** 切换到 3D 时挂投影 adapter；回到 2D 传 null 恢复逻辑坐标。 */
+  setScreenAdapter(adapter: AccessoryScreenAdapter | null): void {
+    this.screenAdapter = adapter;
+    this.layer.classList.toggle('is-3d', Boolean(adapter));
+    this.paint();
   }
 
   getItems(): PetAccessory[] {
@@ -199,9 +228,7 @@ export class AccessoryLayer {
     const view = this.views.get(id);
     const item = this.items.find((candidate) => candidate.id === id);
     if (!view || !item) return;
-    const rect = this.container.getBoundingClientRect();
-    const size = this.engine.getLogicalSize();
-    const ratio = rect.width / Math.max(1, size.w);
+    const ratio = this.pxPerLogical();
     const startX = event.clientX;
     const startY = event.clientY;
     const baseX = item.offsetX;
@@ -292,10 +319,14 @@ export class AccessoryLayer {
 
   /** 贴纸中心的屏幕坐标（手柄旋转/缩放都围着它转）。 */
   private centerClient(item: PetAccessory): { x: number; y: number } | null {
-    const anchor = this.anchorPoint(item);
-    if (!anchor) return null;
     const visual = stickerVisual(item);
-    const point = this.engine.logicalToCssPoint(anchor.x + visual.offsetX, anchor.y + visual.offsetY);
+    const point =
+      this.screenAdapter?.pointFor(item) ??
+      (() => {
+        const anchor = this.anchorPoint(item);
+        if (!anchor) return null;
+        return this.engine.logicalToCssPoint(anchor.x + visual.offsetX, anchor.y + visual.offsetY);
+      })();
     if (!point) return null;
     const rect = this.container.getBoundingClientRect();
     return { x: rect.left + point.x, y: rect.top + point.y };
@@ -321,19 +352,18 @@ export class AccessoryLayer {
   }
 
   private paint(): void {
-    const rect = this.container.getBoundingClientRect();
-    const size = this.engine.getLogicalSize();
-    const ratio = rect.width / Math.max(1, size.w);
+    const ratio = this.pxPerLogical();
     for (const item of this.items) {
       const view = this.views.get(item.id);
       const visual = stickerVisual(item);
       if (!view || !visual.entry) continue;
-      const anchor = this.anchorPoint(item);
-      if (!anchor) continue;
-      const point = this.engine.logicalToCssPoint(
-        anchor.x + visual.offsetX,
-        anchor.y + visual.offsetY,
-      );
+      const point =
+        this.screenAdapter?.pointFor(item) ??
+        (() => {
+          const anchor = this.anchorPoint(item);
+          if (!anchor) return null;
+          return this.engine.logicalToCssPoint(anchor.x + visual.offsetX, anchor.y + visual.offsetY);
+        })();
       if (!point) continue;
       const width = BASE_SIZE[visual.anchor] * visual.scale * ratio;
       view.box.classList.toggle('is-selected', item.id === this.selectedId);

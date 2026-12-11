@@ -184,7 +184,8 @@ export function createPaintStudio(opts: PaintStudioOptions): PaintStudio {
 
   const resetBtn = iconButton('铺皮肤底色', 'reset', 'wp-tool');
   resetBtn.addEventListener('click', () => {
-    engine.rasterizeFromSkin(opts.getSkin());
+    // 可撤销，且不会把其它图层的手绘从预览/导出里摘掉（问题 9）
+    engine.rebaseFromSkin(opts.getSkin());
     opts.toast('已按当前毛色铺底');
   });
   toolRow.appendChild(resetBtn);

@@ -117,6 +117,7 @@
     "muted_short": "Без зв.",
     "toggle_top": "Поверх всех окон",
     "toggle_yield_fullscreen": "Уступать полноэкранным окнам",
+    "toggle_menu_skins": "Показывать встроенное меню скинов",
     "toggle_autostart": "Автозапуск с системой",
     "toggle_autostart_admin": "Автозапуск от имени админа",
     "toggle_autostart_admin_title": "Запросит UAC один раз при включении, затем запускается с правами админа без окон",

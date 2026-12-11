@@ -1,10 +1,18 @@
 import './style.css';
 import { drawSkinThumbs, syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
 import { normalizeDeskSkinId } from './deskSkins';
+import { adoptImportedDeskSkin, loadCustomDesks, registerCustomDesk } from './customDeskSkins';
 import { drawSkinSetThumb } from './skinSetThumb';
 import { getCollectionCards, seasonLabel, seedCollection, SEASON_ORDER } from './seasonCollection';
 import { CHARM_ORDER, normalizeCharmId, resolveCharm, type CharmSkin } from './charmSkins';
-import { SKIN_SETS, getSkinSet, normalizePetOutfit, type SkinSetDef } from './petOutfits';
+import {
+  SKIN_SETS,
+  SKIN_SET_BASE_STORAGE_KEY,
+  clearSkinSetBaseLook,
+  getSkinSet,
+  normalizePetOutfit,
+  type SkinSetDef,
+} from './petOutfits';
 import type { CollarColorId } from './catEngine3d';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -48,6 +56,10 @@ import {
   recordSettingsSnapshot,
   seedMemory,
 } from './companionMemory';
+
+// 自捏键鼠记录只存在 localStorage：设置窗口启动时先注册，
+// 否则设置里的 `custom-*` id 会被 normalizeDeskSkinId 当成 classic（高亮错卡、套装误判）。
+for (const record of loadCustomDesks()) registerCustomDesk(record);
 
 interface AppSettings {
   x: number | null;
@@ -242,6 +254,44 @@ function saveSkinsCollapsed(state: Record<SkinsSectionId, boolean>): void {
 
 let skinsCollapsed = loadSkinsCollapsed();
 
+// 内置皮肤菜单默认开启，但只对原始宠物可见；自捏/导入的宠物有自己的外观，不受菜单皮肤影响。
+// localStorage 只记录用户主动关闭的状态；旧值 '1' 也按开启处理。
+const MENU_SKINS_STORAGE_KEY = 'keyshiba_show_menu_skins_v1';
+
+function isMenuSkinsEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(MENU_SKINS_STORAGE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function setMenuSkinsEnabled(on: boolean): void {
+  try {
+    if (on) window.localStorage.removeItem(MENU_SKINS_STORAGE_KEY);
+    else window.localStorage.setItem(MENU_SKINS_STORAGE_KEY, '0');
+  } catch {
+    /* 隐私模式忽略 */
+  }
+}
+
+/** 当前宠物是否是用户自己捏的（导入包 builtin=false）。 */
+function isImportedPetActive(): boolean {
+  return (catList.find((cat) => cat.id === settings.catBreed) ?? catList[0])?.builtin === false;
+}
+
+/** 皮肤 Tab 仅在开关打开且当前不是自捏宠物时出现。 */
+function syncMenuSkinsVisibility(): void {
+  const showTab = isMenuSkinsEnabled() && !isImportedPetActive();
+  document.querySelector<HTMLElement>('[data-tab="skins"]')?.classList.toggle('hidden', !showTab);
+  document.querySelector<HTMLElement>('[data-tab-panel="skins"]')?.classList.toggle(
+    'hidden',
+    !showTab || activeTab !== 'skins',
+  );
+  if (!showTab && activeTab === 'skins') switchTab('appearance');
+  setToggleSwitch('sw-menu-skins', isMenuSkinsEnabled());
+}
+
 let settings: AppSettings = {
   x: null,
   y: null,
@@ -338,6 +388,9 @@ const btnBreedCollapseEl = document.getElementById('btn-breed-collapse') as HTML
 const breedActivePreviewEl = document.getElementById('breed-active-preview') as HTMLSpanElement | null;
 const breedPillsEl = document.getElementById('breed-pills') as HTMLDivElement;
 const breedCountEl = document.getElementById('breed-count') as HTMLSpanElement | null;
+/** 与 Rust `import_kspet` 的 KSPET_MAX_BYTES 对齐（8 MB）：带贴图的宠物包远超 128 KB。 */
+const KSPET_IMPORT_MAX_BYTES = 8 * 1024 * 1024;
+
 const importPetBtnEl = document.getElementById('btn-import-kspet') as HTMLButtonElement | null;
 const importPetInputEl = document.getElementById('import-kspet-file') as HTMLInputElement | null;
 const importPetStatusEl = document.getElementById('import-kspet-status') as HTMLSpanElement | null;
@@ -653,9 +706,23 @@ function updateVolumeSliderVisual(volumeVal: number | undefined, mutedFlag: bool
   }
 }
 
+let pendingDeleteId: string | null = null;
+let pendingDeleteTimer: number | null = null;
+
+/** 列表重绘会换掉按钮节点，待确认态跟着一起清掉，避免红框消失后第二次点击直接删除。 */
+function cancelPendingDelete(): void {
+  if (pendingDeleteTimer !== null) {
+    window.clearTimeout(pendingDeleteTimer);
+    pendingDeleteTimer = null;
+  }
+  pendingDeleteId = null;
+  if (importPetStatusEl?.textContent?.startsWith('再点一次删除')) setImportStatus('');
+}
+
 function renderBreedPills(): void {
   if (!breedPillsEl) return;
 
+  cancelPendingDelete();
   if (breedCountEl) {
     breedCountEl.textContent = String(catList.length);
   }
@@ -725,9 +792,6 @@ function renderBreedPills(): void {
   }
 }
 
-let pendingDeleteId: string | null = null;
-let pendingDeleteTimer: number | null = null;
-
 function armDeleteCat(id: string, name: string, pill: HTMLButtonElement): void {
   if (pendingDeleteId === id) {
     pendingDeleteId = null;
@@ -793,18 +857,35 @@ function setImportStatus(text: string, kind: 'ok' | 'err' | '' = ''): void {
   }
 }
 
+/** 导入包里的键鼠主题：内置 id 直接用，自捏 look 先落成本机记录，再一起写进设置。 */
+function importedDeskSkinPatch(deskSkin: unknown): Partial<AppSettings> {
+  const adopted = adoptImportedDeskSkin(deskSkin);
+  if (!adopted) return {};
+  return { keyboardSkin: adopted.id, mouseSkin: adopted.id };
+}
+
 async function importKspetFile(file: File): Promise<void> {
   if (!inTauriMode) return;
   setImportStatus('正在导入…');
   try {
-    if (file.size > 128 * 1024) throw new Error('宠物文件太大了');
+    // 与 Rust `import_kspet` 的 KSPET_MAX_BYTES 对齐：带手绘部位贴图的包轻松过 128 KB。
+    if (file.size > KSPET_IMPORT_MAX_BYTES) throw new Error('宠物文件太大了');
     const json = await file.text();
-    const cat = await invoke<CatSkinConfig>('import_kspet', { json });
+    const result = await invoke<{ cat: CatSkinConfig; deskSkin?: unknown }>('import_kspet', { json });
+    const cat = result.cat;
     catList = catList.some((entry) => entry.id === cat.id)
       ? catList.map((entry) => (entry.id === cat.id ? cat : entry))
       : [...catList, cat];
     renderBreedPills();
-    await applySettingsPatch({ catBreed: cat.id });
+    // .kspet 不带套装字段；导入的是这只猫本身，不该继承菜单里正在穿的整套装扮。
+    clearSkinSetBaseLook();
+    await applySettingsPatch({
+      catBreed: cat.id,
+      charm: 'none',
+      collarColor: 'none',
+      petOutfit: 'none',
+      ...importedDeskSkinPatch(result.deskSkin),
+    });
     setImportStatus(`已导入「${cat.name || cat.id}」`, 'ok');
   } catch (err) {
     const message =
@@ -1263,6 +1344,39 @@ function isSkinSetApplied(def: SkinSetDef): boolean {
     collarOk &&
     outfitOk
   );
+}
+
+/** 当前是否正穿着任意一款套装（用于判断用户自己的键鼠/装扮是否被套装临时覆盖）。 */
+function isAnySkinSetApplied(): boolean {
+  return SKIN_SETS.some((s) => isSkinSetApplied(s));
+}
+
+/** 穿上套装前记下用户自己的键鼠与装扮，脱下时还原，避免冲掉自捏的搭配。 */
+interface SkinSetBaseLook {
+  keyboardSkin: string;
+  mouseSkin: string;
+  charm: string;
+  collarColor: CollarColorId;
+  petOutfit: string;
+}
+
+function loadSkinSetBaseLook(): SkinSetBaseLook | null {
+  try {
+    const raw = window.localStorage.getItem(SKIN_SET_BASE_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as SkinSetBaseLook;
+  } catch {
+    return null;
+  }
+}
+
+function saveSkinSetBaseLook(look: SkinSetBaseLook | null): void {
+  try {
+    if (look) window.localStorage.setItem(SKIN_SET_BASE_STORAGE_KEY, JSON.stringify(look));
+    else window.localStorage.removeItem(SKIN_SET_BASE_STORAGE_KEY);
+  } catch {
+    /* 隐私模式忽略 */
+  }
 }
 
 function formatMemoryDate(at: number): string {
@@ -1849,7 +1963,7 @@ function syncUI(): void {
     btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
   });
 
-  // 套装卡片：一键后按钮变为「已穿戴」态，卸载恢复经典默认
+  // 套装卡片：一键后按钮变为「已穿戴」态；再次点击脱下并还原穿上前的自捏搭配
   renderSkinSetCards();
   renderSeasonGallery();
   renderMemoryCards();
@@ -1880,8 +1994,8 @@ function syncUI(): void {
   document.getElementById('treat-card')?.classList.toggle('hidden', isDafeiyu);
   const collarRowEl = document.getElementById('collar-row');
   if (collarRowEl) {
-    // KeyShiba 围巾行：大肥鱼隐藏，其余角色常显
-    collarRowEl.classList.toggle('hidden', isDafeiyu);
+    // 围巾颜色属于原始宠物的菜单皮肤：大肥鱼与自捏/导入宠物都隐藏，避免覆盖自捏外观。
+    collarRowEl.classList.toggle('hidden', isDafeiyu || isImportedPetActive());
   }
   if (nameTagSwitch) nameTagSwitch.checked = !activeTagEntry.hidden;
   if (nameTagInputEl?.parentElement) nameTagInputEl.parentElement.hidden = !!activeTagEntry.hidden;
@@ -1956,6 +2070,8 @@ function syncUI(): void {
     headerEl.textContent = formatHeaderCatName(activeCat);
     headerEl.style.color = activeCat.accentColor || '#F59E42';
   }
+
+  syncMenuSkinsVisibility();
 
   if (!updateBusy) {
     renderFooterUpdateState();
@@ -2185,11 +2301,13 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-set], [data-charm], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-delbreed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-set], [data-charm], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
     void initReadyPromise.then(() => {
+      // 菜单皮肤只作用于原始宠物；选中自捏宠物时全部忽略，避免覆盖导入的外观。
+      const importedPetActive = isImportedPetActive();
       const fishReelAttr = target.dataset.fishreel;
       if (fishReelAttr === 'bar' || fishReelAttr === 'wheel') {
         fishingState.reelMode = fishReelAttr;
@@ -2281,6 +2399,7 @@ async function bootstrap(): Promise<void> {
       }
 
       const collarAttr = target.dataset.collar;
+      if (collarAttr && importedPetActive) return;
       if (
         collarAttr === 'none' ||
         collarAttr === 'red' ||
@@ -2294,20 +2413,44 @@ async function bootstrap(): Promise<void> {
       }
 
       const setAttr = target.dataset.set;
+      if (setAttr && importedPetActive) return;
       if (setAttr) {
         // 套装一键开关：穿戴 = 键鼠皮肤 + 挂饰/围巾 + 宠物装扮五件一并写入；
-        // 脱下 = 恢复经典默认（经典键鼠、无围巾、无挂饰、无装扮）
+        // 脱下 = 还原穿上套装前用户自己的键鼠与装扮（首次没有快照才回退经典默认）。
         const def = getSkinSet(setAttr);
         if (def) {
           if (isSkinSetApplied(def)) {
-            void applySettingsPatch({
-              keyboardSkin: 'classic',
-              mouseSkin: 'classic',
-              charm: 'none',
-              collarColor: 'none',
-              petOutfit: 'none',
-            });
+            const base = loadSkinSetBaseLook();
+            saveSkinSetBaseLook(null);
+            if (base) {
+              void applySettingsPatch({
+                keyboardSkin: base.keyboardSkin,
+                mouseSkin: base.mouseSkin,
+                charm: base.charm,
+                collarColor: base.collarColor,
+                petOutfit: base.petOutfit,
+              });
+            } else {
+              void applySettingsPatch({
+                keyboardSkin: 'classic',
+                mouseSkin: 'classic',
+                charm: 'none',
+                collarColor: 'none',
+                petOutfit: 'none',
+              });
+            }
           } else {
+            // 从「没穿任何套装」的状态穿上时，用当前真实搭配刷新快照；
+            // 套装之间直接互切（isAnySkinSetApplied 为真）时不覆盖，保证最终脱下仍回到自捏/自选的那套。
+            if (!isAnySkinSetApplied()) {
+              saveSkinSetBaseLook({
+                keyboardSkin: settings.keyboardSkin ?? 'classic',
+                mouseSkin: settings.mouseSkin ?? 'classic',
+                charm: settings.charm ?? 'none',
+                collarColor: (settings.collarColor ?? 'none') as CollarColorId,
+                petOutfit: settings.petOutfit ?? 'none',
+              });
+            }
             void applySettingsPatch({
               keyboardSkin: def.keyboardSkin,
               mouseSkin: def.mouseSkin,
@@ -2333,6 +2476,7 @@ async function bootstrap(): Promise<void> {
       }
 
       const charmAttr = target.dataset.charm;
+      if (charmAttr && importedPetActive) return;
       if (charmAttr) {
         void applySettingsPatch({ charm: normalizeCharmId(charmAttr) });
         return;
@@ -2452,6 +2596,10 @@ async function bootstrap(): Promise<void> {
           break;
         case 'toggle-yield-fullscreen':
           void applySettingsPatch({ yieldOnFullscreen: !settings.yieldOnFullscreen });
+          break;
+        case 'toggle-menu-skins':
+          setMenuSkinsEnabled(!isMenuSkinsEnabled());
+          syncMenuSkinsVisibility();
           break;
         case 'toggle-autostart':
           void applyAutostartMode(!settings.autostart, false);

@@ -508,11 +508,27 @@ export class FurShaderSystem {
       // GPU body+head deformation uniforms (eliminates 4,745-vert CPU deformation + computeVertexNormals + PCIe upload every frame!)
       uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, // (x, z, squash, bellySwell)
       uHeadRot: { value: new THREE.Vector3(-0.04, 0, 0) }, // (pitch, yaw, roll) Euler YXZ
-      // 贴图画板：头部/躯干手绘图，正面投影贴到毛面（2D 画板 → 3D 预览）
+      // 贴图画板：头部/躯干/耳朵/手臂/尾巴手绘图，正面投影贴到毛面（2D 画板 → 3D 预览）
       uPaintHead: { value: FurShaderSystem.blankPaintTexture() },
       uPaintBody: { value: FurShaderSystem.blankPaintTexture() },
+      uPaintEarL: { value: FurShaderSystem.blankPaintTexture() },
+      uPaintEarR: { value: FurShaderSystem.blankPaintTexture() },
+      uPaintArmL: { value: FurShaderSystem.blankPaintTexture() },
+      uPaintArmR: { value: FurShaderSystem.blankPaintTexture() },
+      uPaintTail: { value: FurShaderSystem.blankPaintTexture() },
+      uPaintPawL: { value: FurShaderSystem.blankPaintTexture() },
+      uPaintPawR: { value: FurShaderSystem.blankPaintTexture() },
       uPaintHeadAmt: { value: 0 },
       uPaintBodyAmt: { value: 0 },
+      uPaintEarLAmt: { value: 0 },
+      uPaintEarRAmt: { value: 0 },
+      uPaintArmLAmt: { value: 0 },
+      uPaintArmRAmt: { value: 0 },
+      uPaintTailAmt: { value: 0 },
+      uPaintPawLAmt: { value: 0 },
+      uPaintPawRAmt: { value: 0 },
+      // 耳朵贴图的投影框（local x 半宽、local y 下沿、上沿）：耳朵几何按形状重建时同步更新
+      uEarBox: { value: new THREE.Vector4(0.24, -0.06, 0.35, 0) },
     };
   }
 
@@ -529,9 +545,22 @@ export class FurShaderSystem {
    * 把画板导出的头部/躯干合成画布挂到着色器上。画布对象复用（内容就地更新），
    * 所以这里只需在换画布时重建纹理，其余情况标脏即可。
    */
-  public setPaintTextures(head: HTMLCanvasElement | null, body: HTMLCanvasElement | null): void {
-    this.bindPaintTexture('uPaintHead', 'uPaintHeadAmt', head);
-    this.bindPaintTexture('uPaintBody', 'uPaintBodyAmt', body);
+  public setPaintTextures(
+    textures: Partial<Record<
+      | 'head' | 'body' | 'leftEar' | 'rightEar' | 'leftArm' | 'rightArm' | 'tail'
+      | 'leftHindPaw' | 'rightHindPaw',
+      HTMLCanvasElement | null
+    >>,
+  ): void {
+    this.bindPaintTexture('uPaintHead', 'uPaintHeadAmt', textures.head ?? null);
+    this.bindPaintTexture('uPaintBody', 'uPaintBodyAmt', textures.body ?? null);
+    this.bindPaintTexture('uPaintEarL', 'uPaintEarLAmt', textures.leftEar ?? null);
+    this.bindPaintTexture('uPaintEarR', 'uPaintEarRAmt', textures.rightEar ?? null);
+    this.bindPaintTexture('uPaintArmL', 'uPaintArmLAmt', textures.leftArm ?? null);
+    this.bindPaintTexture('uPaintArmR', 'uPaintArmRAmt', textures.rightArm ?? null);
+    this.bindPaintTexture('uPaintTail', 'uPaintTailAmt', textures.tail ?? null);
+    this.bindPaintTexture('uPaintPawL', 'uPaintPawLAmt', textures.leftHindPaw ?? null);
+    this.bindPaintTexture('uPaintPawR', 'uPaintPawRAmt', textures.rightHindPaw ?? null);
   }
 
   private bindPaintTexture(uniformKey: string, amountKey: string, canvas: HTMLCanvasElement | null): void {
@@ -566,6 +595,7 @@ export class FurShaderSystem {
   public createMaterial(part: FurPart, side = 0): THREE.ShaderMaterial {
     const defines: Record<string, number> = { [part]: 1 };
     if (side < 0) defines.LEFT = 1;
+    if (side > 0) defines.RIGHT = 1;
 
     const vertexShader = `
       #include <morphtarget_pars_vertex>
@@ -582,8 +612,16 @@ export class FurShaderSystem {
       #endif
       varying vec3 vRest;
       varying vec3 vNormal;
+      varying vec3 vObjNormal;
       varying vec3 vViewDir;
       varying float vAlong;
+      #if defined(ARM) || defined(TAIL)
+        // 肢体贴图坐标：x 沿肢体、y 是绕轴的“朝前”角度，mask 在侧面渐隐（TaperTube3D 逐顶点写入）
+        attribute vec2 tubUv;
+        attribute float tubMask;
+        varying vec2 vTubUv;
+        varying float vTubMask;
+      #endif
       void main() {
         #if defined(CAT_BODY) || defined(QUADRUPED) || defined(EAR)
           vRest = rest;
@@ -591,6 +629,10 @@ export class FurShaderSystem {
           vRest = position;
         #endif
         vAlong = along;
+        #if defined(ARM) || defined(TAIL)
+          vTubUv = tubUv;
+          vTubMask = tubMask;
+        #endif
         #ifdef QUADRUPED
           vQuadPart = quadPart;
         #endif
@@ -660,6 +702,7 @@ export class FurShaderSystem {
         #endif
 
         vNormal = normalize(normalMatrix * localNrm);
+        vObjNormal = normalize(localNrm);
         vec4 mv = modelViewMatrix * vec4(localPos, 1.0);
         #ifdef ARM
           ${ARM_ROOT_PUSH_GLSL}
@@ -678,14 +721,34 @@ export class FurShaderSystem {
       uniform vec4 uSpotMeta[${MAX_CUSTOM_SPOTS}];
       uniform sampler2D uPaintHead;
       uniform sampler2D uPaintBody;
+      uniform sampler2D uPaintEarL;
+      uniform sampler2D uPaintEarR;
+      uniform sampler2D uPaintArmL;
+      uniform sampler2D uPaintArmR;
+      uniform sampler2D uPaintTail;
+      uniform sampler2D uPaintPawL;
+      uniform sampler2D uPaintPawR;
       uniform float uPaintHeadAmt;
       uniform float uPaintBodyAmt;
+      uniform float uPaintEarLAmt;
+      uniform float uPaintEarRAmt;
+      uniform float uPaintArmLAmt;
+      uniform float uPaintArmRAmt;
+      uniform float uPaintTailAmt;
+      uniform float uPaintPawLAmt;
+      uniform float uPaintPawRAmt;
+      uniform vec4 uEarBox;
       varying vec3 vRest;
       varying vec3 vNormal;
+      varying vec3 vObjNormal;
       varying vec3 vViewDir;
       varying float vAlong;
       #ifdef QUADRUPED
         varying vec4 vQuadPart;
+      #endif
+      #if defined(ARM) || defined(TAIL)
+        varying vec2 vTubUv;
+        varying float vTubMask;
       #endif
 
       float blob(vec2 p, vec2 c, vec2 r) {
@@ -971,6 +1034,56 @@ export class FurShaderSystem {
             vec4 bc = texture2D(uPaintBody, clamp(buv, 0.0, 1.0));
             float bm = bc.a * (1.0 - smoothstep(1.10, 1.28, p.y)) * smoothstep(-0.10, 0.06, p.z);
             col = mix(col, bc.rgb, clamp(bm, 0.0, 1.0));
+          }
+        #endif
+
+        #ifdef EAR
+          // 耳朵贴图：耳朵局部坐标正面投影，用正方形框保住贴图比例（2D 里耳朵贴图就是竖着画在耳廓上的）
+          if (uPaintEarLAmt > 0.5 || uPaintEarRAmt > 0.5) {
+            float hs = max(uEarBox.x, 0.001);
+            vec2 euv = vec2(vRest.x / (2.0 * hs) + 0.5, (vRest.y - (uEarBox.y - hs)) / (2.0 * hs));
+            float em = smoothstep(-0.05, 0.30, vObjNormal.z);
+            #ifdef LEFT
+              vec4 ec = texture2D(uPaintEarL, clamp(euv, 0.0, 1.0));
+            #else
+              vec4 ec = texture2D(uPaintEarR, clamp(euv, 0.0, 1.0));
+            #endif
+            col = mix(col, ec.rgb, clamp(ec.a * em, 0.0, 1.0));
+          }
+        #endif
+
+        #ifdef ARM
+          // 手臂贴图：沿肢体展开（x 从肩到爪），只在朝前那半圈显示，侧面渐隐
+          if (uPaintArmLAmt > 0.5 || uPaintArmRAmt > 0.5) {
+            vec2 auv = clamp(vTubUv, 0.0, 1.0);
+            #ifdef LEFT
+              vec4 ac = texture2D(uPaintArmL, auv);
+            #else
+              vec4 ac = texture2D(uPaintArmR, auv);
+            #endif
+            col = mix(col, ac.rgb, clamp(ac.a * vTubMask, 0.0, 1.0));
+          }
+        #endif
+
+        #ifdef TAIL
+          // 尾巴贴图：同一套沿肢体的展开方式
+          if (uPaintTailAmt > 0.5) {
+            vec4 tc = texture2D(uPaintTail, clamp(vTubUv, 0.0, 1.0));
+            col = mix(col, tc.rgb, clamp(tc.a * vTubMask, 0.0, 1.0));
+          }
+        #endif
+
+        #if defined(PAW) && (defined(LEFT) || defined(RIGHT))
+          // 后爪贴图：爪球局部坐标（单位球）正面投影，包围盒就是 [-1, 1]
+          if (uPaintPawLAmt > 0.5 || uPaintPawRAmt > 0.5) {
+            vec2 puv = vec2(vRest.x / 2.2 + 0.5, (vRest.y + 0.48) / 1.48);
+            float pm = smoothstep(-0.05, 0.30, vObjNormal.z);
+            #ifdef LEFT
+              vec4 pc = texture2D(uPaintPawL, clamp(puv, 0.0, 1.0));
+            #else
+              vec4 pc = texture2D(uPaintPawR, clamp(puv, 0.0, 1.0));
+            #endif
+            col = mix(col, pc.rgb, clamp(pc.a * pm, 0.0, 1.0));
           }
         #endif
 

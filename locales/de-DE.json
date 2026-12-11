@@ -117,6 +117,7 @@
     "muted_short": "Stumm",
     "toggle_top": "Immer im Vordergrund",
     "toggle_yield_fullscreen": "Bei Vollbild zurücktreten",
+    "toggle_menu_skins": "Integriertes Skin-Menü anzeigen",
     "toggle_autostart": "Mit System starten",
     "toggle_autostart_admin": "Als Administrator starten",
     "toggle_autostart_admin_title": "Einmalige UAC-Bestätigung beim Aktivieren, danach stiller Admin-Autostart",

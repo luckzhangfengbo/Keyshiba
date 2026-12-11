@@ -93,3 +93,22 @@ test('pack: 没有预览图时不塞空文件；README 双语', () => {
   assert.match(readmeText(pack.meta, 'zh'), /匿名铲屎官/);
   assert.match(readmeText(pack.meta, 'en'), /anonymous/);
 });
+
+test('pack: 传入简介时 meta.json 与 pack.meta 都带上它', () => {
+  const description = '一只爱敲键盘的柴犬猫';
+  const pack = buildSubmissionPack({
+    title: '简介猫',
+    author: '测试员',
+    description,
+    kspet: '{"format":"kspet"}',
+    tags: [],
+    deskSkin: 'classic',
+    accessories: 0,
+    customAccessories: 0,
+  });
+  const metaEntry = readZip(pack.zip).find((entry) => entry.name === 'meta.json');
+  assert.equal(JSON.parse(metaEntry.text).description, description);
+  assert.equal(pack.meta.description, description);
+  assert.match(readmeText(pack.meta, 'zh'), new RegExp(`简介：${description}`));
+  assert.match(readmeText(pack.meta, 'en'), new RegExp(`Description: ${description}`));
+});

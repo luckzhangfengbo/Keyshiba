@@ -20,6 +20,11 @@ interface RigStudioOptions {
   engine: KeyShibaEngine;
   canvas: HTMLCanvasElement;
   frame: HTMLElement;
+  /** 当前预览模式；3D 下手柄改用 3D 投影落点，且不再依赖 2D canvas 的可见性。 */
+  getRenderMode?: () => '2d' | '3d';
+  /** 当前承载手柄坐标的画布（3D 模式下是 canvas3d）。 */
+  getAnchorCanvas?: () => HTMLCanvasElement;
+  getRigAnchorsScreen?: () => Array<{ id: RigHandleId; x: number; y: number }>;
   getSkin: () => CatSkinConfig;
   getPartTextures: () => PartTextureState | null;
   /** 拖动过程中即时写回皮肤（不推历史）。 */
@@ -44,7 +49,19 @@ function cloneSkin(skin: CatSkinConfig): CatSkinConfig {
 }
 
 export function createRigStudio(options: RigStudioOptions): RigStudio {
-  const { engine, canvas, frame, getSkin, getPartTextures, onChange, onCommit, onReset } = options;
+  const {
+    engine,
+    canvas,
+    frame,
+    getRenderMode,
+    getAnchorCanvas,
+    getRigAnchorsScreen,
+    getSkin,
+    getPartTextures,
+    onChange,
+    onCommit,
+    onReset,
+  } = options;
 
   // ---- 面板 ----
   const root = document.createElement('div');
@@ -140,18 +157,25 @@ export function createRigStudio(options: RigStudioOptions): RigStudio {
   const tick = (): void => {
     rafId = requestAnimationFrame(tick);
     if (!active) return;
-    const show = !canvas.hidden;
+    const is3d = getRenderMode?.() === '3d';
+    // 3D 下 2D canvas 是 hidden 的，不能用它判定是否显示手柄。
+    const show = is3d || !canvas.hidden;
     overlay.hidden = !show;
     if (!show) return;
-    const anchors = engine.getRigAnchorsLogical();
-    const canvasRect = canvas.getBoundingClientRect();
+    const screenAnchors = is3d ? getRigAnchorsScreen?.() : undefined;
+    const use3d = Boolean(screenAnchors);
+    const anchors: Array<{ id: RigHandleId; x: number; y: number }> = use3d
+      ? screenAnchors ?? []
+      : engine.getRigAnchorsLogical();
+    const activeCanvas = (use3d ? getAnchorCanvas?.() : null) ?? canvas;
+    const canvasRect = activeCanvas.getBoundingClientRect();
     const frameRect = frame.getBoundingClientRect();
     const offX = canvasRect.left - frameRect.left;
     const offY = canvasRect.top - frameRect.top;
     for (const anchor of anchors) {
       const dot = dots.get(anchor.id);
       if (!dot) continue;
-      const pt = engine.logicalToCssPoint(anchor.x, anchor.y);
+      const pt = use3d ? { x: anchor.x, y: anchor.y } : engine.logicalToCssPoint(anchor.x, anchor.y);
       if (!pt) {
         dot.hidden = true;
         continue;

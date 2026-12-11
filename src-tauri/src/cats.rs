@@ -1314,10 +1314,22 @@ pub struct KsPetFile {
     pub part_textures: Option<HashMap<String, String>>,
     #[serde(default)]
     pub part_texture_options: Option<CatPartTextureOptions>,
+    /// 打包时正在用的键鼠主题；原样回传给前端应用（Rust 不解析 look 细节）。
+    #[serde(default)]
+    pub desk_skin: Option<serde_json::Value>,
 }
 
-/// 手绘贴图是 base64 PNG，12 张满配要几 MB，上限按整包给。
-pub const KSPET_MAX_BYTES: usize = 6 * 1024 * 1024;
+/// 导入结果：宠物本体 + 随包携带的键鼠主题，供前端还原桌面外观。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedKspet {
+    pub cat: CatSkinConfig,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desk_skin: Option<serde_json::Value>,
+}
+
+/// 手绘贴图是 base64 PNG，12 张满配要几 MB，上限按整包给；与前端 `KSPET_MAX_BYTES` 对齐（8 MB）。
+pub const KSPET_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 fn unique_custom_id(base: &str) -> String {
     if !cat_exists(base) {
@@ -1339,8 +1351,9 @@ fn unique_custom_id(base: &str) -> String {
 }
 
 /// Imports a workshop-exported `.kspet` JSON string, validates it with the same rules as any
-/// other custom cat, gives it a non-colliding id and stores it. Returns the stored cat.
-pub fn import_kspet(json: &str) -> Result<CatSkinConfig, String> {
+/// other custom cat, gives it a non-colliding id and stores it. Returns the stored cat plus the
+/// keyboard/mouse theme carried by the package.
+pub fn import_kspet(json: &str) -> Result<ImportedKspet, String> {
     if json.len() > KSPET_MAX_BYTES {
         return Err("宠物文件太大了".to_string());
     }
@@ -1352,6 +1365,7 @@ pub fn import_kspet(json: &str) -> Result<CatSkinConfig, String> {
     if file.version == 0 || file.version > 1 {
         return Err("这个宠物文件来自更新的版本，请升级程序后再试".to_string());
     }
+    let desk_skin = file.desk_skin;
     let mut cat = file.skin;
     if !file.accessories.is_empty() {
         cat.accessories = file.accessories;
@@ -1368,11 +1382,12 @@ pub fn import_kspet(json: &str) -> Result<CatSkinConfig, String> {
     cat.builtin = false;
     cat.id = sanitize_cat_id(&cat.id);
     cat.id = unique_custom_id(&cat.id);
-    upsert_custom_cat(cat)
+    let cat = upsert_custom_cat(cat)?;
+    Ok(ImportedKspet { cat, desk_skin })
 }
 
 /// Same as [`import_kspet`] but reads the file from disk (used by native file drop).
-pub fn import_kspet_file(path: &str) -> Result<CatSkinConfig, String> {
+pub fn import_kspet_file(path: &str) -> Result<ImportedKspet, String> {
     let meta = fs::metadata(path).map_err(|e| format!("找不到宠物文件：{}", e))?;
     if meta.len() as usize > KSPET_MAX_BYTES {
         return Err("宠物文件太大了".to_string());
@@ -1757,23 +1772,23 @@ mod tests {
         }"##;
 
         let cat = import_kspet(json).expect("first import should succeed");
-        assert_eq!(cat.id, "acc-cat");
-        assert_eq!(cat.name, "导入测试");
-        assert!(!cat.builtin);
-        assert_eq!(cat.accessories.len(), 1);
-        assert_eq!(cat.accessories[0].offset_x, 12.0);
-        assert_eq!(cat.accessories[0].scale, 1.25);
+        assert_eq!(cat.cat.id, "acc-cat");
+        assert_eq!(cat.cat.name, "导入测试");
+        assert!(!cat.cat.builtin);
+        assert_eq!(cat.cat.accessories.len(), 1);
+        assert_eq!(cat.cat.accessories[0].offset_x, 12.0);
+        assert_eq!(cat.cat.accessories[0].scale, 1.25);
 
         let again = import_kspet(json).expect("second import should succeed");
-        assert_eq!(again.id, "acc-cat-2");
+        assert_eq!(again.cat.id, "acc-cat-2");
 
         // Real workshop export (generated from a community preset + four stickers).
         let fixture = include_str!("../../scripts/fixtures/kspet-roundtrip.kspet");
         let exported = import_kspet(fixture).expect("workshop export should import");
-        assert_eq!(exported.name, "陆沉");
-        assert!(!exported.builtin);
-        assert_eq!(exported.accessories.len(), 4);
-        assert_eq!(exported.accessories[0].id, "strawberry-hat");
+        assert_eq!(exported.cat.name, "陆沉");
+        assert!(!exported.cat.builtin);
+        assert_eq!(exported.cat.accessories.len(), 4);
+        assert_eq!(exported.cat.accessories[0].id, "strawberry-hat");
         let saved = load_custom_cats();
         assert!(saved
             .iter()

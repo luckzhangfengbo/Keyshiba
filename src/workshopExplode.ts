@@ -964,13 +964,7 @@ export function createExplodeStudio(opts: ExplodeStudioOptions): ExplodeStudio {
         opts.toast(tr('图层放不下了'));
         return;
       }
-      opts.engine.updateFloatingTransform({
-        cx: partData.width / 2,
-        cy: partData.height / 2,
-        scaleX: 1,
-        scaleY: 1,
-        rot: 0,
-      });
+      // importImageAsLayer 已经按部位尺寸算了自适应缩放并居中，别再覆盖成 1:1（导入图会溢出部位）
       opts.engine.commitFloatingTransform();
       opts.toast(tr('图片已铺到这一块'));
       redraw();

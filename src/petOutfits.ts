@@ -1,5 +1,18 @@
 import type { DeskSkinId } from './deskSkins';
 
+/** 菜单套装在穿上前保存的用户原搭配；两个窗口共用同一份 localStorage。 */
+export const SKIN_SET_BASE_STORAGE_KEY = 'keyshiba_skinset_base_v1';
+
+/** 导入宠物会退出套装态，两个窗口都要清掉这份快照，避免下次脱套装还原旧搭配。 */
+export function clearSkinSetBaseLook(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(SKIN_SET_BASE_STORAGE_KEY);
+  } catch {
+    // localStorage 不可用时没有快照可清。
+  }
+}
+
 /**
  * 套装·宠物装扮注册表：菜单「套装」折叠区的唯一数据源。
  *

@@ -1,6 +1,8 @@
 import { KeyShibaEngine, type PartTextureState } from './catEngine';
 import type { CatSkinConfig } from './catSkins';
 import type { DeskSkinId } from './deskSkins';
+import type { PetAccessory } from './kspet';
+import { AccessoryLayer } from './workshopAccessories';
 import { translateDom } from './workshopI18n';
 
 /**
@@ -14,9 +16,15 @@ export interface ActionTrialOptions {
   getSkin: () => CatSkinConfig;
   getPartTextures: () => PartTextureState | null;
   getDeskSkin: () => DeskSkinId;
+  /** 当前佩戴的饰品，试玩里只读展示，和主预览一致。 */
+  getWorn: () => PetAccessory[];
   getAuthor: () => string;
   /** 有模板 slug 时给带参数的深链，否则给当前工坊地址。 */
   getShareUrl: () => string;
+  /** 广场卡片的点赞种子（preset/entry id）；自捏猫返回 null，回退到按名字记。 */
+  getLikeSeed?: () => string | null;
+  /** 与广场卡片一致的基准点赞数。 */
+  getBaseLikes?: (seed: string) => number;
   toast: (message: string) => void;
 }
 
@@ -56,6 +64,11 @@ function writeLikes(list: string[]): void {
   }
 }
 
+/** 本地是否点过这个 key 的赞；广场卡片与试玩弹窗共用同一口径。 */
+export function hasLocalLike(key: string): boolean {
+  return readLikes().includes(key);
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -64,6 +77,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string): 
 
 export function createActionTrial(opts: ActionTrialOptions): ActionTrial {
   let engine: KeyShibaEngine | null = null;
+  let stickerLayer: AccessoryLayer | null = null;
 
   const backdrop = el('div', 'wa-backdrop');
   backdrop.hidden = true;
@@ -82,13 +96,16 @@ export function createActionTrial(opts: ActionTrialOptions): ActionTrial {
   head.append(title, close);
 
   const preview = el('div', 'wa-preview');
+  // 画布与饰品层同处一个精确 280×240 的定位容器，贴纸坐标才能和主预览一致。
+  const stage = el('div', 'wa-stage');
   const canvas = el('canvas', 'wa-canvas');
   canvas.width = 280;
   canvas.height = 240;
   canvas.setAttribute('aria-label', '小猫动作预览');
+  stage.appendChild(canvas);
   const tip = el('span', 'wa-tip');
   tip.textContent = '2D 引擎实时演出';
-  preview.append(canvas, tip);
+  preview.append(stage, tip);
 
   const grid = el('div', 'wa-grid');
   for (const action of ACTIONS) {
@@ -116,12 +133,15 @@ export function createActionTrial(opts: ActionTrialOptions): ActionTrial {
   backdrop.appendChild(dialog);
 
   function likeKey(): string {
-    return `${opts.getAuthor() || '匿名铲屎官'} / ${title.dataset.name ?? ''}`;
+    return opts.getLikeSeed?.() ?? `${opts.getAuthor() || '匿名铲屎官'} / ${title.dataset.name ?? ''}`;
   }
 
   function syncLike(): void {
-    const liked = readLikes().includes(likeKey());
-    like.textContent = liked ? '♥ 已点赞 1' : '♡ 点赞 0';
+    const seed = opts.getLikeSeed?.() ?? null;
+    const base = seed ? (opts.getBaseLikes?.(seed) ?? 0) : 0;
+    const liked = hasLocalLike(likeKey());
+    const count = base + (liked ? 1 : 0);
+    like.textContent = liked ? `♥ 已点赞 ${count}` : `♡ 点赞 ${count}`;
     like.setAttribute('aria-pressed', liked ? 'true' : 'false');
   }
 
@@ -158,6 +178,9 @@ export function createActionTrial(opts: ActionTrialOptions): ActionTrial {
     if (engine) return;
     engine = new KeyShibaEngine(canvas, { embedded: true, allowDeepSleepFreeze: false });
     engine.setCatAppearance('black', opts.getSkin());
+    // 只读饰品层：挂到预览容器上，与主预览戴的一模一样；不接交互回调。
+    stage.classList.add('wa-preview-readonly');
+    stickerLayer = new AccessoryLayer(stage, engine, () => {}, undefined);
   }
 
   function applyCurrent(): void {
@@ -168,10 +191,16 @@ export function createActionTrial(opts: ActionTrialOptions): ActionTrial {
     active.setPartTextures(textures);
     const desk = opts.getDeskSkin();
     active.setDeskSkin(desk, desk, true);
+    stickerLayer?.set(opts.getWorn());
   }
 
   function open(): void {
     backdrop.hidden = false;
+    // 上次关闭时销毁了饰品层，重开时引擎还在但要重建只读层。
+    if (engine && !stickerLayer) {
+      stage.classList.add('wa-preview-readonly');
+      stickerLayer = new AccessoryLayer(stage, engine, () => {}, undefined);
+    }
     dialog.scrollTop = 0;
     title.dataset.name = opts.getSkin().name || '我的小猫';
     author.textContent = opts.getAuthor() ? `by ${opts.getAuthor()}` : 'by 匿名铲屎官';
@@ -185,6 +214,8 @@ export function createActionTrial(opts: ActionTrialOptions): ActionTrial {
 
   function hide(): void {
     backdrop.hidden = true;
+    stickerLayer?.destroy();
+    stickerLayer = null;
     engine?.stop();
   }
 

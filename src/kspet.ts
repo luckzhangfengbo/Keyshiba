@@ -1,6 +1,8 @@
 import type {
   CatEarShape,
+  CatEyebrowStyle,
   CatFaceShape,
+  CatHeadwear,
   CatMouthShape,
   CatNoseShape,
   CatPattern,
@@ -10,6 +12,7 @@ import type {
   CatTailShape,
 } from './catSkins';
 import type { AccessoryAnchor } from './accessoryCatalog';
+import { sanitizeLook, type DeskLook } from './customDeskSkins.ts';
 import {
   PART_TEXTURE_KEYS,
   PART_TEXTURE_MAX_BYTES,
@@ -50,6 +53,13 @@ export interface PetAccessory {
   title?: string;
 }
 
+/** `.kspet` 携带的键鼠主题：内置皮肤只存 id，自捏皮肤额外带上完整 look 以便还原。 */
+export interface KspetDeskSkin {
+  id: string;
+  name?: string;
+  look?: DeskLook;
+}
+
 export interface KspetFile {
   format: typeof KSPET_FORMAT;
   version: number;
@@ -64,6 +74,8 @@ export interface KspetFile {
   /** 贴图画板导出的部位贴图：键为 12 个部位名，值为不带前缀的 base64 PNG。 */
   partTextures?: Record<string, string>;
   partTextureOptions?: { hideDefaultPupil?: boolean; hideDefaultNose?: boolean; hideDefaultMouth?: boolean };
+  /** 保存时正在用的键盘/桌垫主题（内置 id 或自捏配色）。 */
+  deskSkin?: KspetDeskSkin;
 }
 
 export class KspetError extends Error {
@@ -80,6 +92,8 @@ const PUPIL_SHAPES: CatPupilShape[] = ['oval', 'round', 'slit', 'dot', 'star'];
 const NOSE_SHAPES: CatNoseShape[] = ['cat', 'round', 'wide', 'small', 'none'];
 const MOUTH_SHAPES: CatMouthShape[] = ['w', 'smile', 'flat', 'open', 'blep', 'none'];
 const TAIL_SHAPES: CatTailShape[] = ['default', 'curl', 'plume', 'stub'];
+const EYEBROW_STYLES: CatEyebrowStyle[] = ['none', 'soft', 'thick', 'angry', 'worried'];
+const HEADWEAR_KINDS: CatHeadwear[] = ['hoodie', 'toy-hat', 'heart-glasses', 'santa-set'];
 const ANCHORS: AccessoryAnchor[] = ['headTop', 'face', 'neck', 'tailTip'];
 
 /** Range table mirrored from `sanitize_and_validate_cat` in src-tauri/src/cats.rs, plus the
@@ -253,6 +267,12 @@ export function sanitizeSkin(raw: unknown): CatSkinConfig {
   if (mouthShape) skin.mouthShape = mouthShape;
   const tailShape = pickEnum(input.tailShape, TAIL_SHAPES);
   if (tailShape) skin.tailShape = tailShape;
+  const eyebrowStyle = pickEnum(input.eyebrowStyle, EYEBROW_STYLES);
+  if (eyebrowStyle) skin.eyebrowStyle = eyebrowStyle;
+  // 狗形态与头饰都是「有就换皮、没有就按猫」的开关，别在导出/导入时静默丢掉。
+  if (input.morphology === 'dog') skin.morphology = 'dog';
+  const headwear = pickEnum(input.headwear, HEADWEAR_KINDS);
+  if (headwear) skin.headwear = headwear;
 
   const spots = sanitizeSpots(input.spots);
   if (spots && spots.length) skin.spots = spots;
@@ -296,6 +316,24 @@ export function sanitizeAccessories(raw: unknown): PetAccessory[] {
 }
 
 /** 贴图画板的部位贴图：只认 12 个部位名 + 合法 PNG，超限或损坏的部位直接跳过。 */
+/** 返回因为超过体积/尺寸上限会被 sanitizePartTextures 丢掉的部位名，供 UI 提示（问题 22）。 */
+export function oversizedPartTextureKeys(raw: unknown): string[] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+  const input = raw as Record<string, unknown>;
+  const dropped: string[] = [];
+  for (const key of PART_TEXTURE_KEYS) {
+    const value = input[key];
+    if (typeof value !== 'string' || !value.trim()) continue;
+    const base64 = value.replace(/^data:image\/png;base64,/, '').trim();
+    const info = pngInfo(base64);
+    if (!info || info.bytes > PART_TEXTURE_MAX_BYTES) dropped.push(key);
+    else if (info.width < 1 || info.height < 1 || info.width > PART_TEXTURE_MAX_DIM || info.height > PART_TEXTURE_MAX_DIM) {
+      dropped.push(key);
+    }
+  }
+  return dropped;
+}
+
 export function sanitizePartTextures(raw: unknown): Record<string, string> | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const input = raw as Record<string, unknown>;
@@ -324,6 +362,21 @@ export function sanitizePartTextureOptions(
   if (input.hideDefaultNose === true) out.hideDefaultNose = true;
   if (input.hideDefaultMouth === true) out.hideDefaultMouth = true;
   return Object.keys(out).length ? out : undefined;
+}
+
+/** 键鼠主题：id 必填且限长；自捏皮肤重新 sanitizeLook，避免把畸形配色/超大图案带进来。 */
+function sanitizeDeskSkin(raw: unknown): KspetDeskSkin | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const input = raw as Record<string, unknown>;
+  const id = typeof input.id === 'string' ? input.id.trim().slice(0, 48) : '';
+  if (!id) return undefined;
+  const out: KspetDeskSkin = { id };
+  if (typeof input.name === 'string' && input.name.trim()) out.name = input.name.trim().slice(0, 32);
+  // 只有带 look 的自捏皮肤才重建配色；内置皮肤不需要 look。
+  if (input.look && typeof input.look === 'object' && !Array.isArray(input.look)) {
+    out.look = sanitizeLook(input.look as Partial<DeskLook>);
+  }
+  return out;
 }
 
 export function validateKspet(raw: unknown): KspetFile {
@@ -355,6 +408,7 @@ export function validateKspet(raw: unknown): KspetFile {
     accessories: sanitizeAccessories(input.accessories),
     partTextures: sanitizePartTextures(input.partTextures),
     partTextureOptions: sanitizePartTextureOptions(input.partTextureOptions),
+    deskSkin: sanitizeDeskSkin(input.deskSkin),
   };
 }
 
@@ -380,6 +434,7 @@ export interface BuildKspetInput {
   accessories?: PetAccessory[];
   partTextures?: Record<string, string>;
   partTextureOptions?: { hideDefaultPupil?: boolean; hideDefaultNose?: boolean; hideDefaultMouth?: boolean };
+  deskSkin?: KspetDeskSkin;
 }
 
 export function buildKspet(input: BuildKspetInput): KspetFile {
@@ -398,6 +453,7 @@ export function buildKspet(input: BuildKspetInput): KspetFile {
     accessories: sanitizeAccessories(input.accessories ?? []),
     partTextures: sanitizePartTextures(input.partTextures),
     partTextureOptions: sanitizePartTextureOptions(input.partTextureOptions),
+    deskSkin: sanitizeDeskSkin(input.deskSkin),
   };
   if (input.homepage?.trim()) pet.homepage = input.homepage.trim().slice(0, 200);
   return pet;

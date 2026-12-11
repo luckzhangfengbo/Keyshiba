@@ -117,6 +117,7 @@
     "muted_short": "消音",
     "toggle_top": "常に最前面に表示",
     "toggle_yield_fullscreen": "全画面時に自動退避",
+    "toggle_menu_skins": "組み込みスキンメニューを表示",
     "toggle_autostart": "ログイン時に自動起動",
     "toggle_autostart_admin": "管理者権限で自動起動",
     "toggle_autostart_admin_title": "設定時のみ UAC が 1 回表示され、以降はログイン時に確認なしで管理者起動します",

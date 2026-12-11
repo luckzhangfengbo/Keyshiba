@@ -1,7 +1,9 @@
 import './pet.css';
 import type { PadPoint } from './trackpad';
 import { syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
-import { normalizeDeskSkinId } from './deskSkins';
+import { isDeskSkinId, normalizeDeskSkinId, resolveDeskSkin, type DeskSkinId } from './deskSkins';
+import { primeDeskArt } from './deskMatMotifs';
+import { adoptImportedDeskSkin, loadCustomDesks, registerCustomDesk } from './customDeskSkins';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -27,7 +29,7 @@ import { createTypingPerformance } from './typingPerformance';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { DEFAULT_BUILTIN_CATS, PLUSH_CHARM_CATS, type CatSkinConfig } from './catSkins';
 import { normalizeCharmId } from './charmSkins';
-import { normalizePetOutfit, type PetOutfitId } from './petOutfits';
+import { clearSkinSetBaseLook, normalizePetOutfit, type PetOutfitId } from './petOutfits';
 import {
   buildNameTagConfigForCat,
   resolveCatNameTagEntry,
@@ -74,6 +76,10 @@ import {
   setActiveLocaleAsync,
   t,
 } from './i18n';
+
+// 自捏键鼠记录只存在 localStorage：宠物窗口启动时也要注册一遍，
+// 否则设置里保存的 `custom-*` id 在引擎侧会退化成 classic。
+for (const record of loadCustomDesks()) registerCustomDesk(record);
 
 type DesktopRenderMode = '2d' | '3d';
 type HeadphoneMode = 'auto' | 'on' | 'off';
@@ -2078,6 +2084,29 @@ function setHoverFadeState(nextActive: boolean, immediateRestore = false): void 
 
 let adminStatus: { supported: boolean; elevated: boolean } = { supported: false, elevated: false };
 
+/** 已经补注册过的 id：解析不到的旧 id 不必每次同步都重扫 localStorage。 */
+const deskSkinRetryIds = new Set<string>();
+
+/**
+ * 自捏键鼠记录存在 localStorage，可能是别的窗口（工坊/设置）刚存下的：
+ * 解析不出来就补注册一次再解析，避免刚导入的主题在本窗口退化成 classic。
+ */
+function resolveDeskSkinId(raw: string | undefined): DeskSkinId {
+  const id = (raw ?? '').trim();
+  if (isDeskSkinId(id)) return id;
+  if (!id || id === 'classic' || deskSkinRetryIds.has(id)) return 'classic';
+  deskSkinRetryIds.add(id);
+  for (const record of loadCustomDesks()) registerCustomDesk(record);
+  return normalizeDeskSkinId(id);
+}
+
+/** 自捏桌垫的图案是 data URL：提前解码，引擎下一帧按 deskArtKey 重建桌垫。 */
+function withDeskSkinArt(id: DeskSkinId): DeskSkinId {
+  const art = resolveDeskSkin(id).mat?.artImage;
+  if (art) primeDeskArt(art);
+  return id;
+}
+
 function syncMenuUI(): void {
   setActiveLocale(settings.language, resolvedBackendLocale);
   applyDomTranslations();
@@ -2361,8 +2390,10 @@ function syncMenuUI(): void {
   engine?.setTrackpad(settings.trackpadEnabled === true);
   engine?.onTrackpad(lastPadPoints);
   engine?.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
-  engine?.setDeskSkin(normalizeDeskSkinId(settings.keyboardSkin), normalizeDeskSkinId(settings.mouseSkin));
-  engine3d?.setDeskSkin(normalizeDeskSkinId(settings.keyboardSkin), normalizeDeskSkinId(settings.mouseSkin));
+  const kbSkinId = withDeskSkinArt(resolveDeskSkinId(settings.keyboardSkin));
+  const mouseSkinId = withDeskSkinArt(resolveDeskSkinId(settings.mouseSkin));
+  engine?.setDeskSkin(kbSkinId, mouseSkinId);
+  engine3d?.setDeskSkin(kbSkinId, mouseSkinId);
   engine?.setTailKeyConfig(tailMode, tailIds);
   engine?.setEyeGazeMode(eyeGazeMode);
   engine3d?.setEyeGazeMode(eyeGazeMode);
@@ -2591,14 +2622,30 @@ async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
   syncMenuUI();
 }
 
+/** 导入包里的键鼠主题：内置 id 直接用，自捏 look 先落成本机记录，再一起写进设置。 */
+function importedDeskSkinPatch(deskSkin: unknown): Partial<AppSettings> {
+  const adopted = adoptImportedDeskSkin(deskSkin);
+  if (!adopted) return {};
+  return { keyboardSkin: adopted.id, mouseSkin: adopted.id };
+}
+
 /** Imports a `.kspet` dropped onto the pet window and switches to it. */
 async function importKspetFromPath(path: string): Promise<void> {
   try {
-    const cat = await invoke<CatSkinConfig>('import_kspet_file', { path });
+    const result = await invoke<{ cat: CatSkinConfig; deskSkin?: unknown }>('import_kspet_file', { path });
+    const cat = result.cat;
     catList = catList.some((entry) => entry.id === cat.id)
       ? catList.map((entry) => (entry.id === cat.id ? cat : entry))
       : [...catList, cat];
-    await applySettingsPatch({ catBreed: cat.id });
+    // .kspet 不带套装字段；拖入宠物窗口时只认这只猫和随包键鼠主题，别继承旧套装。
+    clearSkinSetBaseLook();
+    await applySettingsPatch({
+      catBreed: cat.id,
+      charm: 'none',
+      collarColor: 'none',
+      petOutfit: 'none',
+      ...importedDeskSkinPatch(result.deskSkin),
+    });
     showUpdateToast(`🧩 已导入「${cat.name || cat.id}」`, { autoHideMs: 2600, kind: 'transient' });
   } catch (err) {
     const message = typeof err === 'string' ? err : '导入失败';

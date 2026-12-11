@@ -93,6 +93,46 @@ function drawCloud(g: CanvasRenderingContext2D, cx: number, cy: number, r: numbe
   g.stroke();
 }
 
+/** 已解码的自上传桌垫图案缓存（data URL → image）。 */
+const deskArtCache = new Map<string, HTMLImageElement>();
+const deskArtPending = new Map<string, (() => void)[]>();
+
+/** 取已解码的图案；未解码完返回 null。 */
+export function getDeskArt(src: string | undefined): HTMLImageElement | null {
+  if (!src) return null;
+  const img = deskArtCache.get(src);
+  return img && img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+/** 缓存键片段：图案是否已就绪，供引擎在图片解码后使缓存失效。 */
+export function deskArtKey(src: string | undefined): string {
+  return src ? (getDeskArt(src) ? '1' : '0') : '';
+}
+
+/** 预解码图案；就绪后回调（用于让引擎重建桌垫）。 */
+export function primeDeskArt(src: string, done?: () => void): void {
+  if (getDeskArt(src)) {
+    done?.();
+    return;
+  }
+  const waiting = deskArtPending.get(src);
+  if (waiting) {
+    if (done) waiting.push(done);
+    return;
+  }
+  const img = new Image();
+  deskArtPending.set(src, done ? [done] : []);
+  img.onload = () => {
+    deskArtCache.set(src, img);
+    for (const cb of deskArtPending.get(src) ?? []) cb();
+    deskArtPending.delete(src);
+  };
+  img.onerror = () => {
+    deskArtPending.delete(src);
+  };
+  img.src = src;
+}
+
 /** 绘制完整桌垫（底色 + 包边 + 纹样）。w/h 为垫子逻辑尺寸。 */
 export function paintDeskMatCanvas(g: CanvasRenderingContext2D, w: number, h: number, mat: DeskMatPalette): void {
   // 底色（支持渐变）+ 包边
@@ -116,6 +156,19 @@ export function paintDeskMatCanvas(g: CanvasRenderingContext2D, w: number, h: nu
   g.save();
   roundRectPath(g, 4, 4, w - 8, h - 8, 11);
   g.clip();
+
+  // 自上传桌垫图案：cover 铺满，压低透明度让键鼠仍是视觉重心
+  const art = getDeskArt(mat.artImage);
+  if (art) {
+    const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight);
+    const dw = art.naturalWidth * scale;
+    const dh = art.naturalHeight * scale;
+    g.save();
+    g.globalAlpha = 0.55;
+    g.drawImage(art, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    g.restore();
+  }
+
   const seeds = mat.motifColors;
   const rand = mulberry32(
     [...mat.motif, ...seeds.join('')].reduce((acc, ch) => acc + ch.charCodeAt(0), 7),

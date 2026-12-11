@@ -700,8 +700,8 @@ export class PixelLayerEngine {
   }
 
   /** 用已经拍好的快照入栈（画笔、选区、导入图片这类"落笔前就拍好"的场景）。 */
-  pushSnapshots(snaps: PartSnapshot[], label = '编辑'): void {
-    this.markPainted(snaps.map((snap) => snap.texKey));
+  pushSnapshots(snaps: PartSnapshot[], label = '编辑', markPainted = true): void {
+    if (markPainted) this.markPainted(snaps.map((snap) => snap.texKey));
     this.undoStack.push({ label, snaps, options: { ...this.options } });
     if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
     this.redoStack.length = 0;
@@ -1339,6 +1339,60 @@ export class PixelLayerEngine {
   }
 
   /**
+   * 「铺皮肤底色」按钮：按当前毛色重铺底图，但保留手绘图层、可撤销。
+   * 只对本来就只有一层自动底色的部位生效；动过笔的部位原样保留，避免覆盖用户的画。
+   */
+  rebaseFromSkin(skin: CatSkinConfig): void {
+    const targets = PART_TEXTURE_KEYS.filter((key) => {
+      const part = this.parts.get(key);
+      return part && !part.painted && part.layers.length === 1;
+    });
+    if (!targets.length) return;
+    const snaps = targets.map((key) => this.snapshotPart(key)).filter((snap): snap is PartSnapshot => Boolean(snap));
+    for (const key of targets) {
+      const part = this.parts.get(key);
+      if (!part) continue;
+      const layer = part.layers[0];
+      paintPartLook(this.ctxOf(layer.canvas), key, part.width, part.height, skin);
+      layer.name = '皮肤底色';
+      this.recomposite(key);
+    }
+    this.pushSnapshots(snaps, '铺皮肤底色', false);
+    this.emit('reset');
+    this.scheduleSave();
+  }
+
+  /**
+   * 换猫/重置时清空整个画板：丢掉所有部位的手绘图层、撤销栈与浮层，按新皮肤重铺底图。
+   * 与 rasterizeFromSkin 不同，这里会真正删除多余图层并清空历史，避免旧猫笔迹带到新猫。
+   */
+  resetAll(skin: CatSkinConfig): void {
+    this.parts.clear();
+    this.scratch.clear();
+    this.undoStack.length = 0;
+    this.redoStack.length = 0;
+    this.floating = null;
+    // 换猫/重置必须清掉上一只猫的透明贴图选项，否则 hideDefaultPupil 会残留
+    this.options.hideDefaultPupil = false;
+    this.options.hideDefaultNose = false;
+    this.options.hideDefaultMouth = false;
+    for (const key of PART_TEXTURE_KEYS) {
+      this.initPart(key);
+      const part = this.parts.get(key);
+      if (!part) continue;
+      const layer = part.layers[0];
+      layer.name = '皮肤底色';
+      paintPartLook(this.ctxOf(layer.canvas), key, part.width, part.height, skin);
+      this.recomposite(key);
+    }
+    this.signature = null;
+    this.emit('reset');
+    this.emit('options');
+    this.emit('undo');
+    this.scheduleSave();
+  }
+
+  /**
    * 旧工程升级：只重烘「从没动过笔、只有一层皮肤底色」的部位。
    * 动过笔的部位保持原样，避免把用户的手绘覆盖掉。
    */
@@ -1508,6 +1562,25 @@ export class PixelLayerEngine {
       return payload;
     } catch {
       return null;
+    }
+  }
+
+  /** 清空持久化的画板工程：换猫时若画板还没启动，用它避免下次启动恢复上一只猫的笔迹。 */
+  async clearSavedProject(): Promise<void> {
+    if (typeof indexedDB === 'undefined') return;
+    try {
+      const db = await this.openDb();
+      if (!db) return;
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(PROJECT_DB_STORE, 'readwrite');
+        tx.objectStore(PROJECT_DB_STORE).delete(PROJECT_DB_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      });
+      db.close();
+    } catch {
+      // 隐私模式 / 配额不足时静默失败
     }
   }
 

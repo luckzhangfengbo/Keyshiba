@@ -5,8 +5,15 @@
  * 桌垫底色 + 三排键帽 + 鼠标剪影 + 宠物装扮色点。只依赖 deskSkins 与 SkinSetDef。
  */
 
-import { deskSkins, type DeskSkinId } from './deskSkins';
+import {
+  deskSkins,
+  keyboardShapeProfile,
+  type DeskMatPalette,
+  type DeskSkinId,
+  type DeskMouseShape,
+} from './deskSkins';
 import { lookFromDeskSkin, shade, type DeskLook } from './customDeskSkins';
+import { paintDeskMatCanvas } from './deskMatMotifs';
 import type { SkinSetDef } from './petOutfits';
 
 export function roundRect(
@@ -112,11 +119,158 @@ const DESK_KEY_ROWS: DeskKeyDef[][] = [
     { label: 'Shift', w: 1.75 }, { label: '↑', w: 1 },
   ],
   [
+    // 必须正好 15U：unitW 由「15U + 14 间隙」反推，任何一排多 1U 都会让末尾键溢出外壳。
     { label: 'Ctrl', w: 1.25 }, { label: 'Win', w: 1.25 }, { label: 'Alt', w: 1.25 },
-    { label: '', w: 6.25 }, { label: 'Alt', w: 1 }, { label: 'Fn', w: 1 }, { label: 'Ctrl', w: 1 },
+    { label: '', w: 6.25 }, { label: 'Alt', w: 1 }, { label: 'Fn', w: 1 },
     { label: '←', w: 1 }, { label: '↓', w: 1 }, { label: '→', w: 1 },
   ],
 ];
+
+/**
+ * 鼠标缩略图：每种造型用独立轮廓路径，直接体现"形态变了"而不是在椭圆上叠配饰。
+ * 轮廓尺寸对齐引擎（52×88 itting 在 translate(58,112) 的局部坐标里），细节做缩略图级简化。
+ */
+function drawDeskMouseThumb(g: CanvasRenderingContext2D, look: DeskLook): void {
+  const shape: DeskMouseShape = look.mouseShape;
+  const body = look.mouseBody;
+  const border = look.mouseBorder;
+  const accent = look.accent;
+  g.save();
+  g.translate(58, 112);
+  g.rotate(0.22);
+
+  // 落影：跟随造型的简单椭圆投影
+  g.fillStyle = 'rgba(0,0,0,0.18)';
+  g.beginPath();
+  g.ellipse(1.5, 5, 27, 45, 0, 0, Math.PI * 2);
+  g.fill();
+
+  const strokeBody = (): void => {
+    g.strokeStyle = border;
+    g.lineWidth = 1.7;
+    g.stroke();
+  };
+  // 由各造型返回的"可描边轮廓"，保证填充与描边用同一路径
+  let trace: () => void = () => g.ellipse(0, 0, 26, 44, 0, 0, Math.PI * 2);
+
+  switch (shape) {
+    case 'gift': {
+      trace = () => roundRect(g, -23, -30, 46, 60, 7);
+      trace(); g.fillStyle = body; g.fill();
+      // 十字丝带 + 蝴蝶结（缩略图级）
+      g.fillStyle = accent;
+      g.fillRect(-23, -6, 46, 7);
+      g.fillRect(-5, -30, 10, 60);
+      g.beginPath();
+      g.ellipse(-9, -33, 8, 5.5, -0.4, 0, Math.PI * 2);
+      g.ellipse(9, -33, 8, 5.5, 0.4, 0, Math.PI * 2);
+      g.fill();
+      trace(); strokeBody();
+      break;
+    }
+    case 'hongbao': {
+      trace = () => roundRect(g, -22, -32, 44, 64, 7);
+      trace(); g.fillStyle = body; g.fill();
+      // 金色封口三角 + 圆印
+      g.fillStyle = accent;
+      g.beginPath();
+      g.moveTo(-22, -32); g.quadraticCurveTo(0, -6, 22, -32); g.closePath(); g.fill();
+      g.fillStyle = look.wheel;
+      g.beginPath(); g.arc(0, -18, 6, 0, Math.PI * 2); g.fill();
+      trace(); strokeBody();
+      break;
+    }
+    case 'basketball': {
+      trace = () => { g.beginPath(); g.ellipse(0, -2, 27, 42, 0, 0, Math.PI * 2); };
+      trace(); g.fillStyle = body; g.fill();
+      g.save(); trace(); g.clip();
+      g.strokeStyle = accent; g.lineWidth = 1.7;
+      g.beginPath();
+      g.moveTo(0, -44); g.lineTo(0, 40);
+      g.moveTo(-28, -2); g.lineTo(28, -2);
+      g.moveTo(-10, -40); g.quadraticCurveTo(-18, -2, -10, 36);
+      g.moveTo(10, -40); g.quadraticCurveTo(18, -2, 10, 36);
+      g.stroke();
+      g.restore();
+      trace(); strokeBody();
+      break;
+    }
+    case 'retroball': {
+      trace = () => { g.beginPath(); g.ellipse(0, -3, 26, 43, 0, 0, Math.PI * 2); };
+      trace(); g.fillStyle = body; g.fill();
+      g.fillStyle = shade(body, -0.28);
+      g.beginPath(); g.ellipse(0, 13, 15, 11, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = accent;
+      g.beginPath(); g.ellipse(0, 13, 11, 8, 0, 0, Math.PI * 2); g.fill();
+      trace(); strokeBody();
+      break;
+    }
+    case 'onigiri': {
+      trace = () => {
+        g.beginPath();
+        g.moveTo(-26, 18); g.quadraticCurveTo(-27, 24, -19, 24);
+        g.lineTo(19, 24); g.quadraticCurveTo(27, 24, 26, 18);
+        g.quadraticCurveTo(14, -18, 5, -27);
+        g.quadraticCurveTo(0, -32, -5, -27);
+        g.quadraticCurveTo(-14, -18, -26, 18);
+        g.closePath();
+      };
+      trace(); g.fillStyle = body; g.fill();
+      // 海苔 + 一枚梅干
+      g.fillStyle = shade(look.deck, -0.25);
+      roundRect(g, -11, 2, 22, 17, 3); g.fill();
+      g.fillStyle = accent;
+      g.beginPath(); g.arc(0, -8, 6, 0, Math.PI * 2); g.fill();
+      trace(); strokeBody();
+      break;
+    }
+    case 'cassette': {
+      // 磁带是横放的扁盒：和竖椭圆明显不同
+      trace = () => roundRect(g, -30, -19, 60, 38, 5);
+      trace(); g.fillStyle = body; g.fill();
+      g.fillStyle = shade(look.deck, 0.1);
+      roundRect(g, -24, -12, 48, 20, 3); g.fill();
+      g.fillStyle = border;
+      g.beginPath(); g.arc(-11, -2, 6, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(11, -2, 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = accent;
+      g.beginPath(); g.arc(-11, -2, 2.6, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(11, -2, 2.6, 0, Math.PI * 2); g.fill();
+      trace(); strokeBody();
+      break;
+    }
+    case 'pumpkin': {
+      trace = () => { g.beginPath(); g.ellipse(0, -1, 27, 42, 0, 0, Math.PI * 2); };
+      trace(); g.fillStyle = body; g.fill();
+      g.save(); trace(); g.clip();
+      g.strokeStyle = shade(accent, -0.12); g.lineWidth = 1.6;
+      for (const dx of [-18, -9, 9, 18]) {
+        g.beginPath(); g.moveTo(dx, -42); g.quadraticCurveTo(dx * 2.1, -1, dx, 41); g.stroke();
+      }
+      g.restore();
+      // 顶部小蒂
+      g.fillStyle = shade(look.deck, -0.2);
+      roundRect(g, -2.5, -46, 5, 8, 2); g.fill();
+      trace(); strokeBody();
+      break;
+    }
+    case 'oval':
+    default: {
+      trace();
+      g.fillStyle = body;
+      g.fill();
+      // 中缝 + 彩色滚轮
+      g.strokeStyle = 'rgba(36,36,41,0.24)';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(0, 42); g.lineTo(0, 2); g.stroke();
+      g.fillStyle = look.wheel;
+      roundRect(g, -3.4, 3, 6.8, 16, 3.4); g.fill();
+      trace(); strokeBody();
+      break;
+    }
+  }
+  g.restore();
+}
 
 /** 参考站键鼠大图：8 色模型 → 65% 键盘 + 独立滚轮鼠标。 */
 export function drawDeskLookThumb(canvas: HTMLCanvasElement, look: DeskLook): void {
@@ -130,76 +284,91 @@ export function drawDeskLookThumb(canvas: HTMLCanvasElement, look: DeskLook): vo
   g.fillStyle = '#f5f2ec';
   g.fillRect(0, 0, 480, 220);
 
-  // 桌垫只用一层浅底，别抢键盘鼠标的视觉重心。
-  g.fillStyle = '#eee9de';
-  roundRect(g, 14, 22, 452, 178, 12);
-  g.fill();
-  g.strokeStyle = '#ddd6c8';
-  g.lineWidth = 1.2;
-  g.stroke();
+  // 桌垫：跟随纹样 / 底色 / 自上传图案；'none' 时退回一层浅底。
+  if (look.matMotif !== 'none') {
+    const mat: DeskMatPalette = {
+      base: look.matBase,
+      edge: shade(look.matBase, -0.12),
+      motif: look.matMotif,
+      motifColors: [look.accent, shade(look.deck, 0.24), shade(look.key, -0.06)],
+      ...(look.artImage ? { artImage: look.artImage } : {}),
+    };
+    g.save();
+    g.translate(14, 22);
+    paintDeskMatCanvas(g, 452, 178, mat);
+    g.restore();
+  } else {
+    g.fillStyle = '#eee9de';
+    roundRect(g, 14, 22, 452, 178, 12);
+    g.fill();
+    g.strokeStyle = '#ddd6c8';
+    g.lineWidth = 1.2;
+    g.stroke();
+  }
 
-  // 鼠标：参考站是左侧竖椭圆 + 中缝 + 彩色滚轮。
-  g.save();
-  g.translate(58, 112);
-  g.rotate(0.22);
-  g.fillStyle = 'rgba(0,0,0,0.18)';
-  g.beginPath();
-  g.ellipse(1.5, 5, 27, 45, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = look.mouseBody;
-  g.beginPath();
-  g.ellipse(0, 0, 26, 44, 0, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = 'rgba(36,36,41,0.24)';
-  g.lineWidth = 1;
-  g.beginPath();
-  g.moveTo(0, 42);
-  g.lineTo(0, 2);
-  g.stroke();
-  g.fillStyle = look.wheel;
-  roundRect(g, -3.2, 3, 6.4, 15, 3.2);
-  g.fill();
-  g.strokeStyle = look.mouseBorder;
-  g.lineWidth = 1.7;
-  g.beginPath();
-  g.ellipse(0, 0, 26, 44, 0, 0, Math.PI * 2);
-  g.stroke();
-  g.restore();
+  // 鼠标：按 mouseShape 画各自的真实轮廓（不是固定椭圆 + 贴纸），与 2D/3D 引擎一致。
+  drawDeskMouseThumb(g, look);
 
-  // 键盘：底壳 + 定位板 + 五排独立键帽。
+  // 键盘：底壳 + 定位板 + 五排独立键帽。圆角随键盘形态变化，体现真实轮廓差异。
+  const kbProfile = keyboardShapeProfile(look.keyboardShape);
+  const shellR = kbProfile.shellRadius * (9 / 6.5);
+  const plateR = kbProfile.plateRadius * (6 / 3.5);
+  const capR = kbProfile.capRadius * (2.4 / 1.8);
   const kx = 112;
   const ky = 50;
   const kw = 340;
   const kh = 128;
   g.fillStyle = 'rgba(0,0,0,0.18)';
-  roundRect(g, kx + 2, ky + 6, kw, kh, 9);
+  roundRect(g, kx + 2, ky + 6, kw, kh, shellR);
   g.fill();
   g.fillStyle = look.base;
-  roundRect(g, kx, ky, kw, kh, 9);
+  roundRect(g, kx, ky, kw, kh, shellR);
   g.fill();
   g.strokeStyle = shade(look.base, 0.16);
   g.lineWidth = 1.4;
   g.stroke();
   g.fillStyle = look.deck;
-  roundRect(g, kx + 5, ky + 5, kw - 10, kh - 12, 6);
+  roundRect(g, kx + 5, ky + 5, kw - 10, kh - 12, plateR);
   g.fill();
+
+  // 腕托：键盘下方同色托板
+  if (look.wristRest) {
+    g.fillStyle = shade(look.deck, 0.06);
+    roundRect(g, kx + 12, ky + kh - 2, kw - 24, 12, 6);
+    g.fill();
+    g.strokeStyle = shade(look.deck, -0.14);
+    g.lineWidth = 1;
+    g.stroke();
+  }
 
   const gap = 2.4;
   const innerW = kw - 18;
   const unitW = (innerW - gap * 14) / 15;
   const keyH = (kh - 18 - gap * 4) / 5;
   const keyBorder = shade(look.key, -0.22);
+  // 分体：中缝位置 + 右半键帽整体右移，与 2D/3D 引擎的 split 行为一致。
+  const splitU = look.split ? Math.floor(15 * 0.62) : -1;
+  const splitPx = look.split ? 9 : 0;
+  const splitX = kx + 9 + splitU * (unitW + gap);
+  // 裁剪到外壳内沿：即便将来某排键位又多算单位，也不会再突出黑框。
+  g.save();
+  roundRect(g, kx + 4, ky + 4, kw - 8, kh - 10, shellR);
+  g.clip();
   for (let row = 0; row < DESK_KEY_ROWS.length; row += 1) {
     let x = kx + 9;
     const y = ky + 9 + row * (keyH + gap);
     for (const key of DESK_KEY_ROWS[row]) {
+      const keyCenterU = x - (kx + 9) + (key.w * (unitW + gap)) / 2;
       const keyW = key.w * unitW + (key.w - 1) * gap;
+      // 右半键帽右移，给中缝让位
+      const drawX = look.split && keyCenterU > splitU * (unitW + gap) ? x + splitPx : x;
       const top = key.accent ? look.accent : look.key;
+      const capDrop = kbProfile.capDrop * (2.2 / 1.4);
       g.fillStyle = shade(top, -0.16);
-      roundRect(g, x, y, keyW, keyH, 2.4);
+      roundRect(g, drawX, y, keyW, keyH, capR);
       g.fill();
       g.fillStyle = top;
-      roundRect(g, x, y, keyW, keyH - 2.2, 2.4);
+      roundRect(g, drawX, y, keyW, keyH - capDrop, capR);
       g.fill();
       g.strokeStyle = keyBorder;
       g.lineWidth = 0.65;
@@ -209,10 +378,29 @@ export function drawDeskLookThumb(canvas: HTMLCanvasElement, look: DeskLook): vo
         g.font = `600 ${key.label.length <= 2 ? 5.8 : 4.2}px -apple-system, sans-serif`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText(key.label, x + keyW / 2, y + keyH / 2 - 0.8);
+        g.fillText(key.label, drawX + keyW / 2, y + keyH / 2 - 0.8);
       }
       x += keyW + gap;
     }
+  }
+  g.restore();
+
+  // 分体缝隙 + 螺旋航空线：画在键帽之上，确保可见（此前画在键帽下面被完全盖住）。
+  if (look.split) {
+    g.save();
+    g.fillStyle = shade(look.base, -0.5);
+    g.fillRect(splitX - splitPx / 2, ky + 5, splitPx, kh - 12);
+    g.strokeStyle = look.accent;
+    g.lineWidth = 1.1;
+    const coilTop = ky + 11;
+    const coilBot = ky + kh - 13;
+    for (let i = 0; i < 8; i += 1) {
+      const y = coilTop + ((coilBot - coilTop) * i) / 7;
+      g.beginPath();
+      g.ellipse(splitX, y, splitPx * 0.42, 2.6, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.restore();
   }
   g.restore();
 }

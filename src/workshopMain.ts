@@ -1,24 +1,29 @@
 import './workshop.css';
 
 import { KeyShibaEngine, type PartTextureState } from './catEngine';
-import type { KeyShibaEngine3D } from './catEngine3d';
+import type { AccessoryScreenPoint, KeyShibaEngine3D } from './catEngine3d';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig, type CatStickerAnchor } from './catSkins';
 import { ACCESSORIES, type AccessoryEntry } from './accessoryCatalog';
 import { forgetSticker, registerStickerPng, stickerEntry } from './accessoryArt';
 import { makeAccessoryFromFile } from './accessoryMaker';
-import { buildKspet, parseKspet, serializeKspet, type KspetFile, type PetAccessory } from './kspet';
-import { kurocatToSkin, validateKurocat, type KurocatRaw } from './kurocatSpec';
+import { buildKspet, oversizedPartTextureKeys, parseKspet, serializeKspet, type KspetFile, type PetAccessory } from './kspet';
+import { kurocatToSkin, resolveKurocat, validateKurocat, type KurocatRaw } from './kurocatSpec';
 import { WORKSHOP_PRESETS } from './workshopPresets';
 import { COMMUNITY_PRESETS } from './communityIndex';
-import { AccessoryLayer } from './workshopAccessories';
-import { createActionTrial } from './workshopActions';
-import { DESK_SKIN_ORDER, deskSkins, normalizeDeskSkinId, type DeskSkinId } from './deskSkins';
+import { AccessoryLayer, type AccessoryScreenAdapter } from './workshopAccessories';
+import { createActionTrial, hasLocalLike } from './workshopActions';
+// 广场卡片与试玩弹窗共用同一份「本地是否点过赞」判断，避免弹窗 +1、卡片不变。
+export { hasLocalLike };
+import { DESK_SKIN_ORDER, deskSkins, normalizeDeskSkinId, type DeskKeyboardShape, type DeskMatMotif, type DeskMouseShape, type DeskSkinId } from './deskSkins';
+import { primeDeskArt } from './deskMatMotifs';
 import { disposeCatThumbs, observeCatThumb, requestCatThumb } from './workshopCards';
 import { drawDeskLookThumb, drawDeskSkinThumb } from './skinSetThumb';
 import {
+  KEYBOARD_SHAPES,
+  MAT_MOTIFS,
+  MOUSE_SHAPES,
   REFERENCE_LOOK,
   loadCustomDesks,
-  lookFromDeskSkin,
   makeCustomDeskId,
   randomDeskLook,
   registerCustomDesk,
@@ -273,6 +278,7 @@ const TABS: Tab[] = [
   { id: 'paint', label: '画板', build: () => [] },
   { id: 'photo', label: '猫照', build: () => [] },
   { id: 'gallery', label: '广场', build: () => [] },
+  { id: 'mine', label: '我的投稿', build: () => [] },
   { id: 'keyboards', label: '键盘', build: () => [] },
   { id: 'preset', label: '模板', build: () => [] },
   { id: 'pack', label: '投稿包', build: () => [] },
@@ -348,10 +354,14 @@ let keyboardQuery = '';
 let keyboardTag: string | null = null;
 let keyboardSort: 'default' | 'title' | 'active' = 'default';
 let activePresetSlug: string | null = null;
+// 投稿简介不止「投稿包」页会用到（动作试玩分享、顶栏投稿都读它），单独存一份状态，避免依赖随时会被重建的 textarea。
+let submissionDescription = '';
 
 // 自捏键鼠在启动时先注册，下面的 localStorage 恢复才能命中自定义 id。
 let customDeskRecords = loadCustomDesks();
 for (const record of customDeskRecords) registerCustomDesk(record);
+/** 自捏编辑器待保存的配色/图案：面板切标签会重建 DOM，编辑态提到模块级才不会丢。 */
+let draftDeskLook: DeskLook | null = null;
 
 const KEYBOARD_KEY = 'keyshiba.workshop.keyboard';
 let keyboardSkin: DeskSkinId = 'classic';
@@ -365,14 +375,121 @@ let accessoryQuery = '';
 let customAccessories: AccessoryEntry[] = [];
 let customAccGrid: HTMLDivElement | null = null;
 
+// —— 当前猫草稿（localStorage）——
+// 把整只猫的轻量状态存在本机，刷新/关闭页面后能接着捏；手绘贴图仍在 IndexedDB 工程里，两者互补。
+const DRAFT_KEY = 'keyshiba.workshop.draft';
+interface WorkshopDraft {
+  skin: CatSkinConfig;
+  worn: PetAccessory[];
+  name: string;
+  author: string;
+  description: string;
+  keyboard: string;
+  bg: string;
+  activePresetSlug: string | null;
+  savedAt: number;
+}
+/** 草稿或深链已经定好了 skin，画板 IndexedDB 里的旧 skin 不得再覆盖它。 */
+let externalSkinSet = false;
+let draftSaveTimer = 0;
+/** 本标签页最近一次写草稿的时间；别让旧标签页把另一个标签页更新的草稿盖回去。 */
+let lastDraftWriteAt = 0;
+/** 本标签页是否有尚未落盘的编辑；关页时只有脏数据才 force 写，避免空写盖掉别的新鲜草稿。 */
+let draftDirty = false;
+try {
+  const existing = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as WorkshopDraft | null;
+  if (existing && typeof existing.savedAt === 'number') lastDraftWriteAt = existing.savedAt;
+} catch {
+  // 隐私模式读不到，按 0 处理
+}
+
+function currentBg(): string {
+  const match = /bg-([a-z]+)/.exec(frame.className);
+  return match?.[1] ?? 'cream';
+}
+
+function saveDraft(force = false): void {
+  try {
+    const draft: WorkshopDraft = {
+      skin,
+      worn,
+      name: nameInput.value,
+      author: authorInput.value,
+      description: submissionDescription,
+      keyboard: keyboardSkin,
+      bg: currentBg(),
+      activePresetSlug,
+      savedAt: Date.now(),
+    };
+    if (!force) {
+      // 发现另一个标签页写入了更新的草稿：本页状态已旧，跳过这次落盘，避免把新稿盖掉。
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (raw) {
+        const existing = JSON.parse(raw) as WorkshopDraft | null;
+        if (existing && typeof existing.savedAt === 'number' && existing.savedAt > lastDraftWriteAt) {
+          // 基线跟上：否则本页后续所有非 force 保存都会被永久跳过，直到关页才落盘。
+          lastDraftWriteAt = existing.savedAt;
+          return;
+        }
+      }
+    }
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    lastDraftWriteAt = draft.savedAt;
+    draftDirty = false;
+  } catch {
+    // 隐私模式 / 配额不足时忽略，不影响编辑
+  }
+}
+
+function scheduleDraftSave(): void {
+  draftDirty = true;
+  window.clearTimeout(draftSaveTimer);
+  draftSaveTimer = window.setTimeout(saveDraft, 250);
+}
+
+function restoreDraft(): boolean {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return false;
+    const draft = JSON.parse(raw) as WorkshopDraft;
+    if (!draft || typeof draft.skin !== 'object' || !draft.skin) return false;
+    skin = { ...cloneSkin(draft.skin), id: 'custom-draft', builtin: false };
+    if (typeof draft.name === 'string') nameInput.value = draft.name;
+    if (typeof draft.author === 'string') authorInput.value = draft.author;
+    if (typeof draft.description === 'string') submissionDescription = draft.description.slice(0, 180);
+    if ('activePresetSlug' in draft) activePresetSlug = typeof draft.activePresetSlug === 'string' ? draft.activePresetSlug : null;
+    if (typeof draft.keyboard === 'string') keyboardSkin = normalizeDeskSkinId(draft.keyboard);
+    if (typeof draft.bg === 'string') {
+      frame.className = `ws-canvas-frame bg-${draft.bg}`;
+      for (const chip of Array.from(document.querySelectorAll<HTMLButtonElement>('.ws-chip'))) {
+        chip.classList.toggle('active', chip.dataset.bg === draft.bg);
+      }
+    }
+    if (Array.isArray(draft.worn)) {
+      worn = draft.worn;
+      accessoriesLayer?.set(worn);
+    }
+    externalSkinSet = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 let paintStarted = false;
 let paintStartPromise: Promise<void> = Promise.resolve();
+/** 画板 start()（含 restoreProject）是否已 settle；换猫时必须等它结束再 resetAll，否则旧猫图层会被灌回来。 */
+let paintStartSettled = false;
+/** 换猫时画板还没启动：标记下次启动时先清掉持久化的旧猫工程。 */
+let pendingPaintClean = false;
 let bakedLookSig = '';
 let rigStudio: RigStudio | null = null;
 const paintStudio = createPaintStudio({
   getSkin: () => skin,
   toast: (message) => toast(message),
   onRestoreSkin: (saved) => {
+    // 草稿/深链已定好 skin 时，IndexedDB 工程里的旧 skin 不得覆盖它（仅恢复画板贴图即可）。
+    if (externalSkinSet) return;
     skin = { ...cloneSkin(saved as unknown as CatSkinConfig), id: 'custom-draft', builtin: false };
     if (skin.name) nameInput.value = skin.name;
     applySkin();
@@ -380,6 +497,8 @@ const paintStudio = createPaintStudio({
     syncHistory();
   },
 });
+// 让画板 IndexedDB 工程同时记住当前 skin，重开时 onRestoreSkin 才能还原毛色/体型。
+paintStudio.engine.setSkinGetter(() => skin as unknown as Record<string, unknown>);
 paintHost.appendChild(paintStudio.root);
 
 const explodeHost = $<HTMLDivElement>('#ws-explode-host');
@@ -390,10 +509,9 @@ const explodeStudio = createExplodeStudio({
   onPick: (key) => {
     ensurePaintStarted();
     paintStudio.selectPart(key);
-    currentTab = 'paint';
-    revealGroupFor('paint');
     setSidebarOpen(false);
-    renderPanel();
+    // 统一走 switchView：同步 hash / 导航高亮 / 撤销栈，别只改 currentTab（问题 18）。
+    switchView('paint');
   },
 });
 explodeHost.appendChild(explodeStudio.root);
@@ -407,23 +525,60 @@ const photoStudio = createPhotoStudio({
   },
   onApplied: (part) => {
     paintStudio.selectPart(part);
-    currentTab = 'paint';
-    revealGroupFor('paint');
-    renderPanel();
+    // 统一走 switchView，保持 hash / 导航高亮 / 撤销栈一致（问题 18）。
+    switchView('paint');
   },
 });
+
+/** 把当前猫（皮肤 + 饰品，不含手绘贴图）编成紧凑深链，别人打开看到的就是这只（问题 10）。 */
+function encodePetParam(): string {
+  const payload = JSON.stringify({
+    n: nameInput.value.trim() || '我的小猫',
+    a: authorInput.value.trim(),
+    s: skin,
+    // 自制饰品的 png 是内嵌 base64，会让链接爆炸；分享链只带 id 与变换参数。
+    w: worn.map(({ png: _png, ...rest }) => rest),
+    k: keyboardSkin,
+    // 点赞种子随包走：?pet= 分支不再另外带 ?preset=，接收端靠它找到同一条广场预设。
+    g: activePresetSlug,
+  });
+  try {
+    // btoa 只认 Latin-1，先按 UTF-8 转码；再换成 URL 安全的 base64。
+    const bytes = new TextEncoder().encode(payload);
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch {
+    return '';
+  }
+}
 
 const actionTrial = createActionTrial({
   getSkin: () => skin,
   getPartTextures: () => currentPartTextureState(),
   getDeskSkin: () => keyboardSkin,
+  getWorn: () => worn,
   getAuthor: () => authorInput.value.trim(),
   getShareUrl: () => {
+    // 从干净的 base 构造，别继承地址栏里的 ?preset= / ?theme= / ?lang= 等旧参数：
+    // 接收端 pet 与 preset 都会解析，残留的 preset 会盖掉分享的这只猫（问题 9）。
+    // file:// 下 origin 是字符串 "null"，拿它当 base 会抛异常；改用当前完整地址再清掉参数。
     const url = new URL(window.location.href);
+    url.search = '';
     url.hash = `/${currentTab}`;
-    if (activePresetSlug) url.searchParams.set('preset', activePresetSlug);
+    const pet = encodePetParam();
+    if (pet) url.searchParams.set('pet', pet);
+    else if (activePresetSlug) url.searchParams.set('preset', activePresetSlug);
     return url.toString();
   },
+  // 广场卡片的点赞用 preset.id 做种子，试玩也要用同一个 id 才算得一致（问题 11）
+  getLikeSeed: () => {
+    const preset = [...COMMUNITY_PRESETS, ...WORKSHOP_PRESETS].find(
+      (item) => item.slug === activePresetSlug || item.id === activePresetSlug,
+    );
+    return preset ? preset.id : null;
+  },
+  getBaseLikes: (seed) => plazaLikes(seed),
   toast: (message) => toast(message),
 });
 $<HTMLButtonElement>('#btn-trial')?.addEventListener('click', () => actionTrial.open());
@@ -433,18 +588,43 @@ function ensurePaintStarted(): void {
   if (paintStarted) return;
   paintStarted = true;
   bakedLookSig = lookSignature(skin);
-  paintStartPromise = paintStudio.start().then(() => syncPartTextures());
+  // 换猫发生在画板启动前时，先清掉持久化的旧工程，别让 start() 把上一只猫的笔迹贴到新猫上（问题 1）
+  const begin = pendingPaintClean
+    ? paintStudio.engine.clearSavedProject().then(() => {
+        pendingPaintClean = false;
+        return paintStudio.start();
+      })
+    : paintStudio.start();
+  paintStartSettled = false;
+  paintStartPromise = begin
+    .then(() => syncPartTextures())
+    .finally(() => { paintStartSettled = true; });
 }
 
-/** 导入带手绘贴图的宠物：把贴图装进图层引擎，预览与画板都能接着改。 */
-async function applyImportedPetTextures(pet: KspetFile): Promise<void> {
-  const textures = pet.partTextures;
+interface ImportedTextureOptions {
+  hideDefaultPupil?: boolean;
+  hideDefaultNose?: boolean;
+  hideDefaultMouth?: boolean;
+}
+
+/** 导入代次：连续导入多只猫时，过期任务即使异步完成也不得把贴图落进当前皮肤。 */
+let textureImportSeq = 0;
+
+/** 把一组部位贴图装进图层引擎，预览与画板都能接着改（.kspet 与 .kurocat 共用）。 */
+async function applyPaintedTextures(
+  textures: Record<string, string> | undefined,
+  options?: ImportedTextureOptions,
+): Promise<void> {
   if (!textures || !Object.keys(textures).length) return;
+  const seq = ++textureImportSeq;
   ensurePaintStarted();
   await paintStartPromise;
+  // 画板启动期间用户又换了猫：这次导入已过期，直接丢弃（工厂 promise 仍会 resolve，flush 不挂起）。
+  if (seq !== textureImportSeq) return;
   paintStudio.engine.rasterizeFromSkin(skin);
   const loaded = await paintStudio.engine.loadPartTextures(textures);
-  const options = pet.partTextureOptions;
+  // 贴图解码期间又导入了新的一只：别让旧贴图落进新猫的图层栈。
+  if (seq !== textureImportSeq) return;
   if (options) {
     if (typeof options.hideDefaultPupil === 'boolean') {
       paintStudio.engine.setOption('hideDefaultPupil', options.hideDefaultPupil);
@@ -461,18 +641,39 @@ async function applyImportedPetTextures(pet: KspetFile): Promise<void> {
   if (loaded) toast(`带进来 ${loaded} 张手绘贴图，可以去画板接着改`);
 }
 
-paintStudio.engine.onChange(() => syncPartTextures());
+/** 导入带手绘贴图的宠物：把贴图装进图层引擎，预览与画板都能接着改。 */
+function applyImportedPetTextures(pet: KspetFile): Promise<void> {
+  return applyPaintedTextures(pet.partTextures, pet.partTextureOptions);
+}
+
+// 导入贴图是异步的：刚导入就点保存/投稿时，导出必须等贴图装进引擎，否则会存成空画板（问题 18）。
+let pendingTextureImport: Promise<void> = Promise.resolve();
+/** 接收任务工厂而非已启动的 Promise：否则链只串行「等待」、不串行「执行」，两只猫会串图。 */
+function trackTextureImport(task: () => Promise<void>): void {
+  pendingTextureImport = pendingTextureImport.then(task, task).catch(() => undefined);
+}
+function flushTextureImport(): Promise<void> {
+  return pendingTextureImport;
+}
+
+paintStudio.engine.onChange(() => {
+  syncPartTextures();
+  // 像素栈变化后同步顶栏撤销/重做可用状态（问题 3、5）
+  if (isPixelTab()) syncHistory();
+});
 
 type WorkshopTheme = 'cream' | 'night' | 'mint';
 const THEME_STORAGE_KEY = 'keyshiba.workshop.theme';
 
-function applyWorkshopTheme(theme: WorkshopTheme): void {
+function applyWorkshopTheme(theme: WorkshopTheme, persist = true): void {
   if (theme === 'cream') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch {
-    // 隐私模式下写不了 localStorage，本次会话照样生效
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // 隐私模式下写不了 localStorage，本次会话照样生效
+    }
   }
   for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.ws-theme-btn'))) {
     btn.classList.toggle('active', btn.dataset.themeSet === theme);
@@ -498,6 +699,7 @@ const TAB_LABELS: Record<string, string> = {
   explode: '拆件',
   rig: '骨架',
   gallery: '广场',
+  mine: '我的投稿',
   keyboards: '键盘广场',
   accessories: '饰品',
   preset: '模板',
@@ -520,6 +722,7 @@ const TAB_SUBS: Record<string, string> = {
   explode: '拆成 12 块 · 点哪改哪',
   rig: '拖点调比例 · 转头三视图',
   gallery: '社区作品 · 点开即用',
+  mine: '仅本机可见',
   keyboards: '键帽配色 · 搜索筛选 · 点一下换上',
   accessories: '四个挂点 · 点戴再点取',
   preset: '内置角色 · 一键换装',
@@ -530,6 +733,38 @@ function isPlazaView(tab: string): boolean {
   return tab === 'gallery' || tab === 'accessories' || tab === 'preset' || tab === 'keyboards';
 }
 
+/** 侧栏滑动光带：跟随当前项，切换视图/折叠分组时重新定位。 */
+let navIndicator: HTMLElement | null = null;
+
+function positionNavIndicator(): void {
+  const nav = document.querySelector<HTMLElement>('.ws-sidebar-nav');
+  if (!nav) return;
+  let indicator = navIndicator;
+  if (!indicator || !indicator.isConnected) {
+    indicator = document.createElement('span');
+    indicator.className = 'ws-nav-indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+    nav.prepend(indicator);
+    navIndicator = indicator;
+  }
+  const active = nav.querySelector<HTMLElement>('.ws-nav-item.active');
+  if (!active) {
+    indicator.style.opacity = '0';
+    return;
+  }
+  const navBox = nav.getBoundingClientRect();
+  const itemBox = active.getBoundingClientRect();
+  if (!itemBox.height) {
+    indicator.style.opacity = '0';
+    return;
+  }
+  indicator.style.opacity = '1';
+  indicator.style.height = `${itemBox.height}px`;
+  indicator.style.transform = `translateY(${itemBox.top - navBox.top + nav.scrollTop}px)`;
+}
+
+window.addEventListener('resize', positionNavIndicator);
+
 function syncViewChrome(): void {
   wsMain.classList.toggle('is-plaza', isPlazaView(currentTab));
   wsMain.classList.toggle('is-paint', currentTab === 'paint');
@@ -539,6 +774,7 @@ function syncViewChrome(): void {
   for (const item of Array.from(document.querySelectorAll<HTMLButtonElement>('.ws-nav-item[data-view]'))) {
     item.classList.toggle('active', item.dataset.view === currentTab);
   }
+  positionNavIndicator();
 }
 
 function setSidebarOpen(open: boolean): void {
@@ -547,12 +783,22 @@ function setSidebarOpen(open: boolean): void {
   sidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
-function syncCounts(): void {
-  const presetCount = WORKSHOP_PRESETS.length + COMMUNITY_PRESETS.length;
-  const accessoryCount = ACCESSORIES.length;
-  const templateCount = DEFAULT_BUILTIN_CATS.filter(
+/** 内置模板数量（与模板页渲染时跳过的项保持一致）。 */
+function builtinTemplateCount(): number {
+  return DEFAULT_BUILTIN_CATS.filter(
     (cat) => cat.id !== 'dafeiyu' && cat.morphology !== 'dog',
   ).length;
+}
+
+/** 饰品总数 = 图鉴内置 + 本机自制，三个广场页签与侧栏共用同一个口径。 */
+function totalAccessories(): number {
+  return ACCESSORIES.length + customAccessories.length;
+}
+
+function syncCounts(): void {
+  const presetCount = WORKSHOP_PRESETS.length + COMMUNITY_PRESETS.length;
+  const accessoryCount = totalAccessories();
+  const templateCount = builtinTemplateCount();
   const apply = (id: string, value: number): void => {
     const node = document.querySelector<HTMLElement>(`#${id}`);
     if (node) node.textContent = String(value);
@@ -564,6 +810,41 @@ function syncCounts(): void {
   apply('stat-preset', presetCount);
   apply('stat-accessories', accessoryCount);
   apply('stat-preset-template', templateCount);
+}
+
+/** 换猫/重置时把画板、名牌、键盘、背景一起清干净，避免旧猫手绘/名字带到新猫（问题 2、3）。 */
+function swapPet(next: CatSkinConfig, opts: { keepName?: boolean; keepKeyboard?: boolean; keepBg?: boolean } = {}): void {
+  // 显式换猫即作废旧导入任务：异步解码完成后不得再把 A 的五官/贴图写进 B（问题 1）。
+  textureImportSeq += 1;
+  skin = next;
+  // 换猫已明确指定猫：画板 IndexedDB 里恢复的旧 skin 不得再覆盖它（问题 3）。
+  externalSkinSet = true;
+  activePresetSlug = null;
+  if (!opts.keepName) {
+    nameInput.value = next.name || '';
+    authorInput.value = '';
+    submissionDescription = '';
+  }
+  if (!opts.keepKeyboard) {
+    keyboardSkin = 'classic';
+    engine.setDeskSkin(keyboardSkin, keyboardSkin, true);
+    engine3d?.setDeskSkin(keyboardSkin, keyboardSkin, true);
+    try { localStorage.setItem(KEYBOARD_KEY, keyboardSkin); } catch { /* 隐私模式 */ }
+  }
+  if (!opts.keepBg) {
+    // 保留 is-3d：换猫/重置不该让 2D 饰品层盖回 3D 画面（问题 3）
+    frame.className = `ws-canvas-frame bg-cream${renderMode === '3d' ? ' is-3d' : ''}`;
+    for (const chip of Array.from(document.querySelectorAll<HTMLButtonElement>('.ws-chip'))) {
+      chip.classList.toggle('active', chip.dataset.bg === 'cream');
+    }
+  }
+  // 画板启动过就直接 resetAll；但 start() 里的 restoreProject 是异步的，没 settle 就 reset
+  // 会被随后恢复的旧工程盖回去，所以先等它结束。没启动过则标记下次启动时清持久化工程。
+  bakedLookSig = '';
+  if (paintStarted) {
+    if (paintStartSettled) paintStudio.engine.resetAll(skin);
+    else void paintStartPromise.then(() => paintStudio.engine.resetAll(skin));
+  } else pendingPaintClean = true;
 }
 
 function applySkin(): void {
@@ -607,6 +888,28 @@ function updateStageSize(): void {
   stageSize.textContent = `${Math.round(size.w)} × ${Math.round(size.h)}`;
 }
 
+// 3D 编辑层：按帧缓存饰品投影，避免每帧每个饰品都重算镜头矩阵。
+let accessoryScreenCache: AccessoryScreenPoint[] = [];
+let accessoryScreenCacheAt = -1;
+let accessoryPxPerLogical = 1;
+function accessoryPoints(): AccessoryScreenPoint[] {
+  if (!engine3d) return [];
+  const now = performance.now();
+  if (now - accessoryScreenCacheAt > 28) {
+    accessoryScreenCache = engine3d.getAccessoryScreenPoints();
+    accessoryScreenCacheAt = now;
+  }
+  return accessoryScreenCache;
+}
+const accessoryScreenAdapter: AccessoryScreenAdapter = {
+  pointFor: (item) => {
+    const point = accessoryPoints().find((candidate) => candidate.id === item.id);
+    if (point) accessoryPxPerLogical = point.pxPerLogical;
+    return point ? { x: point.x, y: point.y } : null;
+  },
+  pxPerLogical: () => accessoryPxPerLogical,
+};
+
 function paintRenderMode(mode: RenderMode): void {
   renderMode = mode;
   for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.ws-render-btn'))) {
@@ -615,6 +918,8 @@ function paintRenderMode(mode: RenderMode): void {
   frame.classList.toggle('is-3d', mode === '3d');
   canvas.hidden = mode === '3d';
   canvas3d.hidden = mode !== '3d';
+  // 3D 下饰品由 WebGL 精灵绘制，DOM 层投影到精灵位置，只提供选中框与拖拽手柄。
+  accessoriesLayer?.setScreenAdapter(mode === '3d' ? accessoryScreenAdapter : null);
   updateStageSize();
 }
 
@@ -659,13 +964,61 @@ async function setRenderMode(mode: RenderMode): Promise<void> {
   requestAnimationFrame(() => engine.resize());
 }
 
+interface WorkshopSnapshot {
+  skin: CatSkinConfig;
+  worn: PetAccessory[];
+  name: string;
+  author: string;
+  activePresetSlug: string | null;
+}
+
 function snapshotState(): string {
-  return JSON.stringify({ skin, worn });
+  return JSON.stringify({
+    skin,
+    worn,
+    name: nameInput.value,
+    author: authorInput.value,
+    activePresetSlug,
+  } satisfies WorkshopSnapshot);
+}
+
+/** 画板/拆件用像素撤销栈，其它页用全局皮肤/饰品历史。 */
+function isPixelTab(): boolean {
+  return currentTab === 'paint' || currentTab === 'explode';
 }
 
 function syncHistory(): void {
+  if (isPixelTab() && paintStarted) {
+    undoBtn.disabled = !paintStudio.engine.canUndo();
+    redoBtn.disabled = !paintStudio.engine.canRedo();
+    return;
+  }
   undoBtn.disabled = cursor <= 0;
   redoBtn.disabled = cursor >= history.length - 1;
+}
+
+/** 撤销/重做按钮与 Ctrl+Z 的统一入口：按当前页分流到对应历史栈。 */
+function undoActive(): void {
+  if (isPixelTab() && paintStarted) {
+    const changed = paintStudio.engine.undo();
+    if (changed) {
+      paintStudio.refresh();
+      explodeStudio.refresh();
+    }
+    return;
+  }
+  step(-1);
+}
+function redoActive(): void {
+  if (isPixelTab() && paintStarted) {
+    const changed = paintStudio.engine.redo();
+    if (changed) {
+      paintStudio.refresh();
+      explodeStudio.refresh();
+    }
+    return;
+  }
+  step(1);
 }
 
 function pushHistory(): void {
@@ -675,6 +1028,7 @@ function pushHistory(): void {
   history.push(snap);
   cursor = history.length - 1;
   syncHistory();
+  scheduleDraftSave();
 }
 
 function onAccessoriesChanged(): void {
@@ -736,6 +1090,7 @@ function refreshAccessoryEditor(): void {
     hint.className = 'ws-hint';
     hint.textContent = '点画面上的贴纸选中：拖动移动 · 顶部圆点旋转 · 右下圆点缩放 · 方向键微调';
     host.appendChild(hint);
+    translateDom(host);
     return;
   }
   const entry = stickerEntry(item.id);
@@ -816,6 +1171,7 @@ function refreshAccessoryEditor(): void {
   });
   actions.append(reset, remove);
   host.appendChild(actions);
+  translateDom(host);
 }
 
 function renderPanel(): void {
@@ -869,6 +1225,11 @@ function renderPanelInner(): void {
     return;
   }
 
+  if (tab.id === 'mine') {
+    tabpanels.appendChild(buildMinePanel());
+    return;
+  }
+
   if (tab.id === 'accessories') {
     tabpanels.appendChild(buildAccessoryPanel());
     return;
@@ -907,7 +1268,7 @@ function renderPanelInner(): void {
         const next = cloneSkin(cat);
         next.id = 'custom-draft';
         next.builtin = false;
-        skin = next;
+        swapPet(next);
         pushHistory();
         applySkin();
         renderPanel();
@@ -971,6 +1332,42 @@ const ISSUE_STATE_TEXT: Record<IssueReviewState, string> = {
   unknown: '已提交 · 打开链接查看审核进度',
 };
 
+/** 状态徽章的配色类；待审/通过/上架/关闭一眼可分。 */
+const ISSUE_STATE_CLASS: Record<IssueReviewState, string> = {
+  pending: 'is-pending',
+  approved: 'is-approved',
+  published: 'is-published',
+  closed: 'is-closed',
+  unknown: 'is-unknown',
+};
+
+/** 卡片徽章只放最短的结论，完整说明挂到 title 上，免得一行文字塞满卡片。 */
+const ISSUE_STATE_SHORT: Record<IssueReviewState, string> = {
+  pending: '审核中',
+  approved: '已通过',
+  published: '已上架',
+  closed: '已关闭',
+  unknown: '已提交',
+};
+
+/** 管理员暗号：?admin=keyshiba-admin 才显示「全部投稿」。前端校验，GitHub 数据本身公开。 */
+const ADMIN_ACCESS_CODE = 'keyshiba-admin';
+function isAdminMode(): boolean {
+  return new URLSearchParams(window.location.search).get('admin') === ADMIN_ACCESS_CODE;
+}
+
+/** GitHub Issue 的真实审核态：优先看 label，再看 open/closed，和后台 workflow 完全一致。 */
+function issueStateFromLabels(
+  rawState: string | undefined,
+  labels: Array<{ name?: string }> | undefined,
+): IssueReviewState {
+  const names = new Set((labels ?? []).map((label) => String(label.name ?? '')));
+  if (names.has('submission:published')) return 'published';
+  if (names.has('submission:approved')) return 'approved';
+  if (rawState === 'closed') return 'closed';
+  return 'pending';
+}
+
 const issueStateCache = new Map<string, { at: number; state: IssueReviewState }>();
 const ISSUE_STATE_TTL = 5 * 60 * 1000;
 
@@ -979,23 +1376,18 @@ function parseIssueNumber(url: string): string | null {
   return match ? match[1]! : null;
 }
 
-async function fetchIssueState(issueUrl: string): Promise<IssueReviewState> {
+async function fetchIssueState(issueUrl: string, force = false): Promise<IssueReviewState> {
   const num = parseIssueNumber(issueUrl);
   if (!num) return 'unknown';
   const cached = issueStateCache.get(num);
-  if (cached && Date.now() - cached.at < ISSUE_STATE_TTL) return cached.state;
+  if (!force && cached && Date.now() - cached.at < ISSUE_STATE_TTL) return cached.state;
   try {
     const response = await fetch(`${COMMUNITY_API}/issues/${num}`, {
       headers: { Accept: 'application/vnd.github+json' },
     });
     if (!response.ok) return 'unknown';
     const data = (await response.json()) as { state?: string; labels?: Array<{ name?: string }> };
-    const labels = new Set((data.labels ?? []).map((label) => String(label.name ?? '')));
-    let state: IssueReviewState;
-    if (labels.has('submission:published')) state = 'published';
-    else if (labels.has('submission:approved')) state = 'approved';
-    else if (data.state === 'closed') state = 'closed';
-    else state = 'pending';
+    const state = issueStateFromLabels(data.state, data.labels);
     issueStateCache.set(num, { at: Date.now(), state });
     return state;
   } catch {
@@ -1004,21 +1396,76 @@ async function fetchIssueState(issueUrl: string): Promise<IssueReviewState> {
   }
 }
 
+interface AdminIssue {
+  number: string;
+  title: string;
+  author: string;
+  authorUrl: string;
+  htmlUrl: string;
+  createdAt: string;
+  comments: number;
+  state: IssueReviewState;
+}
+
+interface GithubIssueRow {
+  number?: number;
+  title?: string;
+  html_url?: string;
+  state?: string;
+  created_at?: string;
+  comments?: number;
+  user?: { login?: string; html_url?: string };
+  labels?: Array<{ name?: string }>;
+  pull_request?: unknown;
+}
+
+/** 管理员视图：一次拉取 GitHub 公开 Issue 里所有投稿（含待审/通过/上架/关闭）。 */
+async function fetchAdminIssues(): Promise<AdminIssue[]> {
+  const response = await fetch(
+    `${COMMUNITY_API}/issues?state=all&per_page=100&sort=created&direction=desc`,
+    { headers: { Accept: 'application/vnd.github+json' } },
+  );
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const rows = (await response.json()) as GithubIssueRow[];
+  return rows
+    .filter((row) => {
+      if (row.pull_request) return false;
+      if (String(row.title ?? '').startsWith('[投稿]')) return true;
+      return (row.labels ?? []).some((label) => String(label.name ?? '').startsWith('submission:'));
+    })
+    .map((row) => ({
+      number: String(row.number ?? ''),
+      title: String(row.title ?? '').replace(/^\[投稿\]\s*/, ''),
+      author: String(row.user?.login ?? '匿名'),
+      authorUrl: typeof row.user?.html_url === 'string' ? row.user.html_url : '',
+      htmlUrl: String(row.html_url ?? ''),
+      createdAt: String(row.created_at ?? ''),
+      comments: Number(row.comments ?? 0),
+      state: issueStateFromLabels(row.state, row.labels),
+    }));
+}
+
 /** 写入中文原文后立即扫一遍，让动态追加的状态文案在英文模式下也能翻译。 */
 function setLocalizedText(element: HTMLElement, zh: string): void {
   element.textContent = zh;
   translateDom(element);
 }
 
-async function applyIssueStatus(statusEl: HTMLElement, issueUrl: string, force = false): Promise<void> {
-  if (force) {
-    const num = parseIssueNumber(issueUrl);
-    if (num) issueStateCache.delete(num);
-    setLocalizedText(statusEl, '正在读取审核状态…');
+async function applyIssueStatus(
+  statusEl: HTMLElement,
+  issueUrl: string,
+  force = false,
+): Promise<IssueReviewState> {
+  if (force) setLocalizedText(statusEl, '正在读取审核状态…');
+  const state = await fetchIssueState(issueUrl, force);
+  if (statusEl.isConnected) {
+    statusEl.classList.remove(...Object.values(ISSUE_STATE_CLASS));
+    statusEl.classList.add(ISSUE_STATE_CLASS[state]);
+    setLocalizedText(statusEl, ISSUE_STATE_SHORT[state]);
+    statusEl.title = ISSUE_STATE_TEXT[state];
+    translateDom(statusEl);
   }
-  const state = await fetchIssueState(issueUrl);
-  if (!statusEl.isConnected) return;
-  setLocalizedText(statusEl, ISSUE_STATE_TEXT[state]);
+  return state;
 }
 
 function plazaDate(iso?: string): string {
@@ -1072,7 +1519,7 @@ function loadPreset(preset: (typeof WORKSHOP_PRESETS)[number]): void {
   next.id = 'custom-draft';
   next.name = preset.title;
   next.builtin = false;
-  skin = next;
+  swapPet(next);
   activePresetSlug = preset.slug ?? preset.id ?? null;
   nameInput.value = preset.title;
   if (preset.author) authorInput.value = preset.author;
@@ -1095,7 +1542,8 @@ function buildGalleryPanel(): HTMLElement {
   tabs.className = 'ws-plaza-tabs';
   for (const [view, label, total] of [
     ['gallery', '皮肤广场', plazaPresets.length],
-    ['accessories', '饰品广场', ACCESSORIES.length],
+    ['preset', '模板', builtinTemplateCount()],
+    ['accessories', '饰品广场', totalAccessories()],
     ['keyboards', '键盘广场', DESK_SKIN_ORDER.length + customDeskRecords.length],
   ] as const) {
     const tab = document.createElement('button');
@@ -1153,26 +1601,6 @@ function buildGalleryPanel(): HTMLElement {
   const grid = document.createElement('div');
   grid.className = 'ws-gallery-grid';
 
-  const mineBox = document.createElement('div');
-  mineBox.className = 'ws-mine';
-  const mineHead = document.createElement('div');
-  mineHead.className = 'ws-mine-head';
-  const mineTitle = document.createElement('span');
-  mineTitle.className = 'ws-group-title';
-  mineTitle.textContent = '我的投稿';
-  const mineHint = document.createElement('span');
-  mineHint.className = 'ws-hint';
-  mineHint.textContent = '投稿走 GitHub 审核，通过后才会上架广场';
-  const publishBtn = document.createElement('button');
-  publishBtn.type = 'button';
-  publishBtn.className = 'ws-btn ws-btn-primary';
-  publishBtn.textContent = '投稿当前这只';
-  publishBtn.addEventListener('click', () => void publishPet());
-  mineHead.append(mineTitle, mineHint, publishBtn);
-  const mineGrid = document.createElement('div');
-  mineGrid.className = 'ws-mine-grid';
-  mineBox.append(mineHead, mineGrid);
-
   const cards: {
     node: HTMLElement;
     haystack: string;
@@ -1202,11 +1630,6 @@ function buildGalleryPanel(): HTMLElement {
       observeCatThumb(thumb, preset.skin);
       thumb.addEventListener('load', () => media.classList.remove('is-loading'), { once: true });
     }
-    const keyboard = document.createElement('canvas');
-    keyboard.width = 480;
-    keyboard.height = 220;
-    keyboard.className = 'ws-card-keyboard';
-    drawDeskLookThumb(keyboard, lookFromDeskSkin(keyboardSkin));
     const palette = document.createElement('span');
     palette.className = 'ws-card-palette';
     for (const color of preset.swatches) {
@@ -1216,11 +1639,11 @@ function buildGalleryPanel(): HTMLElement {
     }
     const badgeLeft = document.createElement('span');
     badgeLeft.className = 'ws-card-badge ws-card-badge-left';
-    badgeLeft.textContent = isCommunity ? '社区投稿' : '2.50 互动';
+    badgeLeft.textContent = isCommunity ? '社区投稿' : '2D / 3D';
     const badgeRight = document.createElement('span');
     badgeRight.className = 'ws-card-badge ws-card-badge-right';
     badgeRight.textContent = `有 ${preset.tags.length} 种搭配`;
-    media.append(thumb, keyboard, palette, badgeLeft, badgeRight);
+    media.append(thumb, palette, badgeLeft, badgeRight);
 
     const body = document.createElement('div');
     body.className = 'ws-card-body';
@@ -1238,7 +1661,7 @@ function buildGalleryPanel(): HTMLElement {
     const author = document.createElement('span');
     author.textContent = `制作人：${preset.author}`;
     const likes = document.createElement('span');
-    likes.textContent = `♥ ${plazaLikes(preset.id)}`;
+    likes.textContent = `♥ ${plazaLikes(preset.id) + (hasLocalLike(preset.id) ? 1 : 0)}`;
     byline.append(author, likes);
     const desc = document.createElement('p');
     desc.className = 'ws-card-desc';
@@ -1283,6 +1706,8 @@ function buildGalleryPanel(): HTMLElement {
     card.append(media, body);
     card.addEventListener('click', () => loadPreset(preset));
     card.addEventListener('keydown', (event) => {
+      // 内部按钮的 Enter/Space 只应该触发按钮自己，别冒泡成整卡换装（问题 11）
+      if (event.target !== card) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         loadPreset(preset);
@@ -1358,9 +1783,8 @@ function buildGalleryPanel(): HTMLElement {
     applyFilter();
   });
 
-  wrap.append(subbar, tools, tagRow, mineBox, grid);
+  wrap.append(subbar, tools, tagRow, grid);
   applyFilter();
-  void refreshMineSubmissions(mineGrid);
   return wrap;
 }
 
@@ -1388,6 +1812,7 @@ function applyKeyboardSkin(id: DeskSkinId, persist = true): void {
     } catch {
       // 隐私模式写不了 localStorage，本次会话照样生效
     }
+    scheduleDraftSave();
   }
   for (const card of Array.from(document.querySelectorAll<HTMLElement>('.wk-card'))) {
     const active = card.dataset.id === id;
@@ -1400,6 +1825,49 @@ function applyKeyboardSkin(id: DeskSkinId, persist = true): void {
       apply.disabled = active;
     }
   }
+}
+
+/** 图案解码完成后只重画对应卡片的缩略图；renderPanel 会重建整页 DOM，这里避免全局副作用。 */
+function redrawCustomDeskCardThumb(record: CustomDeskRecord): void {
+  for (const card of Array.from(document.querySelectorAll<HTMLElement>('.wk-custom-card'))) {
+    if (card.dataset.id !== record.id) continue;
+    const canvas = card.querySelector<HTMLCanvasElement>('canvas.wk-preview');
+    if (canvas) drawDeskLookThumb(canvas, record.look);
+  }
+}
+
+/** 导入 .kspet 时还原它携带的键鼠主题：内置皮肤直接用 id，自捏皮肤先重建记录再换上。 */
+function applyDeskSkinFromPet(pet: KspetFile): void {
+  const desk = pet.deskSkin;
+  if (!desk?.id) return;
+  // id 撞内置主题时优先保住全局内置皮肤，不能被文件里的 look 覆盖/注册成自捏款。
+  if (desk.look && (DESK_SKIN_ORDER as readonly string[]).includes(desk.id)) {
+    applyKeyboardSkin(normalizeDeskSkinId(desk.id), true);
+    return;
+  }
+  if (desk.look) {
+    // 自捏键鼠：按文件里的 look 重建本机记录，导入后仍能继续编辑与再次分享。
+    const record: CustomDeskRecord = {
+      id: desk.id,
+      name: desk.name || '导入的键鼠配色',
+      look: desk.look,
+      createdAt: new Date().toISOString(),
+    };
+    const existing = customDeskRecords.findIndex((item) => item.id === record.id);
+    if (existing >= 0) customDeskRecords[existing] = record;
+    else customDeskRecords.unshift(record);
+    registerCustomDesk(record);
+    saveCustomDeskList();
+    if (record.look.artImage) {
+      const artImage = record.look.artImage;
+      primeDeskArt(artImage, () => {
+        engine.setDeskSkin(record.id, record.id, true);
+        engine3d?.setDeskSkin(record.id, record.id, true);
+        redrawCustomDeskCardThumb(record);
+      });
+    }
+  }
+  applyKeyboardSkin(normalizeDeskSkinId(desk.id), true);
 }
 
 function saveCustomDeskList(): void {
@@ -1479,11 +1947,13 @@ function createCustomDeskCard(record: CustomDeskRecord): HTMLElement {
     customDeskRecords = customDeskRecords.filter((item) => item.id !== record.id);
     saveCustomDeskList();
     if (keyboardSkin === record.id) applyKeyboardSkin('classic', false);
+    syncCounts();
     renderPanel();
     toast(`已删除「${record.name}」`);
   });
   card.addEventListener('click', applySkin);
   card.addEventListener('keydown', (event) => {
+    if (event.target !== card) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       applySkin();
@@ -1492,7 +1962,50 @@ function createCustomDeskCard(record: CustomDeskRecord): HTMLElement {
   return card;
 }
 
-type DeskColorKey = Exclude<keyof DeskLook, 'darkText'>;
+type DeskColorKey = 'base' | 'deck' | 'key' | 'accent' | 'mouseBody' | 'mouseBorder' | 'wheel';
+
+/** 读取上传的桌垫图案：压到最长边 1280、转 JPEG 控制体积，回传 data URL。 */
+function readDeskArt(file: File, done: (dataUrl: string) => void): void {
+  if (file.size > 8 * 1024 * 1024) {
+    toast('图片太大了（上限 8 MB）');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onerror = () => toast('读取图片失败');
+  reader.onload = () => {
+    const img = new Image();
+    img.onerror = () => toast('这张图片没法解析');
+    img.onload = () => {
+      const longest = Math.max(img.naturalWidth, img.naturalHeight);
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const drawAt = (maxSide: number): void => {
+        const scale = Math.min(1, maxSide / longest);
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      };
+      // sanitizeLook 只收 <=1MB 的 data URL：导出时就地降质/缩边，别让存好的图案被静默丢掉。
+      const attempts: Array<[number, number]> = [[0.82, 1280], [0.7, 1280], [0.6, 1024], [0.5, 1024], [0.4, 1024]];
+      let dataUrl = '';
+      let drawnAt = 0;
+      for (const [quality, maxSide] of attempts) {
+        if (maxSide !== drawnAt) { drawAt(maxSide); drawnAt = maxSide; }
+        dataUrl = canvas.toDataURL('image/jpeg', quality);
+        if (dataUrl.length <= 1_000_000) break;
+      }
+      if (dataUrl.length > 1_000_000) {
+        // 不回调 done：保留已有图案与旧 UI，别让一张超大新图把 A 清掉。
+        toast('图片太大，已跳过桌垫图案');
+        return;
+      }
+      done(dataUrl);
+    };
+    img.src = String(reader.result ?? '');
+  };
+  reader.readAsDataURL(file);
+}
 
 function buildDeskEditor(): { root: HTMLElement; open: () => void } {
   const root = document.createElement('section');
@@ -1505,7 +2018,7 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
   title.textContent = '自捏键盘鼠标';
   const hint = document.createElement('span');
   hint.className = 'ws-hint';
-  hint.textContent = '按参考站的 8 色模型调，改一处预览立刻更新。';
+  hint.textContent = '配色、键鼠形态、桌垫纹样、分体/腕托都能改，改一处预览立刻更新。';
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'ws-btn ws-btn-ghost';
@@ -1533,9 +2046,169 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
   preview.className = 'wk-preview';
   body.append(controls, preview);
 
-  let look: DeskLook = sanitizeLook(REFERENCE_LOOK);
+  let look: DeskLook = sanitizeLook(draftDeskLook ?? REFERENCE_LOOK);
+  const setLook = (next: DeskLook): void => {
+    look = next;
+    draftDeskLook = next;
+  };
   const colorInputs = new Map<DeskColorKey, HTMLInputElement>();
   const refresh = (): void => drawDeskLookThumb(preview, look);
+
+  // 预解码已保存的自上传图案，保证缩略图与桌垫能画出来
+  for (const record of customDeskRecords) {
+    if (record.look.artImage) primeDeskArt(record.look.artImage);
+  }
+
+  // —— 形态区：鼠标造型 / 桌垫纹样 / 分体 / 腕托 ——
+  const shapeGroup = document.createElement('div');
+  shapeGroup.className = 'ws-desk-editor-group';
+  const shapeTitle = document.createElement('span');
+  shapeTitle.className = 'ws-desk-editor-group-title';
+  shapeTitle.textContent = '形态与配件';
+  shapeGroup.appendChild(shapeTitle);
+
+  const mouseShapeLabel = document.createElement('span');
+  mouseShapeLabel.className = 'ws-desk-editor-sublabel';
+  mouseShapeLabel.textContent = '鼠标造型';
+  const shapeRow = document.createElement('div');
+  shapeRow.className = 'ws-desk-editor-seg';
+  const shapeButtons = new Map<DeskMouseShape, HTMLButtonElement>();
+  const SHAPE_LABELS: Record<DeskMouseShape, string> = {
+    oval: '经典椭圆',
+    gift: '礼物盒',
+    hongbao: '红包',
+    basketball: '篮球',
+    retroball: '复古球',
+    onigiri: '饭团',
+    cassette: '磁带',
+    pumpkin: '南瓜',
+  };
+  for (const shape of MOUSE_SHAPES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ws-desk-editor-seg-btn';
+    btn.textContent = SHAPE_LABELS[shape];
+    btn.addEventListener('click', () => {
+      setLook({ ...look, mouseShape: shape });
+      for (const [key, other] of shapeButtons) other.classList.toggle('active', key === shape);
+      refresh();
+    });
+    shapeButtons.set(shape, btn);
+    shapeRow.appendChild(btn);
+  }
+  shapeGroup.append(mouseShapeLabel, shapeRow);
+
+  // 键盘形态：改变外壳/键帽的轮廓（方糖/经典/圆润/复古/超薄），不是换配色。
+  const kbShapeLabel = document.createElement('span');
+  kbShapeLabel.className = 'ws-desk-editor-sublabel';
+  kbShapeLabel.textContent = '键盘形态';
+  const kbShapeRow = document.createElement('div');
+  kbShapeRow.className = 'ws-desk-editor-seg';
+  const kbShapeButtons = new Map<DeskKeyboardShape, HTMLButtonElement>();
+  const KB_SHAPE_LABELS: Record<DeskKeyboardShape, string> = {
+    classic: '经典',
+    squircle: '方糖',
+    rounded: '圆润',
+    retro: '复古',
+    low: '超薄',
+  };
+  for (const kbShape of KEYBOARD_SHAPES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ws-desk-editor-seg-btn';
+    btn.textContent = KB_SHAPE_LABELS[kbShape];
+    btn.addEventListener('click', () => {
+      setLook({ ...look, keyboardShape: kbShape });
+      for (const [key, other] of kbShapeButtons) other.classList.toggle('active', key === kbShape);
+      refresh();
+    });
+    kbShapeButtons.set(kbShape, btn);
+    kbShapeRow.appendChild(btn);
+  }
+  shapeGroup.append(kbShapeLabel, kbShapeRow);
+
+  const motifLabel = document.createElement('span');
+  motifLabel.className = 'ws-desk-editor-sublabel';
+  motifLabel.textContent = '桌垫纹样';
+  const motifRow = document.createElement('div');
+  motifRow.className = 'ws-desk-editor-seg';
+  const motifButtons = new Map<DeskMatMotif | 'none', HTMLButtonElement>();
+  const MOTIF_LABELS: Record<DeskMatMotif | 'none', string> = {
+    none: '无桌垫',
+    snow: '落雪',
+    clouds: '云朵',
+    petals: '花瓣',
+    hex: '蜂窝',
+    dots: '圆点',
+    bento: '便当',
+    grid: '网格',
+    deepsea: '深海',
+    grape: '葡萄',
+    spooky: '万圣',
+  };
+  for (const motif of (['none'] as (DeskMatMotif | 'none')[]).concat(MAT_MOTIFS)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ws-desk-editor-seg-btn';
+    btn.textContent = MOTIF_LABELS[motif];
+    btn.addEventListener('click', () => {
+      setLook({ ...look, matMotif: motif });
+      for (const [key, other] of motifButtons) other.classList.toggle('active', key === motif);
+      refresh();
+    });
+    motifButtons.set(motif, btn);
+    motifRow.appendChild(btn);
+  }
+  shapeGroup.append(motifLabel, motifRow);
+
+  const baseRow = document.createElement('label');
+  baseRow.className = 'ws-desk-editor-color';
+  const baseText = document.createElement('span');
+  baseText.textContent = '桌垫底色';
+  const matBase = document.createElement('input');
+  matBase.type = 'color';
+  matBase.value = look.matBase;
+  matBase.setAttribute('aria-label', '桌垫底色');
+  matBase.addEventListener('input', () => {
+    setLook({ ...look, matBase: matBase.value });
+    refresh();
+  });
+  baseRow.append(matBase, baseText);
+
+  const toggles = document.createElement('div');
+  toggles.className = 'ws-desk-editor-toggles';
+  const mkToggle = (label: string, key: 'split' | 'wristRest'): HTMLInputElement => {
+    const wrap = document.createElement('label');
+    wrap.className = 'ws-desk-editor-color ws-desk-editor-ink';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = look[key];
+    input.setAttribute('aria-label', label);
+    input.addEventListener('change', () => {
+      setLook({ ...look, [key]: input.checked });
+      refresh();
+    });
+    const text = document.createElement('span');
+    text.textContent = label;
+    wrap.append(input, text);
+    toggles.appendChild(wrap);
+    return input;
+  };
+  const splitInput = mkToggle('分体键盘', 'split');
+  const wristInput = mkToggle('腕托', 'wristRest');
+  shapeGroup.append(baseRow, toggles);
+  controls.appendChild(shapeGroup);
+  // —— 8 色配色：与形态区同样「小标题 + 缩进子项」的结构 ——
+  const colorGroup = document.createElement('div');
+  colorGroup.className = 'ws-desk-editor-group';
+  const colorTitle = document.createElement('span');
+  colorTitle.className = 'ws-desk-editor-group-title';
+  colorTitle.textContent = '8 色配色';
+  const colorGrid = document.createElement('div');
+  colorGrid.className = 'ws-desk-editor-colors';
+  colorGroup.append(colorTitle, colorGrid);
+  controls.appendChild(colorGroup);
+
   const fields: { key: DeskColorKey; label: string }[] = [
     { key: 'base', label: '键盘底壳' },
     { key: 'deck', label: '定位板' },
@@ -1555,12 +2228,12 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
     input.value = look[field.key];
     input.setAttribute('aria-label', field.label);
     input.addEventListener('input', () => {
-      look = { ...look, [field.key]: input.value };
+      setLook({ ...look, [field.key]: input.value });
       refresh();
     });
     colorInputs.set(field.key, input);
     label.append(input, text);
-    controls.appendChild(label);
+    colorGrid.appendChild(label);
   }
   const inkLabel = document.createElement('label');
   inkLabel.className = 'ws-desk-editor-color ws-desk-editor-ink';
@@ -1571,11 +2244,75 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
   const inkText = document.createElement('span');
   inkText.textContent = '深色字符';
   ink.addEventListener('change', () => {
-    look = { ...look, darkText: ink.checked };
+    setLook({ ...look, darkText: ink.checked });
     refresh();
   });
   inkLabel.append(ink, inkText);
-  controls.appendChild(inkLabel);
+  colorGrid.appendChild(inkLabel);
+
+  // —— 自上传桌垫图案：醒目的拖拽/点击上传区 ——
+  const artGroup = document.createElement('div');
+  artGroup.className = 'ws-desk-editor-group';
+  const artTitle = document.createElement('span');
+  artTitle.className = 'ws-desk-editor-group-title';
+  artTitle.textContent = '上传自己的图案（桌垫背景）';
+  artGroup.appendChild(artTitle);
+
+  const artDrop = document.createElement('button');
+  artDrop.type = 'button';
+  artDrop.className = 'ws-art-drop';
+  artDrop.innerHTML = '<span class="ws-art-drop-ico">＋</span><span class="ws-art-drop-text"><span class="ws-art-drop-main">点击选择图片，或拖到这里</span><span class="ws-art-drop-sub">PNG / JPG / WEBP · 自动铺满桌垫，可随时清除</span></span>';
+  const artInput = document.createElement('input');
+  artInput.type = 'file';
+  artInput.accept = 'image/png,image/jpeg,image/webp';
+  artInput.hidden = true;
+  const artClear = document.createElement('button');
+  artClear.type = 'button';
+  artClear.className = 'ws-btn ws-btn-ghost ws-art-clear';
+  artClear.textContent = '清除图案';
+  artClear.hidden = true;
+  const setArt = (dataUrl: string | undefined): void => {
+    setLook({ ...look, artImage: dataUrl });
+    artClear.hidden = !dataUrl;
+    artDrop.classList.toggle('has-art', Boolean(dataUrl));
+    if (dataUrl) primeDeskArt(dataUrl, refresh);
+    else refresh();
+  };
+  artDrop.addEventListener('click', () => artInput.click());
+  artDrop.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    artDrop.classList.add('is-over');
+  });
+  artDrop.addEventListener('dragleave', () => artDrop.classList.remove('is-over'));
+  artDrop.addEventListener('drop', (event) => {
+    event.preventDefault();
+    artDrop.classList.remove('is-over');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) readDeskArt(file, setArt);
+  });
+  artInput.addEventListener('change', () => {
+    const file = artInput.files?.[0];
+    artInput.value = '';
+    if (file) readDeskArt(file, setArt);
+  });
+  artClear.addEventListener('click', () => setArt(undefined));
+  artGroup.append(artDrop, artInput, artClear);
+  controls.appendChild(artGroup);
+
+  // 让随机/保存与外部载入都能同步所有控件
+  const syncControls = (): void => {
+    for (const [key, input] of colorInputs) input.value = look[key];
+    ink.checked = look.darkText;
+    matBase.value = look.matBase;
+    splitInput.checked = look.split;
+    wristInput.checked = look.wristRest;
+    for (const [key, btn] of shapeButtons) btn.classList.toggle('active', key === look.mouseShape);
+    for (const [key, btn] of kbShapeButtons) btn.classList.toggle('active', key === look.keyboardShape);
+    for (const [key, btn] of motifButtons) btn.classList.toggle('active', key === look.matMotif);
+    artClear.hidden = !look.artImage;
+    artDrop.classList.toggle('has-art', Boolean(look.artImage));
+    if (look.artImage) primeDeskArt(look.artImage, refresh);
+  };
 
   const actions = document.createElement('div');
   actions.className = 'ws-desk-editor-actions';
@@ -1584,9 +2321,8 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
   random.className = 'ws-btn ws-btn-ghost';
   random.textContent = '随机配色';
   random.addEventListener('click', () => {
-    look = randomDeskLook();
-    for (const [key, input] of colorInputs) input.value = look[key];
-    ink.checked = look.darkText;
+    setLook(randomDeskLook());
+    syncControls();
     refresh();
   });
   const save = document.createElement('button');
@@ -1604,12 +2340,24 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
     registerCustomDesk(record);
     customDeskRecords.unshift(record);
     saveCustomDeskList();
+    draftDeskLook = null;
     applyKeyboardSkin(record.id, true);
+    if (record.look.artImage) {
+      primeDeskArt(record.look.artImage, () => {
+        engine.setDeskSkin(record.id, record.id, true);
+        engine3d?.setDeskSkin(record.id, record.id, true);
+        redrawCustomDeskCardThumb(record);
+      });
+    }
     toast(`「${record.name}」已保存并换上`);
+    syncCounts();
     renderPanel();
   });
   actions.append(random, save);
   root.append(head, nameRow, body, actions);
+
+  // 初始同步一次，保证预置的造型/纹样按钮高亮正确
+  syncControls();
 
   close.addEventListener('click', () => {
     root.hidden = true;
@@ -1635,7 +2383,8 @@ function buildKeyboardPanel(): HTMLElement {
   tabs.className = 'ws-plaza-tabs';
   for (const [view, label, count] of [
     ['gallery', '皮肤广场', WORKSHOP_PRESETS.length + COMMUNITY_PRESETS.length],
-    ['accessories', '饰品广场', ACCESSORIES.length],
+    ['preset', '模板', builtinTemplateCount()],
+    ['accessories', '饰品广场', totalAccessories()],
     ['keyboards', '键盘广场', DESK_SKIN_ORDER.length + customDeskRecords.length],
   ] as const) {
     const tab = document.createElement('button');
@@ -1799,6 +2548,7 @@ function buildKeyboardPanel(): HTMLElement {
       applySkin();
     });
     card.addEventListener('keydown', (event) => {
+      if (event.target !== card) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         applySkin();
@@ -1860,8 +2610,32 @@ function buildKeyboardPanel(): HTMLElement {
   return wrap;
 }
 
-/** 画布当前画面（2D 引擎每帧重绘，取不到内容就返回 null，不硬塞空图）。 */
+/** 画布当前画面（取不到内容就返回 null，不硬塞空图）。 */
 function capturePreview(): string | null {
+  // 3D 模式下 2D canvas 隐藏且像素陈旧：先抓 WebGL 画布；抓到空图再落回 2D 逻辑。
+  if (renderMode === '3d' && engine3d) {
+    try {
+      // preserveDrawingBuffer 未开启，先同步重绘一帧再读，否则可能拿到已清空的缓冲。
+      engine3d.renderSnapshot();
+      if (canvas3d.width && canvas3d.height) {
+        const probe = document.createElement('canvas');
+        probe.width = Math.min(64, canvas3d.width);
+        probe.height = Math.min(64, canvas3d.height);
+        const probeCtx = probe.getContext('2d');
+        if (probeCtx) {
+          probeCtx.drawImage(canvas3d, 0, 0, probe.width, probe.height);
+          const probeData = probeCtx.getImageData(0, 0, probe.width, probe.height).data;
+          let hasPixels = false;
+          for (let i = 3; i < probeData.length; i += 4) {
+            if (probeData[i]! > 8) { hasPixels = true; break; }
+          }
+          if (hasPixels) return canvas3d.toDataURL('image/png');
+        }
+      }
+    } catch {
+      // WebGL 画布读不到就落到下面的 2D 逻辑
+    }
+  }
   try {
     if (!canvas.width || !canvas.height) return null;
     const ctx = canvas.getContext('2d');
@@ -1901,7 +2675,7 @@ function currentSubmissionInfo(): {
   return {
     title: nameInput.value.trim() || '我的小猫',
     author: authorInput.value.trim() || tr('匿名铲屎官'),
-    description: (document.querySelector<HTMLTextAreaElement>('#pet-desc')?.value ?? '').trim().slice(0, 180),
+    description: submissionDescription.trim().slice(0, 180),
     tags: [pet.skin.pattern ?? '纯色', pet.skin.faceShape ?? '圆脸', pet.skin.tailShape ?? '尾巴'],
     custom: worn.filter((item) => Boolean(item.png)).length,
     preview: capturePreview(),
@@ -1914,6 +2688,7 @@ function buildPackFromInfo(info: ReturnType<typeof currentSubmissionInfo>) {
     {
       title: info.title,
       author: info.author,
+      description: info.description,
       kspet: serializeKspet(info.pet),
       tags: info.tags,
       deskSkin: keyboardSkin,
@@ -1963,6 +2738,10 @@ function buildPackPanel(): HTMLElement {
   desc.maxLength = 180;
   desc.placeholder = '例如：粉白软萌三花配浅蓝瞳，支持二创改花斑';
   desc.value = info.description;
+  desc.addEventListener('input', () => {
+    submissionDescription = desc.value.slice(0, 180);
+    scheduleDraftSave();
+  });
   descLabel.append(descTitle, desc);
 
   const steps = document.createElement('ol');
@@ -1984,8 +2763,9 @@ function buildPackPanel(): HTMLElement {
   downloadBtn.type = 'button';
   downloadBtn.className = 'ws-btn ws-btn-ghost ws-btn-with-ico';
   downloadBtn.textContent = '① 下载投稿包';
-  downloadBtn.addEventListener('click', () => {
+  downloadBtn.addEventListener('click', async () => {
     try {
+      await flushTextureImport();
       const pack = buildPackFromInfo(currentSubmissionInfo());
       downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
       toast('投稿包下载好了');
@@ -2000,6 +2780,7 @@ function buildPackPanel(): HTMLElement {
   submitBtn.textContent = '② 投稿到广场';
   submitBtn.addEventListener('click', async () => {
     try {
+      await flushTextureImport();
       const latest = currentSubmissionInfo();
       const pack = buildPackFromInfo(latest);
       const record: SubmissionRecord = {
@@ -2038,7 +2819,7 @@ function buildPackPanel(): HTMLElement {
 
 function loadSubmission(record: SubmissionRecord): void {  try {
     const pet = parseKspet(record.kspet);
-    skin = { ...pet.skin, id: 'custom-draft', builtin: false };
+    swapPet({ ...pet.skin, id: 'custom-draft', builtin: false }, { keepName: true, keepKeyboard: true, keepBg: true });
     worn = pet.accessories;
     selectAccessory(null);
     accessoriesLayer?.set(worn);
@@ -2046,92 +2827,301 @@ function loadSubmission(record: SubmissionRecord): void {  try {
     authorInput.value = pet.author;
     pushHistory();
     applySkin();
+    applyDeskSkinFromPet(pet);
     renderPanel();
-    void applyImportedPetTextures(pet);
+    trackTextureImport(() => applyImportedPetTextures(pet));
     toast(`已换成「${pet.name}」`);
   } catch (error) {
     toast(error instanceof Error ? error.message : '这条投稿读不了');
   }
 }
 
-async function refreshMineSubmissions(host: HTMLElement): Promise<void> {
-  const rows = await listSubmissions();
-  if (!host.isConnected) return;
-  host.textContent = '';
-  if (!rows.length) {
-    const empty = document.createElement('span');
-    empty.className = 'ws-mine-empty';
-    setLocalizedText(empty, '还没有投稿。捏完后在「投稿包」页下载 zip、点「投稿到广场」，审核通过就会上架广场。');
-    host.appendChild(empty);
-    return;
+/** 独立的「我的投稿」页：本机投稿只有自己看得到；暗号模式额外显示 GitHub 全部投稿。 */
+const MINE_VIEW_KEY = 'keyshiba.workshop.mineView';
+
+type MineViewMode = 'grid' | 'list';
+
+/** 九宫格 / 列表两种浏览方式，记在本机，下次进来还是上次那个。 */
+let mineViewMode: MineViewMode = readMineViewMode();
+
+function readMineViewMode(): MineViewMode {
+  try {
+    return localStorage.getItem(MINE_VIEW_KEY) === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
   }
-  for (const record of rows) {
-    const card = document.createElement('div');
-    card.className = 'ws-mine-card';
+}
 
-    const media = document.createElement('span');
-    media.className = 'ws-mine-media';
-    const img = document.createElement('img');
-    img.className = 'ws-card-thumb';
-    img.alt = '';
-    void requestCatThumb(record.skin).then((url) => {
-      if (!url || !img.isConnected) return;
-      img.src = url;
-      media.classList.add('is-ready');
-    });
-    media.appendChild(img);
+function writeMineViewMode(mode: MineViewMode): void {
+  try {
+    localStorage.setItem(MINE_VIEW_KEY, mode);
+  } catch {
+    // 隐私模式写不了 localStorage，本次会话照样生效
+  }
+}
 
-    const body = document.createElement('span');
-    body.className = 'ws-mine-body';
-    const title = document.createElement('span');
-    title.className = 'ws-mine-title';
-    title.textContent = record.title;
-    const meta = document.createElement('span');
-    meta.className = 'ws-mine-meta';
-    const day = new Date(record.createdAt);
-    const dayText = Number.isNaN(day.getTime()) ? '' : ` · ${day.toLocaleDateString('zh-CN')}`;
-    meta.textContent = `${record.author}${dayText}`;
+function buildMinePanel(): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'ws-mine-page';
 
-    const status = document.createElement('span');
-    status.className = 'ws-mine-status';
-    if (record.issueUrl) {
-      setLocalizedText(status, '正在读取审核状态…');
-      void applyIssueStatus(status, record.issueUrl);
-    } else {
-      setLocalizedText(status, '已记录 · 尚未提交到 GitHub');
+  const mineBox = document.createElement('section');
+  mineBox.className = 'ws-mine';
+  const mineHead = document.createElement('div');
+  mineHead.className = 'ws-mine-head';
+
+  const viewSwitch = document.createElement('div');
+  viewSwitch.className = 'ws-mine-view';
+  const gridBtn = mineIconButton('九宫格', 'grid', 'ws-mine-view-btn');
+  const listBtn = mineIconButton('列表', 'list', 'ws-mine-view-btn');
+  const syncViewBtns = (): void => {
+    gridBtn.classList.toggle('is-active', mineViewMode === 'grid');
+    listBtn.classList.toggle('is-active', mineViewMode === 'list');
+    gridBtn.setAttribute('aria-pressed', String(mineViewMode === 'grid'));
+    listBtn.setAttribute('aria-pressed', String(mineViewMode === 'list'));
+  };
+  const mineGrid = document.createElement('div');
+  mineGrid.className = 'ws-mine-grid';
+  mineGrid.classList.toggle('is-list', mineViewMode === 'list');
+  const reload = (): void => void refreshMineSubmissions(mineGrid);
+  const pick = (mode: MineViewMode): void => {
+    if (mineViewMode === mode) return;
+    mineViewMode = mode;
+    writeMineViewMode(mode);
+    syncViewBtns();
+    mineGrid.classList.toggle('is-list', mode === 'list');
+    reload();
+  };
+  gridBtn.addEventListener('click', () => pick('grid'));
+  listBtn.addEventListener('click', () => pick('list'));
+  syncViewBtns();
+  viewSwitch.append(gridBtn, listBtn);
+
+  const publishBtn = document.createElement('button');
+  publishBtn.type = 'button';
+  publishBtn.className = 'ws-btn ws-btn-primary';
+  setLocalizedText(publishBtn, '投稿当前这只');
+  publishBtn.addEventListener('click', () => void publishPet());
+  mineHead.append(viewSwitch, publishBtn);
+  mineBox.append(mineHead, mineGrid);
+  wrap.appendChild(mineBox);
+  reload();
+
+  if (isAdminMode()) {
+    const adminBox = document.createElement('section');
+    adminBox.className = 'ws-mine ws-admin';
+    const adminHead = document.createElement('div');
+    adminHead.className = 'ws-mine-head';
+    const adminTitle = document.createElement('span');
+    adminTitle.className = 'ws-group-title';
+    setLocalizedText(adminTitle, '全部投稿');
+    const refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'ws-btn ws-btn-ghost';
+    setLocalizedText(refreshBtn, '刷新列表');
+    const adminList = document.createElement('div');
+    adminList.className = 'ws-admin-list';
+    const load = (): void => void refreshAdminSubmissions(adminList);
+    refreshBtn.addEventListener('click', load);
+    adminHead.append(adminTitle, refreshBtn);
+    adminBox.append(adminHead, adminList);
+    wrap.appendChild(adminBox);
+    // 面板还没挂到 tabpanels，等下一帧 isConnected 为真再拉 GitHub。
+    requestAnimationFrame(() => load());
+  }
+
+  return wrap;
+}
+
+/** 管理员视图：把 GitHub 所有投稿 Issue 连同真实审核状态列出来。 */
+async function refreshAdminSubmissions(host: HTMLElement): Promise<void> {
+  if (!host.isConnected) return;
+  setLocalizedText(host, '正在读取全部投稿…');
+  try {
+    const rows = await fetchAdminIssues();
+    if (!host.isConnected) return;
+    host.textContent = '';
+    if (!rows.length) {
+      const empty = document.createElement('span');
+      empty.className = 'ws-mine-empty';
+      setLocalizedText(empty, '暂无投稿');
+      host.appendChild(empty);
+      return;
     }
-
-    // 追踪区：有 Issue 链接直接跳并刷新状态；否则贴链接回填，方便后续查看审核进度。
-    const track = document.createElement('span');
-    track.className = 'ws-mine-track';
-    if (record.issueUrl) {
+    for (const issue of rows) {
+      const card = document.createElement('article');
+      card.className = 'ws-admin-card';
+      const num = document.createElement('span');
+      num.className = 'ws-admin-num';
+      num.textContent = `#${issue.number}`;
+      const body = document.createElement('div');
+      body.className = 'ws-admin-body';
+      const title = document.createElement('span');
+      title.className = 'ws-mine-title';
+      title.textContent = issue.title;
+      const meta = document.createElement('span');
+      meta.className = 'ws-mine-meta';
+      const day = plazaDate(issue.createdAt);
+      meta.append(document.createTextNode(`${issue.author} · ${day} · ${issue.comments} `));
+      const commentWord = document.createElement('span');
+      setLocalizedText(commentWord, '条评论');
+      meta.appendChild(commentWord);
+      const status = document.createElement('span');
+      status.className = `ws-mine-status ${ISSUE_STATE_CLASS[issue.state]}`;
+      setLocalizedText(status, ISSUE_STATE_TEXT[issue.state]);
       const link = document.createElement('a');
       link.className = 'ws-mine-link';
-      link.href = record.issueUrl;
+      link.href = issue.htmlUrl;
       link.target = '_blank';
       link.rel = 'noopener,noreferrer';
-      link.textContent = '查看审核进度 ↗';
-      const refresh = document.createElement('button');
-      refresh.type = 'button';
-      refresh.className = 'ws-btn ws-btn-ghost';
-      refresh.textContent = '刷新状态';
-      refresh.addEventListener('click', () => {
-        void applyIssueStatus(status, record.issueUrl!, true);
-      });
-      track.append(link, refresh);
+      setLocalizedText(link, '打开 GitHub Issue ↗');
+      body.append(title, meta, status, link);
+      card.append(num, body);
+      host.appendChild(card);
+    }
+    translateDom(host);
+  } catch (error) {
+    if (!host.isConnected) return;
+    host.textContent = '';
+    const msg = document.createElement('span');
+    msg.className = 'ws-mine-empty';
+    const detail = error instanceof Error ? error.message : '';
+    setLocalizedText(msg, detail ? `读取失败：${detail}` : '读取失败');
+    host.appendChild(msg);
+  }
+}
+
+type MineIconName = 'apply' | 'download' | 'trash' | 'external' | 'refresh' | 'link' | 'grid' | 'list' | 'close';
+
+const MINE_ICON_PATHS: Record<MineIconName, string> = {
+  apply: '<path d="M3.4 8.4 6.4 11.4 12.6 5"/>',
+  download: '<path d="M8 2.6v7"/><path d="M5 7 8 10l3-3"/><path d="M3.2 13h9.6"/>',
+  trash: '<path d="M3.4 4.6h9.2"/><path d="M6.4 4.6V3h3.2v1.6"/><path d="M4.8 4.6l.6 8.4h5.2l.6-8.4"/>',
+  external: '<path d="M9.8 2.6h3.6v3.6"/><path d="M13.4 2.6 7.4 8.6"/><path d="M11.6 9v3.6a.8.8 0 0 1-.8.8H3.6a.8.8 0 0 1-.8-.8V5.2a.8.8 0 0 1 .8-.8H7"/>',
+  refresh: '<path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.7"/><path d="M13.4 2.8v3h-3"/>',
+  link: '<path d="M6.7 9.3a2.5 2.5 0 0 0 3.6 0l1.9-1.9a2.5 2.5 0 0 0-3.6-3.6l-.8.8"/><path d="M9.3 6.7a2.5 2.5 0 0 0-3.6 0L3.8 8.6a2.5 2.5 0 0 0 3.6 3.6l.8-.8"/>',
+  grid: '<rect x="2.6" y="2.6" width="4.6" height="4.6" rx="1"/><rect x="8.8" y="2.6" width="4.6" height="4.6" rx="1"/><rect x="2.6" y="8.8" width="4.6" height="4.6" rx="1"/><rect x="8.8" y="8.8" width="4.6" height="4.6" rx="1"/>',
+  list: '<path d="M2.8 4.2h10.4M2.8 8h10.4M2.8 11.8h10.4"/>',
+  close: '<path d="M4.8 4.8l6.4 6.4M11.2 4.8 4.8 11.2"/>',
+};
+
+/** 卡片上的图标按钮：文字只留 title / aria-label，中英文由 translateDom 处理。 */
+function mineIconButton(
+  label: string,
+  name: MineIconName,
+  className = 'ws-mine-ico-btn',
+): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = className;
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  btn.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MINE_ICON_PATHS[name]}</svg>`;
+  return btn;
+}
+
+/** 一张「我的投稿」卡片。demoTone 有值即示例卡片：不发请求、点了只提示。 */
+function buildMineCard(
+  record: SubmissionRecord,
+  host: HTMLElement,
+  demoTone?: IssueReviewState | 'local',
+): HTMLElement {
+  const isDemo = demoTone !== undefined;
+  const card = document.createElement('article');
+  card.className = isDemo ? 'ws-mine-card is-demo' : 'ws-mine-card';
+
+  // 缩略图放在卡片顶部：图是 168×176，横向小方块里根本看不清猫。
+  const media = document.createElement('span');
+  media.className = 'ws-mine-media';
+  const img = document.createElement('img');
+  img.className = 'ws-card-thumb';
+  img.alt = '';
+  void requestCatThumb(record.skin)
+    .then((url) => {
+      if (!url) return;
+      img.src = url;
+      // .ws-card-thumb 默认 opacity: 0，必须落在 img 上才会淡入（之前加在 media 上，卡片永远是空的）。
+      img.classList.add('is-ready');
+    })
+    .catch(() => {});
+  media.appendChild(img);
+
+  const body = document.createElement('span');
+  body.className = 'ws-mine-body';
+  const title = document.createElement('span');
+  title.className = 'ws-mine-title';
+  title.textContent = record.title;
+  const meta = document.createElement('span');
+  meta.className = 'ws-mine-meta';
+  const day = new Date(record.createdAt);
+  const dayText = Number.isNaN(day.getTime()) ? '' : ` · ${day.getMonth() + 1}/${day.getDate()}`;
+  meta.textContent = `${record.author}${dayText}`;
+
+  const status = document.createElement('span');
+  status.className = 'ws-mine-status';
+  if (demoTone === 'local') {
+    status.classList.add('is-local');
+    setLocalizedText(status, '尚未提交');
+  } else if (demoTone) {
+    status.classList.add(ISSUE_STATE_CLASS[demoTone]);
+    setLocalizedText(status, ISSUE_STATE_SHORT[demoTone]);
+    status.title = ISSUE_STATE_TEXT[demoTone];
+  } else if (record.issueUrl) {
+    status.classList.add(ISSUE_STATE_CLASS.pending);
+    setLocalizedText(status, '正在读取审核状态…');
+    void applyIssueStatus(status, record.issueUrl);
+  } else {
+    status.classList.add('is-local');
+    setLocalizedText(status, '尚未提交');
+  }
+
+  // 追踪区：状态胶囊 + 图标（打开 Issue / 刷新状态）；没 Issue 就点链接图标就地贴链接。
+  const track = document.createElement('span');
+  track.className = 'ws-mine-track';
+  const trackBtns = document.createElement('span');
+  trackBtns.className = 'ws-mine-track-btns';
+  track.append(status, trackBtns);
+  if (isDemo) {
+    if (demoTone === 'local') {
+      trackBtns.appendChild(mineIconButton('绑定', 'link'));
     } else {
+      trackBtns.append(
+        mineIconButton('查看审核进度 ↗', 'external'),
+        mineIconButton('刷新状态', 'refresh'),
+      );
+    }
+  } else if (record.issueUrl) {
+    const link = document.createElement('a');
+    link.className = 'ws-mine-ico-btn';
+    link.href = record.issueUrl;
+    link.target = '_blank';
+    link.rel = 'noopener,noreferrer';
+    link.title = '查看审核进度 ↗';
+    link.setAttribute('aria-label', '查看审核进度 ↗');
+    link.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MINE_ICON_PATHS.external}</svg>`;
+    const refresh = mineIconButton('刷新状态', 'refresh');
+    refresh.addEventListener('click', () => {
+      void applyIssueStatus(status, record.issueUrl!, true);
+    });
+    trackBtns.append(link, refresh);
+  } else {
+    // 默认不摆输入框：点链接图标才把这一行换成输入 + 确认 / 取消。
+    const bind = mineIconButton('绑定', 'link');
+    bind.addEventListener('click', () => {
       const input = document.createElement('input');
       input.type = 'url';
       input.className = 'ws-mine-issue-input';
       input.placeholder = '贴回投稿 Issue 链接';
-      const bind = document.createElement('button');
-      bind.type = 'button';
-      bind.className = 'ws-btn ws-btn-ghost';
-      bind.textContent = '绑定';
-      bind.addEventListener('click', async () => {
+      const confirm = mineIconButton('绑定', 'apply');
+      const cancel = mineIconButton('取消', 'close');
+      const restore = (): void => {
+        track.textContent = '';
+        track.append(status, trackBtns);
+        translateDom(track);
+      };
+      confirm.addEventListener('click', async () => {
         const url = input.value.trim();
-        if (!/^https:\/\/github\.com\//i.test(url)) {
-          toast('请填 GitHub Issue 链接');
+        if (!parseIssueNumber(url)) {
+          toast('请填 GitHub Issue 链接（形如 .../issues/123）');
           return;
         }
         record.issueUrl = url;
@@ -2139,33 +3129,81 @@ async function refreshMineSubmissions(host: HTMLElement): Promise<void> {
         toast('已绑定，点「查看审核进度」就能打开');
         void refreshMineSubmissions(host);
       });
-      track.append(input, bind);
-    }
-
-    const actions = document.createElement('span');
-    actions.className = 'ws-mine-actions';
-    const load = document.createElement('button');
-    load.type = 'button';
-    load.className = 'ws-btn ws-btn-primary';
-    load.textContent = '换上';
-    load.addEventListener('click', () => loadSubmission(record));
-    const save = document.createElement('button');
-    save.type = 'button';
-    save.className = 'ws-btn ws-btn-ghost';
-    save.textContent = '下载';
-    save.addEventListener('click', () => downloadText(record.kspet, fileNameFor(record.title)));
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'ws-btn ws-btn-ghost';
-    remove.textContent = '删除';
-    remove.addEventListener('click', () => {
-      if (!window.confirm(`删除投稿「${record.title}」？`)) return;
-      void deleteSubmission(record.id).then(() => refreshMineSubmissions(host));
+      cancel.addEventListener('click', restore);
+      track.textContent = '';
+      track.append(input, confirm, cancel);
+      translateDom(track);
+      input.focus();
     });
-    actions.append(load, save, remove);
-    body.append(title, meta, status, track, actions);
-    card.append(media, body);
-    host.appendChild(card);
+    trackBtns.appendChild(bind);
+  }
+
+  const actions = document.createElement('span');
+  actions.className = 'ws-mine-actions';
+  const load = mineIconButton('换上', 'apply', 'ws-mine-ico-btn is-primary');
+  load.addEventListener('click', () => loadSubmission(record));
+  const save = mineIconButton('下载', 'download');
+  save.addEventListener('click', () => downloadText(record.kspet, fileNameFor(record.title)));
+  const remove = mineIconButton('删除', 'trash', 'ws-mine-ico-btn is-danger');
+  remove.addEventListener('click', () => {
+    if (!window.confirm(`删除投稿「${record.title}」？`)) return;
+    void deleteSubmission(record.id).then(() => refreshMineSubmissions(host));
+  });
+  actions.append(load, save, remove);
+  body.append(title, meta, track, actions);
+  card.append(media, body);
+
+  if (isDemo) {
+    // 示例卡片只用来看排版：任何点击都拦下来，别真去换肤 / 下载 / 删库。
+    card.addEventListener(
+      'click',
+      (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        toast('这是示例卡片，投稿后这里会显示你自己的投稿');
+      },
+      true,
+    );
+  }
+  return card;
+}
+
+/** 空列表时的两张示例卡：拿真实预设渲染，看的还是真实缩略图。 */
+function demoSubmissionCards(): { record: SubmissionRecord; tone: IssueReviewState | 'local' }[] {
+  const presets = WORKSHOP_PRESETS.slice(0, 2);
+  return presets.map((preset, index) => ({
+    record: {
+      id: `demo-${preset.id}`,
+      title: preset.title,
+      author: '示例作者',
+      tags: preset.tags,
+      createdAt: new Date(Date.now() - (index + 1) * 86_400_000).toISOString(),
+      kspet: '',
+      skin: { ...preset.skin, id: preset.id, name: preset.title, builtin: false },
+      accessoryCount: 0,
+    },
+    tone: index === 0 ? ('published' as const) : ('local' as const),
+  }));
+}
+
+async function refreshMineSubmissions(host: HTMLElement): Promise<void> {
+  const rows = await listSubmissions();
+  if (!host.isConnected) return;
+  host.classList.toggle('is-list', mineViewMode === 'list');
+  host.textContent = '';
+  if (!rows.length) {
+    const hint = document.createElement('p');
+    hint.className = 'ws-mine-demo-hint';
+    setLocalizedText(hint, '还没有投稿，下面先用两张示例卡片看看效果。');
+    host.appendChild(hint);
+    for (const demo of demoSubmissionCards()) {
+      host.appendChild(buildMineCard(demo.record, host, demo.tone));
+    }
+    translateDom(host);
+    return;
+  }
+  for (const record of rows) {
+    host.appendChild(buildMineCard(record, host));
   }
   translateDom(host);
 }
@@ -2180,7 +3218,8 @@ function buildAccessoryPanel(): HTMLElement {
   tabs.className = 'ws-plaza-tabs';
   for (const [view, label, total] of [
     ['gallery', '皮肤广场', WORKSHOP_PRESETS.length + COMMUNITY_PRESETS.length],
-    ['accessories', '饰品广场', ACCESSORIES.length + customAccessories.length],
+    ['preset', '模板', builtinTemplateCount()],
+    ['accessories', '饰品广场', totalAccessories()],
     ['keyboards', '键盘广场', DESK_SKIN_ORDER.length + customDeskRecords.length],
   ] as const) {
     const tab = document.createElement('button');
@@ -2256,7 +3295,7 @@ function buildAccessoryPanel(): HTMLElement {
     anchorBadge.textContent = ANCHOR_LABELS[entry.anchor] ?? entry.anchor;
     const likeBadge = document.createElement('span');
     likeBadge.className = 'ws-acc-badge ws-acc-badge-right';
-    likeBadge.textContent = `♥ ${plazaLikes(entry.id)}`;
+    likeBadge.textContent = `♥ ${plazaLikes(entry.id) + (hasLocalLike(entry.id) ? 1 : 0)}`;
     media.append(img, anchorBadge, likeBadge);
 
     const body = document.createElement('div');
@@ -2268,7 +3307,7 @@ function buildAccessoryPanel(): HTMLElement {
     title.textContent = entry.title;
     const likes = document.createElement('span');
     likes.className = 'ws-acc-likes';
-    likes.textContent = `♥ ${plazaLikes(entry.id)}`;
+    likes.textContent = `♥ ${plazaLikes(entry.id) + (hasLocalLike(entry.id) ? 1 : 0)}`;
     head.append(title, likes);
     const byline = document.createElement('div');
     byline.className = 'ws-card-byline';
@@ -2308,8 +3347,9 @@ function buildAccessoryPanel(): HTMLElement {
     actions.append(crop, download);
     body.append(head, byline, desc, tags, actions);
     card.append(media, body);
+    card.setAttribute('aria-label', `${entry.title} · 点击佩戴或取下`);
     if (accessoriesLayer?.isWorn(entry.id)) card.classList.add('is-worn');
-    card.addEventListener('click', () => {
+    const toggleWorn = (): void => {
       const added = accessoriesLayer?.toggle(entry) ?? false;
       card.classList.toggle('is-worn', added);
       if (added) {
@@ -2317,6 +3357,15 @@ function buildAccessoryPanel(): HTMLElement {
         toast(`戴上了「${entry.title}」`);
       } else if (selectedAccessoryId === entry.id) {
         selectAccessory(null);
+      }
+    };
+    card.addEventListener('click', toggleWorn);
+    card.addEventListener('keydown', (event) => {
+      // 内部「裁剪/下载」按钮的 Enter/Space 不冒泡成整卡切换（问题 9）
+      if (event.target !== card) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        toggleWorn();
       }
     });
     grid.appendChild(card);
@@ -2345,34 +3394,48 @@ function buildAccessoryPanel(): HTMLElement {
     customAnchor.appendChild(option);
   }
   customAnchor.value = accessoryCategory === 'all' ? 'headTop' : accessoryCategory;
+  customHead.append(customTitle, customAnchor);
+
+  // 醒目的上传入口：大号虚线投递区，点击或拖拽都能上传
   const upload = document.createElement('button');
   upload.type = 'button';
-  upload.className = 'ws-btn ws-btn-ghost';
-  upload.textContent = '上传 PNG';
+  upload.className = 'ws-acc-upload';
+  upload.innerHTML = '<span class="ws-acc-upload-ico">＋</span><span class="ws-acc-upload-text"><b>上传 PNG 做饰品</b><small>点击选择，或把白底图片拖到这里</small></span>';
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
   fileInput.accept = 'image/png,image/jpeg,image/webp';
   fileInput.hidden = true;
+  const doUpload = (file: File): void => {
+    upload.classList.add('is-busy');
+    void importCustomAccessory(file, customAnchor.value as CatStickerAnchor).finally(() => {
+      upload.classList.remove('is-busy');
+    });
+  };
   upload.addEventListener('click', () => fileInput.click());
+  upload.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    upload.classList.add('is-over');
+  });
+  upload.addEventListener('dragleave', () => upload.classList.remove('is-over'));
+  upload.addEventListener('drop', (event) => {
+    event.preventDefault();
+    upload.classList.remove('is-over');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) doUpload(file);
+  });
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
     fileInput.value = '';
-    if (!file) return;
-    upload.disabled = true;
-    upload.textContent = '处理中…';
-    void importCustomAccessory(file, customAnchor.value as CatStickerAnchor).finally(() => {
-      upload.disabled = false;
-      upload.textContent = '上传 PNG';
-    });
+    if (file) doUpload(file);
   });
-  customHead.append(customTitle, customAnchor, upload, fileInput);
+
   const customHint = document.createElement('span');
   customHint.className = 'ws-hint';
   customHint.textContent = '白底自动去掉、裁到内容边、最长边 512；图存本机，导出 .kspet 会带上。';
   const customGrid = document.createElement('div');
   customGrid.className = 'ws-acc-grid ws-custom-acc-grid';
   customAccGrid = customGrid;
-  customSection.append(customHead, customHint, customGrid);
+  customSection.append(customHead, upload, fileInput, customHint, customGrid);
 
   const applyCategory = (): void => {
     const query = accessoryQuery.trim().toLowerCase();
@@ -2495,6 +3558,7 @@ async function importCustomAccessory(file: File, anchor: CatStickerAnchor): Prom
     if (!entry) throw new Error('饰品注册失败，再试一次');
     if (!customAccessories.some((item) => item.id === entry.id)) customAccessories.push(entry);
     refreshCustomAccessoryCards();
+    syncCounts();
     accessoriesLayer?.add(entry);
     selectAccessory(entry.id);
     toast(`「${made.title}」已加入图库并戴上`);
@@ -2514,6 +3578,7 @@ async function removeCustomAccessory(entry: AccessoryEntry): Promise<void> {
     card.remove();
   }
   refreshCustomAccessoryCards();
+  syncCounts();
   refreshAccessoryEditor();
   try {
     await deleteCustomAccessory(entry.id);
@@ -2537,6 +3602,7 @@ async function hydrateCustomAccessories(): Promise<void> {
     if (entry) customAccessories.push(entry);
   }
   refreshCustomAccessoryCards();
+  syncCounts();
 }
 
 function refreshWornChips(host: HTMLElement | null = document.querySelector<HTMLDivElement>('#ws-worn')): void {
@@ -2688,14 +3754,22 @@ function step(delta: number): void {
   const next = cursor + delta;
   if (next < 0 || next >= history.length) return;
   cursor = next;
-  const state = JSON.parse(history[cursor]) as { skin?: CatSkinConfig; worn?: PetAccessory[] } | CatSkinConfig;
+  const state = JSON.parse(history[cursor]) as Partial<WorkshopSnapshot> | CatSkinConfig;
   if (state && typeof state === 'object' && 'furColor' in state) {
+    // 旧格式：整只猫的皮肤快照，没有名字/作者/preset（问题 17）
     skin = state as CatSkinConfig;
     worn = [];
   } else {
-    const typed = state as { skin: CatSkinConfig; worn?: PetAccessory[] };
-    skin = typed.skin;
+    const typed = state as Partial<WorkshopSnapshot>;
+    skin = typed.skin ?? skin;
     worn = typed.worn ?? [];
+    // 名字与作者也进撤销栈；老快照缺这些字段时保留当前值，不误清空。
+    if (typeof typed.name === 'string') nameInput.value = typed.name;
+    if (typeof typed.author === 'string') authorInput.value = typed.author;
+    if ('activePresetSlug' in typed) {
+      activePresetSlug = typeof typed.activePresetSlug === 'string' ? typed.activePresetSlug : null;
+    }
+    scheduleDraftSave();
   }
   accessoriesLayer?.set(worn);
   applySkin();
@@ -2754,7 +3828,7 @@ function randomSkin(): void {
   next.eyeScale = 0.8 + Math.random() * 0.5;
   next.bodyChubbiness = 0.88 + Math.random() * 0.28;
   next.tailStripes = Math.random() < 0.5;
-  skin = next;
+  swapPet(next, { keepName: true, keepKeyboard: true, keepBg: true });
   pushHistory();
   applySkin();
   renderPanel();
@@ -2782,6 +3856,14 @@ function buildCurrentKspet(id: string): KspetFile {
   const name = nameInput.value.trim() || '我的小猫';
   const author = authorInput.value.trim();
   const partTextures = paintStarted ? paintStudio.engine.exportPaintedTextures() : undefined;
+  // 超过 512KB 的部位贴图会被 buildKspet 静默丢弃，先提示用户别以为存进去了（问题 22）
+  const dropped = partTextures ? oversizedPartTextureKeys(partTextures) : [];
+  if (dropped.length) toast(`这些部位贴图超过 512KB，未写入文件：${dropped.join('、')}`);
+  // 键盘主题随 .kspet 一起带走：自捏配色带上完整 look，内置主题只带 id（问题 16）。
+  const customDesk = customDeskRecords.find((record) => record.id === keyboardSkin);
+  const deskSkin = customDesk
+    ? { id: customDesk.id, name: customDesk.name, look: customDesk.look }
+    : { id: keyboardSkin };
   return buildKspet({
     name,
     author,
@@ -2789,12 +3871,14 @@ function buildCurrentKspet(id: string): KspetFile {
     accessories: worn,
     partTextures: partTextures && Object.keys(partTextures).length ? partTextures : undefined,
     partTextureOptions: paintStarted ? paintStudio.engine.getOptions() : undefined,
+    deskSkin,
   });
 }
 
-function savePet(): void {
+async function savePet(): Promise<void> {
   const name = nameInput.value.trim() || '我的小猫';
   try {
+    await flushTextureImport();
     const pet = buildCurrentKspet(`custom-${Date.now().toString(36)}`);
     downloadText(serializeKspet(pet), fileNameFor(name));
     toast('保存好了，把文件拖进宠物窗口就能用');
@@ -2805,6 +3889,7 @@ function savePet(): void {
 
 async function publishPet(): Promise<void> {
   try {
+    await flushTextureImport();
     const latest = currentSubmissionInfo();
     const pack = buildPackFromInfo(latest);
     const record: SubmissionRecord = {
@@ -2842,12 +3927,15 @@ function applyImportedKurocat(doc: KurocatRaw): void {
   const next = kurocatToSkin(doc);
   next.id = 'custom-draft';
   next.builtin = false;
-  skin = next;
+  swapPet(next, { keepName: true, keepKeyboard: true, keepBg: true });
   nameInput.value = doc.name?.trim() || next.name;
   authorInput.value = typeof doc.author === 'string' ? doc.author : '';
   pushHistory();
   applySkin();
   renderPanel();
+  // .kurocat 里可能带手绘部位贴图，装进图层引擎让预览和画板都能接着改（问题 14）
+  const resolved = resolveKurocat(doc);
+  trackTextureImport(() => applyPaintedTextures(resolved.partTextures, resolved.partTextureOptions));
   toast(`已导入「${next.name}」，可以接着调`);
 }
 
@@ -2877,17 +3965,24 @@ function importPetText(text: string, filename: string): void {
 
   if (doc.format === 'kspet') {
     try {
+      // 超限贴图会被 parseKspet 静默丢掉，先检测并明确告诉用户哪些部位没进来（问题 22）
+      const dropped = oversizedPartTextureKeys(doc.partTextures);
       const pet = parseKspet(text);
-      skin = { ...pet.skin, id: 'custom-draft', builtin: false };
+      swapPet({ ...pet.skin, id: 'custom-draft', builtin: false }, { keepName: true, keepKeyboard: true, keepBg: true });
       worn = pet.accessories;
       accessoriesLayer?.set(worn);
       nameInput.value = pet.name;
       authorInput.value = pet.author;
       pushHistory();
       applySkin();
+      applyDeskSkinFromPet(pet);
       renderPanel();
-      void applyImportedPetTextures(pet);
-      toast(`已导入「${pet.name}」`);
+      trackTextureImport(() => applyImportedPetTextures(pet));
+      toast(
+        dropped.length
+          ? `已导入「${pet.name}」；这些部位贴图超过 512KB 已跳过：${dropped.join('、')}`
+          : `已导入「${pet.name}」`,
+      );
     } catch (error) {
       toast(error instanceof Error ? error.message : '这个宠物文件读不了');
     }
@@ -2907,20 +4002,8 @@ function toast(message: string): void {
   }, 2400);
 }
 
-$<HTMLButtonElement>('#btn-undo').addEventListener('click', () => {
-  if (currentTab === 'paint') {
-    if (paintStudio.engine.undo()) paintStudio.refresh();
-    return;
-  }
-  step(-1);
-});
-$<HTMLButtonElement>('#btn-redo').addEventListener('click', () => {
-  if (currentTab === 'paint') {
-    if (paintStudio.engine.redo()) paintStudio.refresh();
-    return;
-  }
-  step(1);
-});
+$<HTMLButtonElement>('#btn-undo').addEventListener('click', () => undoActive());
+$<HTMLButtonElement>('#btn-redo').addEventListener('click', () => redoActive());
 $<HTMLButtonElement>('#btn-random').addEventListener('click', randomSkin);
 $<HTMLButtonElement>('#btn-save').addEventListener('click', savePet);
 $<HTMLButtonElement>('#btn-save-foot').addEventListener('click', savePet);
@@ -2941,6 +4024,29 @@ onLangChange(() => {
   syncLangBtn();
   renderPanel();
   translateDom(document);
+});
+
+// —— 右上角产品介绍 / 使用手册下拉 ——
+const helpWrap = $<HTMLDivElement>('#ws-help');
+const helpBtn = $<HTMLButtonElement>('#btn-help');
+const helpPop = $<HTMLDivElement>('#ws-help-pop');
+function setHelpOpen(open: boolean): void {
+  helpPop.hidden = !open;
+  helpBtn.setAttribute('aria-expanded', String(open));
+}
+helpBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  setHelpOpen(helpPop.hidden);
+});
+helpPop.addEventListener('click', (event) => {
+  // 点下载项后收起下拉，避免遮住内容。
+  if ((event.target as Element).closest('a')) setHelpOpen(false);
+});
+document.addEventListener('click', (event) => {
+  if (!helpPop.hidden && !helpWrap.contains(event.target as Node)) setHelpOpen(false);
+});
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !helpPop.hidden) setHelpOpen(false);
 });
 
 importBtn.addEventListener('click', () => fileInput.click());
@@ -2985,18 +4091,29 @@ for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.ws-r
   });
 }
 
-let orbitDrag: { x: number; y: number } | null = null;
+let orbitDrag: { x: number; y: number; startX: number; startY: number; moved: boolean } | null = null;
 canvas3d.addEventListener('pointerdown', (event) => {
   if (!engine3d) return;
-  orbitDrag = { x: event.clientX, y: event.clientY };
+  orbitDrag = { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false };
   canvas3d.setPointerCapture(event.pointerId);
 });
 canvas3d.addEventListener('pointermove', (event) => {
   if (!orbitDrag || !engine3d) return;
+  // 超过阈值才算拖拽旋转，否则抬手时按点击处理。
+  if (Math.abs(event.clientX - orbitDrag.startX) > 4 || Math.abs(event.clientY - orbitDrag.startY) > 4) {
+    orbitDrag.moved = true;
+  }
   engine3d.addOrbitDelta((event.clientX - orbitDrag.x) * 0.32, -(event.clientY - orbitDrag.y) * 0.22);
-  orbitDrag = { x: event.clientX, y: event.clientY };
+  orbitDrag.x = event.clientX;
+  orbitDrag.y = event.clientY;
 });
-canvas3d.addEventListener('pointerup', () => {
+canvas3d.addEventListener('pointerup', (event) => {
+  // 轻点（未拖动）：先拾取饰品进入编辑态，没有命中才走摸头/boop/尾巴等互动反馈。
+  if (orbitDrag && !orbitDrag.moved) {
+    const stickerId = engine3d?.hitTestStickerAtClientPoint(event.clientX, event.clientY);
+    if (stickerId) selectAccessory(stickerId);
+    else engine3d?.onCatTapAtClientPoint(event.clientX, event.clientY);
+  }
   orbitDrag = null;
 });
 canvas3d.addEventListener('pointercancel', () => {
@@ -3011,7 +4128,8 @@ const stageObserver = new ResizeObserver(() => {
 });
 stageObserver.observe(frame);
 $<HTMLButtonElement>('#btn-reset').addEventListener('click', () => {
-  skin = cloneSkin(DEFAULT_SKIN);
+  const next = cloneSkin(DEFAULT_SKIN);
+  swapPet(next);
   worn = [];
   accessoriesLayer?.set([]);
   pushHistory();
@@ -3026,7 +4144,8 @@ for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.ws-t
     if (theme === 'cream' || theme === 'night' || theme === 'mint') applyWorkshopTheme(theme);
   });
 }
-applyWorkshopTheme(readWorkshopTheme());
+// ?theme= 只作本次预览：应用但不写回本机，避免打开分享链接就永久盖掉收件人保存的主题
+applyWorkshopTheme(readWorkshopTheme(), !new URLSearchParams(window.location.search).has('theme'));
 
 $<HTMLButtonElement>('#btn-tour').addEventListener('click', () => {
   startWorkshopTour(true);
@@ -3059,6 +4178,7 @@ const collapsedGroups = readCollapsedGroups();
 function setGroupCollapsed(group: HTMLElement, collapsed: boolean): void {
   group.classList.toggle('is-collapsed', collapsed);
   group.querySelector<HTMLButtonElement>('.ws-nav-title')?.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  positionNavIndicator();
 }
 
 for (const group of Array.from(document.querySelectorAll<HTMLElement>('.ws-nav-group[data-group]'))) {
@@ -3094,11 +4214,14 @@ function switchView(view: string, writeHash = true): void {
   revealGroupFor(view);
   renderPanel();
   tabpanels.scrollTop = 0;
+  // 切页后撤销按钮要反映当前页对应的历史栈（问题 5）
+  syncHistory();
   if (!writeHash) return;
   const url = new URL(window.location.href);
   if (url.hash !== `#/${view}`) {
     url.hash = `/${view}`;
-    window.history.replaceState(null, '', url.toString());
+    // 用 pushState 让页签切换进入浏览器历史，后退能回到上一页（问题 9）
+    window.history.pushState(null, '', url.toString());
   }
 }
 
@@ -3136,7 +4259,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       { title: '1 · 捏猫并取名字', text: '顶栏填「名字」「作者」，模板选底子再调毛色/花纹/脸型/眼睛/尾巴；饰品和键盘配色也能一起带上。', view: 'preset', action: '去挑模板' },
       { title: '2 · 本地先用 / 打包', text: '只想自己玩：点顶栏「保存」下载 .kspet，拖进宠物窗口即可。想投稿：进「投稿包」页填简介并下载 zip。', view: 'pack', action: '打开投稿包' },
       { title: '3 · 提交到 GitHub', text: '点「投稿到广场」会打开投稿表单并填好作品信息，把刚下载的 zip 拖进附件提交即可（需 GitHub 登录）。', view: 'pack', action: '去投稿' },
-      { title: '4 · 追踪审核', text: '审核由管理员在 GitHub 处理，通过后上架广场。提交后把 Issue 链接贴回广场「我的投稿」，就能随时看进度。', view: 'gallery', action: '看我的投稿' },
+      { title: '4 · 追踪审核', text: '审核由管理员在 GitHub 处理，通过后上架广场。提交后把 Issue 链接贴回侧栏「我的投稿」，就能随时看进度。', view: 'mine', action: '看我的投稿' },
     ],
   },
   {
@@ -3174,6 +4297,21 @@ const GUIDE_SECTIONS: GuideSection[] = [
       { title: '2 · 搜一搜、筛一筛', text: '顶部搜索名字/简介/标签，胶囊按标签筛，排序还能让「已换上优先」。', view: 'keyboards', action: '去筛选' },
       { title: '3 · 看它敲键盘', text: '预览区「试玩」能看它敲键盘的 9 个动作，配色会跟着换。', view: 'keyboards', action: '回键盘广场' },
       { title: '4 · 打包分享', text: '键盘配色会写进投稿包；保存 .kspet 时也会把当前键盘主题一起带上。', view: 'pack', action: '去打包' },
+    ],
+  },
+  {
+    id: 'deskcraft',
+    tab: '捏键鼠指南',
+    title: '捏键鼠指南',
+    intro: '键盘鼠标不只是配色：造型、桌垫、分体、腕托、自己的图片都能捏，改一处预览立刻更新。',
+    steps: [
+      { title: '1 · 打开自捏编辑器', text: '侧栏「键盘」进键盘广场，点顶部「自捏键鼠」展开编辑器；右侧大图是实时预览。', view: 'keyboards', action: '去键盘广场' },
+      { title: '2 · 调 8 色与字符', text: '底壳、定位板、键帽、强调键、鼠标外壳/描边、滚轮逐改；「深色字符」切换键帽字色。', view: 'keyboards', action: '去调色' },
+      { title: '3 · 换键鼠形态', text: '「形态与配件」里鼠标有 8 种造型（椭圆、礼物盒、红包、篮球、复古球、饭团、磁带、南瓜），键盘另有 5 种外壳形态（经典、方糖、圆润、复古、超薄）——改的是轮廓，不只是颜色。', view: 'keyboards', action: '去换造型' },
+      { title: '4 · 玩桌垫纹样', text: '10 种程序化纹样任选，或选「无桌垫」；桌垫底色单独调，纹样配色跟着你的强调键走。', view: 'keyboards', action: '去挑桌垫' },
+      { title: '5 · 分体键盘与腕托', text: '勾「分体键盘」变左右分体 + 螺旋线，勾「腕托」加同色托板，2D/3D 都同步。', view: 'keyboards', action: '去试试' },
+      { title: '6 · 上传自己的图片', text: '在「上传自己的图案」里点选或拖进 PNG/JPG/WEBP，会铺满桌垫背景；点「清除图案」还原。', view: 'keyboards', action: '去上传' },
+      { title: '7 · 保存并换上', text: '取个方案名点「保存并换上」，进本机图库；想分享就走投稿包，键盘主题会一起带上。', view: 'pack', action: '去打包' },
     ],
   },
 ];
@@ -3255,30 +4393,74 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !guideRoot.hidden) closeGuide();
 });
 
+// —— 支持作者：左侧栏入口 + 二维码弹窗 ——
+const supportRoot = $<HTMLDivElement>('#ws-support');
+const supportBtn = $<HTMLButtonElement>('#btn-support');
+const supportClose = $<HTMLButtonElement>('#ws-support-close');
 
-window.addEventListener('hashchange', () => {
-  const view = window.location.hash.replace(/^#\/?/, '');
-  if (view && view !== currentTab) switchView(view, false);
+function openSupport(): void {
+  supportRoot.hidden = false;
+  supportBtn.setAttribute('aria-expanded', 'true');
+  translateDom(supportRoot);
+  supportClose.focus();
+}
+
+function closeSupport(): void {
+  supportRoot.hidden = true;
+  supportBtn.setAttribute('aria-expanded', 'false');
+  supportBtn.focus();
+}
+
+supportBtn.addEventListener('click', openSupport);
+supportClose.addEventListener('click', closeSupport);
+supportRoot.addEventListener('click', (event) => {
+  if (event.target === supportRoot) closeSupport();
 });
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !supportRoot.hidden) closeSupport();
+});
+
+
+function syncViewFromLocation(): void {
+  // 后退到无 hash 的地址时，回落到 ?tab= 再回落到默认 fur，别让视图停在旧页签（问题 4）
+  const hashView = window.location.hash.replace(/^#\/?/, '');
+  const tabView = new URLSearchParams(window.location.search).get('tab') ?? '';
+  const candidate = hashView || tabView || 'fur';
+  const view = TABS.some((tab) => tab.id === candidate) ? candidate : 'fur';
+  if (view !== currentTab) switchView(view, false);
+}
+window.addEventListener('hashchange', syncViewFromLocation);
+window.addEventListener('popstate', syncViewFromLocation);
 
 sidebarToggle.addEventListener('click', () => {
   const open = !document.querySelector('.studio-shell')?.classList.contains('is-sidebar-open');
   setSidebarOpen(open);
 });
 sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
+// 新手引导在小屏要展开侧栏才能高亮侧栏项（问题 14）
+window.addEventListener('keyshiba:tour-sidebar', (event) => {
+  const open = (event as CustomEvent<{ open: boolean }>).detail?.open;
+  if (typeof open === 'boolean') setSidebarOpen(open);
+});
 
 for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.ws-chip'))) {
   btn.addEventListener('click', () => {
     const bg = btn.dataset.bg ?? 'cream';
-    frame.className = `ws-canvas-frame bg-${bg}`;
+    // 保留 is-3d：切背景不该让 2D 饰品层盖回 3D 画面（问题 7）
+    frame.className = `ws-canvas-frame bg-${bg}${renderMode === '3d' ? ' is-3d' : ''}`;
     for (const sibling of Array.from(document.querySelectorAll('.ws-chip'))) sibling.classList.remove('active');
     btn.classList.add('active');
+    scheduleDraftSave();
   });
 }
 
 nameInput.addEventListener('change', () => {
   skin.name = nameInput.value.trim() || '我的小猫';
+  // 名字进撤销栈，撤销/重做时和皮肤一起还原（问题 17）。
+  pushHistory();
 });
+
+authorInput.addEventListener('change', () => pushHistory());
 
 canvas.addEventListener('pointerdown', (event) => {
   engine.onCatTapAtClientPoint(event.clientX, event.clientY);
@@ -3318,11 +4500,15 @@ window.addEventListener('keydown', (event) => {
     }
   }
   if (event.key === 'Escape') setSidebarOpen(false);
+  // 输入框里的 Ctrl+Z 交给浏览器自己撤销文本，不要吞掉（问题 8）
+  if (isTypingTarget(event.target)) return;
   if (!(event.ctrlKey || event.metaKey)) return;
   if (event.key.toLowerCase() !== 'z') return;
+  // 画板页的 document 级监听已处理，避免重复撤销
+  if (event.defaultPrevented) return;
   event.preventDefault();
-  if (currentTab === 'paint') return;
-  step(event.shiftKey ? 1 : -1);
+  if (event.shiftKey) redoActive();
+  else undoActive();
 });
 
 accessoriesLayer = new AccessoryLayer(frame, engine, onAccessoriesChanged, (id) => selectAccessory(id));
@@ -3348,6 +4534,9 @@ rigStudio = createRigStudio({
   engine,
   canvas,
   frame,
+  getRenderMode: () => renderMode,
+  getAnchorCanvas: () => (renderMode === '3d' ? canvas3d : canvas),
+  getRigAnchorsScreen: () => engine3d?.getRigAnchorsScreen() ?? [],
   getSkin: () => skin,
   getPartTextures: () => currentPartTextureState(),
   onChange: (patch) => {
@@ -3367,18 +4556,63 @@ rigStudio = createRigStudio({
   },
 });
 
+// 先恢复本机草稿，再让深链参数覆盖（深链是显式意图，优先级更高）。
+restoreDraft();
 // Deep links let QA (and shared links) open a specific pet, tab, background or outfit.
 const params = new URLSearchParams(window.location.search);
+// ?preset= 先铺底子；?pet= 后应用，确保整只猫的分享链优先级最高（问题 18）。
 const presetParam = params.get('preset');
 if (presetParam) {
-  const preset = WORKSHOP_PRESETS.find((item) => item.slug === presetParam || item.id === presetParam);
+  const preset = [...COMMUNITY_PRESETS, ...WORKSHOP_PRESETS].find(
+    (item) => item.slug === presetParam || item.id === presetParam,
+  );
   if (preset) {
-    skin = cloneSkin(preset.skin);
-    skin.id = 'custom-draft';
-    skin.builtin = false;
-    skin.name = preset.title;
+    const next = cloneSkin(preset.skin);
+    next.id = 'custom-draft';
+    next.builtin = false;
+    next.name = preset.title;
+    // 走 swapPet 才会标记 pendingPaintClean：否则 IndexedDB 里的旧手绘会串到这套预设上。
+    swapPet(next, { keepName: true, keepKeyboard: true, keepBg: true });
     nameInput.value = preset.title;
     if (preset.author) authorInput.value = preset.author;
+    activePresetSlug = preset.slug ?? preset.id ?? null;
+    externalSkinSet = true;
+  }
+}
+// 分享整只猫的紧凑深链：?pet= 优先级最高，直接还原皮肤/饰品/键盘/名字。
+const petParam = params.get('pet');
+if (petParam) {
+  try {
+    const norm = petParam.replace(/-/g, '+').replace(/_/g, '/');
+    const binary = atob(norm);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const shared = JSON.parse(new TextDecoder().decode(bytes)) as {
+      n?: string; a?: string; s?: CatSkinConfig; w?: PetAccessory[]; k?: string; g?: string;
+    };
+    if (shared.s && typeof shared.s === 'object') {
+      const next = cloneSkin(shared.s);
+      next.id = 'custom-draft';
+      next.builtin = false;
+      swapPet(next, { keepName: true, keepKeyboard: true, keepBg: true });
+      if (typeof shared.n === 'string') nameInput.value = shared.n;
+      if (typeof shared.a === 'string') authorInput.value = shared.a;
+      if (Array.isArray(shared.w)) {
+        worn = shared.w;
+        accessoriesLayer?.set(worn);
+      }
+      if (typeof shared.k === 'string') keyboardSkin = normalizeDeskSkinId(shared.k);
+      // 整只猫覆盖了 ?preset=：只有随包带来的 slug 确实指向已知预设时才恢复点赞种子，否则保持 null。
+      const sharedSeed = typeof shared.g === 'string' ? shared.g : null;
+      const seedPreset = sharedSeed
+        ? [...COMMUNITY_PRESETS, ...WORKSHOP_PRESETS].find(
+            (item) => item.slug === sharedSeed || item.id === sharedSeed,
+          )
+        : undefined;
+      activePresetSlug = seedPreset ? (seedPreset.slug ?? seedPreset.id ?? null) : null;
+      externalSkinSet = true;
+    }
+  } catch {
+    // 坏链忽略，继续走草稿/默认
   }
 }
 const tabParam = params.get('tab');
@@ -3408,30 +4642,67 @@ if (bgParam) {
 const tailParam = params.get('tail');
 if (tailParam === 'default' || tailParam === 'curl' || tailParam === 'plume' || tailParam === 'stub') {
   skin.tailShape = tailParam;
+  // 尾巴深链优先，别让 IndexedDB 里的旧 skin 把尾巴参数覆盖回去。
+  externalSkinSet = true;
 }
 const tailLenParam = params.get('taillen');
 if (tailLenParam) {
   const tailLen = Number.parseFloat(tailLenParam);
-  if (Number.isFinite(tailLen)) skin.tailLengthScale = Math.max(0.6, Math.min(1.4, tailLen));
+  if (Number.isFinite(tailLen)) {
+    skin.tailLengthScale = Math.max(0.6, Math.min(1.4, tailLen));
+    externalSkinSet = true;
+  }
 }
 
+// 深链/草稿已经定下最终状态，立刻落盘一次：之后把一次性深链参数从地址栏清掉也不会丢这只猫。
+saveDraft();
 history = [snapshotState()];
 cursor = 0;
 syncCounts();
 syncHistory();
 applySkin();
+// 自捏键鼠若带上传图案，先解码再上桌，避免刷新后首帧桌垫空白（问题 16）。
+// 首次 setDeskSkin 仍需同步调用让其它状态就位；解码完成后强制重刷桌垫。
+const activeStartupDesk = customDeskRecords.find((record) => record.id === keyboardSkin);
+if (activeStartupDesk?.look.artImage) {
+  const artImage = activeStartupDesk.look.artImage;
+  primeDeskArt(artImage, () => {
+    engine.setDeskSkin(keyboardSkin, keyboardSkin, true);
+    engine3d?.setDeskSkin(keyboardSkin, keyboardSkin, true);
+  });
+}
 engine.setDeskSkin(keyboardSkin, keyboardSkin, false);
 void hydrateCustomAccessories();
 revealGroupFor(currentTab);
 renderPanel();
+requestAnimationFrame(positionNavIndicator);
 syncLangBtn();
 initLangDom();
+// 一次性深链参数已消费并落盘：从地址栏移除，避免刷新时重新覆盖用户编辑（问题 2 / 8）。
+// 保留 #/view（当前页，也是后退历史的一部分）与 ?tab=（视图状态）。
+{
+  const cleaned = new URL(window.location.href);
+  let changed = false;
+  for (const key of ['theme', 'lang', 'pet', 'preset', 'acc', 'bg', 'tail', 'taillen', 'render']) {
+    if (cleaned.searchParams.has(key)) {
+      cleaned.searchParams.delete(key);
+      changed = true;
+    }
+  }
+  if (changed) window.history.replaceState(null, '', cleaned.toString());
+}
 syncHistory();
 engine.start();
 requestAnimationFrame(() => engine.resize());
 maybeStartWorkshopTour();
 if (params.get('render') === '3d') void setRenderMode('3d');
 window.addEventListener('beforeunload', () => {
+  // 立即落盘草稿与画板工程，避免 250/650ms 防抖还没触发就关页面丢内容。
+  window.clearTimeout(draftSaveTimer);
+  // 只有本页确有未落盘编辑才强制写；空标签 force 写会反盖另一标签更新的草稿。
+  if (draftDirty) saveDraft(true);
+  // 画板没启动过就别落盘：此时引擎里只有空白「图层 1」，会覆盖用户已有手绘。
+  if (paintStarted) void paintStudio.engine.saveNow();
   stageObserver.disconnect();
   accessoriesLayer?.destroy();
   rigStudio?.destroy();
