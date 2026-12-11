@@ -1,0 +1,76 @@
+name: 🐱 投稿皮肤到广场
+description: 分享你捏的 KeyShiba 小猫，管理员审核通过后上架广场
+title: "[投稿] "
+labels: ["submission:pending"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢投稿！请先看一遍下面的说明，填完信息并把**投稿包 ZIP**拖进「附件」框。
+
+        - 投稿包在工坊左侧「投稿包」页点「下载投稿包」生成，里面是 `.kspet` + `meta.json` + 预览图。
+        - 想自己先玩：点顶栏「保存」下载 `.kspet`，拖进宠物窗口即可，投稿不影响本地使用。
+        - 审核通过后作品会进入广场；未通过会在这里回复原因。
+
+  - type: input
+    id: title
+    attributes:
+      label: 作品名
+      description: 展示在广场卡片上的名字
+      placeholder: 例如：草莓奶油三花猫
+    validations:
+      required: true
+
+  - type: input
+    id: author
+    attributes:
+      label: 作者昵称
+      description: 展示在广场卡片上的制作者
+      placeholder: 例如：小柴
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 一句话简介
+      description: 最多 180 字，会显示在卡片上
+      placeholder: 粉白软萌三花配浅蓝瞳，支持二创改花斑
+    validations:
+      required: true
+      maxLength: 180
+
+  - type: input
+    id: tags
+    attributes:
+      label: 标签
+      description: 用逗号分隔，1–6 个，例如：三花, 粉色, 日常
+      placeholder: 三花, 粉色, 日常
+    validations:
+      required: true
+
+  - type: dropdown
+    id: confirm
+    attributes:
+      label: 投稿前确认
+      description: 请确认作品是你原创或有二创授权
+      options:
+        - 我是原创作者 / 已获得二创授权
+        - 不确定（管理员会与你确认）
+    validations:
+      required: true
+
+  - type: textarea
+    id: attachment_note
+    attributes:
+      label: 投稿包附件
+      description: 把工坊下载的 `*-submission.zip` 直接拖进下方「附件」区域，或在这里贴网盘链接
+      placeholder: 已拖拽 zip 到下方 / 网盘链接：…
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        提交后你会收到通知。管理员审核期间可以在广场「我的投稿」里查看这条记录，审核结果会回复在此 Issue。

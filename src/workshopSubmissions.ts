@@ -23,6 +23,10 @@ export interface SubmissionRecord {
   /** 卡片缩略图用，避免为每条投稿存一张 PNG。 */
   skin: CatSkinConfig;
   accessoryCount: number;
+  /** 投稿到 GitHub 后的 Issue 链接；用户贴回来后可在「我的投稿」直接跳转看审核进度。 */
+  issueUrl?: string;
+  /** 一句话简介，投稿包与 Issue 表单共用。 */
+  description?: string;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;

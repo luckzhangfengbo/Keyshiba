@@ -2970,6 +2970,53 @@ body {
   white-space: nowrap;
 }
 
+.ws-mine-status {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ws-mine-track {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.ws-mine-link {
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  text-decoration: none;
+}
+
+.ws-mine-link:hover {
+  text-decoration: underline;
+}
+
+.ws-mine-issue-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10.5px;
+}
+
+.ws-mine-track .ws-btn {
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+
 .ws-mine-actions {
   display: flex;
   gap: 5px;
@@ -3502,6 +3549,8 @@ body {
 }
 
 .ws-acc-search {
+  /* 直接挂在纵向容器 .ws-accessories 下，需抵消 .ws-search 的 flex:1 1 140px，否则被纵向撑满 */
+  flex: none;
   width: 100%;
   margin: 2px 0 4px;
 }
@@ -3936,6 +3985,31 @@ body {
   font-weight: 600;
   text-align: right;
   word-break: break-all;
+}
+
+.ws-pack-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+}
+
+.ws-pack-field > span {
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.ws-pack-field textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
 }
 
 .ws-pack-steps {

@@ -1,0 +1,61 @@
+name: Publish approved community submission
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+# 多个投稿同时通过时排队处理，避免同时向 develop 推送产生冲突。
+concurrency:
+  group: community-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.label.name == 'submission:approved'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: develop
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Archive approved submission
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/publish-from-issue.mjs ${{ github.event.issue.number }}
+
+      - name: Validate community
+        run: node scripts/validate-community.mjs
+
+      - name: Rebuild community index
+        run: node scripts/build-community-index.mjs
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add community src/communityIndex.ts
+          if git diff --cached --quiet; then
+            echo "没有新增内容，跳过提交"
+          else
+            git commit -m "feat(community): publish submission #${{ github.event.issue.number }}"
+            git push origin HEAD:develop
+          fi
+
+      - name: Comment and label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment ${{ github.event.issue.number }} --repo ${{ github.repository }} \
+            --body "✅ 已审核通过并上架广场，感谢投稿！作品已归档到 community/，广场随后会自动更新。"
+          gh issue edit ${{ github.event.issue.number }} --repo ${{ github.repository }} \
+            --remove-label "submission:pending" --add-label "submission:published"

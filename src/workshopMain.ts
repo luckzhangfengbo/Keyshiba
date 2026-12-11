@@ -9,6 +9,7 @@ import { makeAccessoryFromFile } from './accessoryMaker';
 import { buildKspet, parseKspet, serializeKspet, type KspetFile, type PetAccessory } from './kspet';
 import { kurocatToSkin, validateKurocat, type KurocatRaw } from './kurocatSpec';
 import { WORKSHOP_PRESETS } from './workshopPresets';
+import { COMMUNITY_PRESETS } from './communityIndex';
 import { AccessoryLayer } from './workshopAccessories';
 import { createActionTrial } from './workshopActions';
 import { DESK_SKIN_ORDER, deskSkins, normalizeDeskSkinId, type DeskSkinId } from './deskSkins';
@@ -547,7 +548,7 @@ function setSidebarOpen(open: boolean): void {
 }
 
 function syncCounts(): void {
-  const presetCount = WORKSHOP_PRESETS.length;
+  const presetCount = WORKSHOP_PRESETS.length + COMMUNITY_PRESETS.length;
   const accessoryCount = ACCESSORIES.length;
   const templateCount = DEFAULT_BUILTIN_CATS.filter(
     (cat) => cat.id !== 'dafeiyu' && cat.morphology !== 'dog',
@@ -931,6 +932,95 @@ function renderPanelInner(): void {
   }
 }
 
+/** 社区仓库：投稿 issue、审核队列与 Pages 广场都在这里。 */
+const COMMUNITY_REPO = 'https://github.com/luckzhangfengbo/Keyshiba';
+const COMMUNITY_API = 'https://api.github.com/repos/luckzhangfengbo/Keyshiba';
+const SUBMISSION_ISSUE_URL = `${COMMUNITY_REPO}/issues/new?template=submit-skin.yml`;
+
+/** 把投稿信息拼进 Issue 正文，表单里已预填 title/body，用户补上附件即可。 */
+function buildIssueBody(info: { title: string; author: string; description: string; tags: string[]; packFile: string }): string {
+  const lines = [
+    `### 作品名\n${info.title}`,
+    `### 作者昵称\n${info.author}`,
+    `### 一句话简介\n${info.description || '（未填写）'}`,
+    `### 标签\n${info.tags.join(', ') || '（未填写）'}`,
+    `### 投稿包附件\n请把工坊下载的 \`${info.packFile}\` 拖到下方输入框，或贴网盘链接。`,
+    `### 原创确认\n我是原创作者 / 已获得二创授权`,
+  ];
+  return lines.join('\n\n');
+}
+
+function openSubmissionIssue(info: { title: string; author: string; description: string; tags: string[]; packFile: string }): string {
+  const params = new URLSearchParams({
+    title: `[投稿] ${info.title}`,
+    body: buildIssueBody(info),
+  });
+  const url = `${SUBMISSION_ISSUE_URL}&${params.toString()}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return url;
+}
+
+// —— 投稿审核状态（读 GitHub 公开 API，无需登录） ——
+type IssueReviewState = 'pending' | 'approved' | 'published' | 'closed' | 'unknown';
+
+const ISSUE_STATE_TEXT: Record<IssueReviewState, string> = {
+  pending: '已提交 · 等待管理员审核',
+  approved: '审核通过 · 即将上架',
+  published: '已上架广场 · 可在广场找到',
+  closed: '已关闭 · 未上架',
+  unknown: '已提交 · 打开链接查看审核进度',
+};
+
+const issueStateCache = new Map<string, { at: number; state: IssueReviewState }>();
+const ISSUE_STATE_TTL = 5 * 60 * 1000;
+
+function parseIssueNumber(url: string): string | null {
+  const match = /^https:\/\/github\.com\/[^/]+\/[^/]+\/issues\/(\d+)/i.exec(url.trim());
+  return match ? match[1]! : null;
+}
+
+async function fetchIssueState(issueUrl: string): Promise<IssueReviewState> {
+  const num = parseIssueNumber(issueUrl);
+  if (!num) return 'unknown';
+  const cached = issueStateCache.get(num);
+  if (cached && Date.now() - cached.at < ISSUE_STATE_TTL) return cached.state;
+  try {
+    const response = await fetch(`${COMMUNITY_API}/issues/${num}`, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (!response.ok) return 'unknown';
+    const data = (await response.json()) as { state?: string; labels?: Array<{ name?: string }> };
+    const labels = new Set((data.labels ?? []).map((label) => String(label.name ?? '')));
+    let state: IssueReviewState;
+    if (labels.has('submission:published')) state = 'published';
+    else if (labels.has('submission:approved')) state = 'approved';
+    else if (data.state === 'closed') state = 'closed';
+    else state = 'pending';
+    issueStateCache.set(num, { at: Date.now(), state });
+    return state;
+  } catch {
+    // 断网、限流或跨域失败时退回通用文案，不影响本地投稿库。
+    return 'unknown';
+  }
+}
+
+/** 写入中文原文后立即扫一遍，让动态追加的状态文案在英文模式下也能翻译。 */
+function setLocalizedText(element: HTMLElement, zh: string): void {
+  element.textContent = zh;
+  translateDom(element);
+}
+
+async function applyIssueStatus(statusEl: HTMLElement, issueUrl: string, force = false): Promise<void> {
+  if (force) {
+    const num = parseIssueNumber(issueUrl);
+    if (num) issueStateCache.delete(num);
+    setLocalizedText(statusEl, '正在读取审核状态…');
+  }
+  const state = await fetchIssueState(issueUrl);
+  if (!statusEl.isConnected) return;
+  setLocalizedText(statusEl, ISSUE_STATE_TEXT[state]);
+}
+
 function plazaDate(iso?: string): string {
   if (!iso) return '2026-12-06';
   const date = new Date(iso);
@@ -996,12 +1086,15 @@ function buildGalleryPanel(): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'ws-gallery ws-plaza ws-skin-plaza';
 
+  // 审核通过的社区投稿排在最前，和 KuroCat 预设共用同一张卡片与筛选逻辑。
+  const plazaPresets = [...COMMUNITY_PRESETS, ...WORKSHOP_PRESETS];
+
   const subbar = document.createElement('div');
   subbar.className = 'ws-plaza-subbar';
   const tabs = document.createElement('div');
   tabs.className = 'ws-plaza-tabs';
   for (const [view, label, total] of [
-    ['gallery', '皮肤广场', WORKSHOP_PRESETS.length],
+    ['gallery', '皮肤广场', plazaPresets.length],
     ['accessories', '饰品广场', ACCESSORIES.length],
     ['keyboards', '键盘广场', DESK_SKIN_ORDER.length + customDeskRecords.length],
   ] as const) {
@@ -1069,7 +1162,7 @@ function buildGalleryPanel(): HTMLElement {
   mineTitle.textContent = '我的投稿';
   const mineHint = document.createElement('span');
   mineHint.className = 'ws-hint';
-  mineHint.textContent = '捏好的猫存在本机广场里';
+  mineHint.textContent = '投稿走 GitHub 审核，通过后才会上架广场';
   const publishBtn = document.createElement('button');
   publishBtn.type = 'button';
   publishBtn.className = 'ws-btn ws-btn-primary';
@@ -1087,7 +1180,8 @@ function buildGalleryPanel(): HTMLElement {
     title: string;
     tags: string[];
   }[] = [];
-  for (const preset of WORKSHOP_PRESETS) {
+  for (const preset of plazaPresets) {
+    const isCommunity = 'previewUrl' in preset || 'issueUrl' in preset;
     const card = document.createElement('article');
     card.className = 'ws-card ws-plaza-card';
     card.title = preset.description || preset.title;
@@ -1099,8 +1193,15 @@ function buildGalleryPanel(): HTMLElement {
     media.className = 'ws-card-media is-loading';
     const thumb = document.createElement('img');
     thumb.className = 'ws-card-thumb';
-    observeCatThumb(thumb, preset.skin);
-    thumb.addEventListener('load', () => media.classList.remove('is-loading'), { once: true });
+    const previewUrl = (preset as { previewUrl?: string }).previewUrl;
+    if (previewUrl) {
+      thumb.src = previewUrl;
+      thumb.addEventListener('load', () => media.classList.remove('is-loading'), { once: true });
+      thumb.addEventListener('error', () => media.classList.remove('is-loading'), { once: true });
+    } else {
+      observeCatThumb(thumb, preset.skin);
+      thumb.addEventListener('load', () => media.classList.remove('is-loading'), { once: true });
+    }
     const keyboard = document.createElement('canvas');
     keyboard.width = 480;
     keyboard.height = 220;
@@ -1115,7 +1216,7 @@ function buildGalleryPanel(): HTMLElement {
     }
     const badgeLeft = document.createElement('span');
     badgeLeft.className = 'ws-card-badge ws-card-badge-left';
-    badgeLeft.textContent = '2.50 互动';
+    badgeLeft.textContent = isCommunity ? '社区投稿' : '2.50 互动';
     const badgeRight = document.createElement('span');
     badgeRight.className = 'ws-card-badge ws-card-badge-right';
     badgeRight.textContent = `有 ${preset.tags.length} 种搭配`;
@@ -1200,7 +1301,7 @@ function buildGalleryPanel(): HTMLElement {
   const tagRow = document.createElement('div');
   tagRow.className = 'ws-tag-chips';
   const tagCounts = new Map<string, number>();
-  for (const preset of WORKSHOP_PRESETS) {
+  for (const preset of plazaPresets) {
     for (const tag of preset.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
   }
   const topTags = Array.from(tagCounts.entries())
@@ -1533,7 +1634,7 @@ function buildKeyboardPanel(): HTMLElement {
   const tabs = document.createElement('div');
   tabs.className = 'ws-plaza-tabs';
   for (const [view, label, count] of [
-    ['gallery', '皮肤广场', WORKSHOP_PRESETS.length],
+    ['gallery', '皮肤广场', WORKSHOP_PRESETS.length + COMMUNITY_PRESETS.length],
     ['accessories', '饰品广场', ACCESSORIES.length],
     ['keyboards', '键盘广场', DESK_SKIN_ORDER.length + customDeskRecords.length],
   ] as const) {
@@ -1786,23 +1887,58 @@ function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/** 当前这只的投稿信息，投稿包 / Issue 表单 / 本地记录共用一套，避免文案漂移。 */
+function currentSubmissionInfo(): {
+  title: string;
+  author: string;
+  description: string;
+  tags: string[];
+  custom: number;
+  preview: string | null;
+  pet: KspetFile;
+} {
+  const pet = buildCurrentKspet(`custom-${Date.now().toString(36)}`);
+  return {
+    title: nameInput.value.trim() || '我的小猫',
+    author: authorInput.value.trim() || tr('匿名铲屎官'),
+    description: (document.querySelector<HTMLTextAreaElement>('#pet-desc')?.value ?? '').trim().slice(0, 180),
+    tags: [pet.skin.pattern ?? '纯色', pet.skin.faceShape ?? '圆脸', pet.skin.tailShape ?? '尾巴'],
+    custom: worn.filter((item) => Boolean(item.png)).length,
+    preview: capturePreview(),
+    pet,
+  };
+}
+
+function buildPackFromInfo(info: ReturnType<typeof currentSubmissionInfo>) {
+  return buildSubmissionPack(
+    {
+      title: info.title,
+      author: info.author,
+      kspet: serializeKspet(info.pet),
+      tags: info.tags,
+      deskSkin: keyboardSkin,
+      accessories: worn.length,
+      customAccessories: info.custom,
+      previewDataUrl: info.preview,
+    },
+    getLang(),
+  );
+}
+
 function buildPackPanel(): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'ws-gallery ws-pack';
 
-  const name = nameInput.value.trim() || '我的小猫';
-  const author = authorInput.value.trim() || tr('匿名铲屎官');
-  const custom = worn.filter((item) => Boolean(item.png)).length;
-  const preview = capturePreview();
+  const info = currentSubmissionInfo();
 
   const list = document.createElement('div');
   list.className = 'ws-pack-list';
   const rows: [string, string][] = [
-    ['名字', name],
-    ['作者', author],
-    ['饰品', `${worn.length} 个（自制 ${custom} 个）`],
+    ['名字', info.title],
+    ['作者', info.author],
+    ['饰品', `${worn.length} 个（自制 ${info.custom} 个）`],
     ['键盘', KEYBOARD_META[keyboardSkin]?.name ?? keyboardSkin],
-    ['预览图', preview ? '有' : '没有'],
+    ['预览图', info.preview ? '有' : '没有'],
   ];
   for (const [label, value] of rows) {
     const row = document.createElement('div');
@@ -1817,12 +1953,24 @@ function buildPackPanel(): HTMLElement {
     list.appendChild(row);
   }
 
+  const descLabel = document.createElement('label');
+  descLabel.className = 'ws-pack-field';
+  const descTitle = document.createElement('span');
+  descTitle.textContent = '一句话简介（投稿卡片上显示）';
+  const desc = document.createElement('textarea');
+  desc.id = 'pet-desc';
+  desc.rows = 2;
+  desc.maxLength = 180;
+  desc.placeholder = '例如：粉白软萌三花配浅蓝瞳，支持二创改花斑';
+  desc.value = info.description;
+  descLabel.append(descTitle, desc);
+
   const steps = document.createElement('ol');
   steps.className = 'ws-pack-steps';
   for (const text of [
-    '点下面的按钮，下载一份 .zip。',
-    '里面是 `.kspet`（换装）、`meta.json`（卡片信息）、`README.txt`，有预览图时还会带 `preview.png`。',
-    '把 zip 发到社区仓库或直接发给朋友，对方拖 `.kspet` 进宠物窗口就能用。',
+    '点「下载投稿包」，里面是 .kspet（换装）、meta.json（卡片信息）、README.txt，有预览图还会带 preview.png。',
+    '点「投稿到广场」会打开 GitHub 投稿表单并把作品信息填好——把刚下载的 zip 拖进表单附件，提交即可。',
+    '想自己先用：点顶栏「保存」下载 .kspet，拖进宠物窗口就能换装；投稿走线上审核，不影响本地使用。',
   ]) {
     const item = document.createElement('li');
     item.textContent = text;
@@ -1831,39 +1979,60 @@ function buildPackPanel(): HTMLElement {
 
   const actions = document.createElement('div');
   actions.className = 'ws-pack-actions';
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'ws-btn ws-btn-primary ws-btn-with-ico';
-  btn.textContent = '下载投稿包';
-  btn.addEventListener('click', () => {
+
+  const downloadBtn = document.createElement('button');
+  downloadBtn.type = 'button';
+  downloadBtn.className = 'ws-btn ws-btn-ghost ws-btn-with-ico';
+  downloadBtn.textContent = '① 下载投稿包';
+  downloadBtn.addEventListener('click', () => {
     try {
-      const pet = buildCurrentKspet(`custom-${Date.now().toString(36)}`);
-      const pack = buildSubmissionPack(
-        {
-          title: name,
-          author,
-          kspet: serializeKspet(pet),
-          tags: [pet.skin.pattern ?? '纯色', pet.skin.faceShape ?? '圆脸', pet.skin.tailShape ?? '尾巴'],
-          deskSkin: keyboardSkin,
-          accessories: worn.length,
-          customAccessories: custom,
-          previewDataUrl: capturePreview(),
-        },
-        getLang(),
-      );
+      const pack = buildPackFromInfo(currentSubmissionInfo());
       downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
       toast('投稿包下载好了');
     } catch (error) {
       toast(error instanceof Error ? error.message : '打包失败');
     }
   });
-  actions.appendChild(btn);
+
+  const submitBtn = document.createElement('button');
+  submitBtn.type = 'button';
+  submitBtn.className = 'ws-btn ws-btn-primary ws-btn-with-ico';
+  submitBtn.textContent = '② 投稿到广场';
+  submitBtn.addEventListener('click', async () => {
+    try {
+      const latest = currentSubmissionInfo();
+      const pack = buildPackFromInfo(latest);
+      const record: SubmissionRecord = {
+        id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        title: latest.title,
+        author: latest.author,
+        description: latest.description,
+        tags: latest.tags,
+        createdAt: new Date().toISOString(),
+        kspet: serializeKspet(latest.pet),
+        skin: { ...latest.pet.skin },
+        accessoryCount: worn.length,
+      };
+      await addSubmission(record);
+      openSubmissionIssue({
+        title: latest.title,
+        author: latest.author,
+        description: latest.description,
+        tags: latest.tags,
+        packFile: pack.fileName,
+      });
+      toast('投稿表单已打开：把 zip 拖进附件后提交，提交后把 Issue 链接贴回「我的投稿」即可追踪');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : '投稿失败，请重试');
+    }
+  });
+  actions.append(downloadBtn, submitBtn);
 
   const note = document.createElement('p');
   note.className = 'ws-pack-note';
-  note.textContent = '自制饰品较大时，包会跟着变大；单张 PNG 上限 700 KB。';
+  note.textContent = '自制饰品较大时，包会跟着变大；单张 PNG 上限 700 KB。投稿需 GitHub 登录，审核通过后才会上架广场。';
 
-  wrap.append(list, steps, actions, note);
+  wrap.append(list, descLabel, steps, actions, note);
   return wrap;
 }
 
@@ -1892,7 +2061,7 @@ async function refreshMineSubmissions(host: HTMLElement): Promise<void> {
   if (!rows.length) {
     const empty = document.createElement('span');
     empty.className = 'ws-mine-empty';
-    empty.textContent = '还没有投稿。捏完点右上角「投稿当前这只」，广场里就会多一张自己的卡。';
+    setLocalizedText(empty, '还没有投稿。捏完后在「投稿包」页下载 zip、点「投稿到广场」，审核通过就会上架广场。');
     host.appendChild(empty);
     return;
   }
@@ -1922,6 +2091,57 @@ async function refreshMineSubmissions(host: HTMLElement): Promise<void> {
     const day = new Date(record.createdAt);
     const dayText = Number.isNaN(day.getTime()) ? '' : ` · ${day.toLocaleDateString('zh-CN')}`;
     meta.textContent = `${record.author}${dayText}`;
+
+    const status = document.createElement('span');
+    status.className = 'ws-mine-status';
+    if (record.issueUrl) {
+      setLocalizedText(status, '正在读取审核状态…');
+      void applyIssueStatus(status, record.issueUrl);
+    } else {
+      setLocalizedText(status, '已记录 · 尚未提交到 GitHub');
+    }
+
+    // 追踪区：有 Issue 链接直接跳并刷新状态；否则贴链接回填，方便后续查看审核进度。
+    const track = document.createElement('span');
+    track.className = 'ws-mine-track';
+    if (record.issueUrl) {
+      const link = document.createElement('a');
+      link.className = 'ws-mine-link';
+      link.href = record.issueUrl;
+      link.target = '_blank';
+      link.rel = 'noopener,noreferrer';
+      link.textContent = '查看审核进度 ↗';
+      const refresh = document.createElement('button');
+      refresh.type = 'button';
+      refresh.className = 'ws-btn ws-btn-ghost';
+      refresh.textContent = '刷新状态';
+      refresh.addEventListener('click', () => {
+        void applyIssueStatus(status, record.issueUrl!, true);
+      });
+      track.append(link, refresh);
+    } else {
+      const input = document.createElement('input');
+      input.type = 'url';
+      input.className = 'ws-mine-issue-input';
+      input.placeholder = '贴回投稿 Issue 链接';
+      const bind = document.createElement('button');
+      bind.type = 'button';
+      bind.className = 'ws-btn ws-btn-ghost';
+      bind.textContent = '绑定';
+      bind.addEventListener('click', async () => {
+        const url = input.value.trim();
+        if (!/^https:\/\/github\.com\//i.test(url)) {
+          toast('请填 GitHub Issue 链接');
+          return;
+        }
+        record.issueUrl = url;
+        await addSubmission(record);
+        toast('已绑定，点「查看审核进度」就能打开');
+        void refreshMineSubmissions(host);
+      });
+      track.append(input, bind);
+    }
+
     const actions = document.createElement('span');
     actions.className = 'ws-mine-actions';
     const load = document.createElement('button');
@@ -1943,10 +2163,11 @@ async function refreshMineSubmissions(host: HTMLElement): Promise<void> {
       void deleteSubmission(record.id).then(() => refreshMineSubmissions(host));
     });
     actions.append(load, save, remove);
-    body.append(title, meta, actions);
+    body.append(title, meta, status, track, actions);
     card.append(media, body);
     host.appendChild(card);
   }
+  translateDom(host);
 }
 
 function buildAccessoryPanel(): HTMLElement {
@@ -1958,7 +2179,7 @@ function buildAccessoryPanel(): HTMLElement {
   const tabs = document.createElement('div');
   tabs.className = 'ws-plaza-tabs';
   for (const [view, label, total] of [
-    ['gallery', '皮肤广场', WORKSHOP_PRESETS.length],
+    ['gallery', '皮肤广场', WORKSHOP_PRESETS.length + COMMUNITY_PRESETS.length],
     ['accessories', '饰品广场', ACCESSORIES.length + customAccessories.length],
     ['keyboards', '键盘广场', DESK_SKIN_ORDER.length + customDeskRecords.length],
   ] as const) {
@@ -2583,22 +2804,33 @@ function savePet(): void {
 }
 
 async function publishPet(): Promise<void> {
-  const name = nameInput.value.trim() || '我的小猫';
   try {
-    const pet = buildCurrentKspet(`custom-${Date.now().toString(36)}`);
+    const latest = currentSubmissionInfo();
+    const pack = buildPackFromInfo(latest);
     const record: SubmissionRecord = {
-      id: pet.skin.id,
-      title: name,
-      author: authorInput.value.trim() || '匿名铲屎官',
-      tags: [pet.skin.pattern ?? '纯色', pet.skin.faceShape ?? '圆脸', pet.skin.tailShape ?? '尾巴'],
+      id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      title: latest.title,
+      author: latest.author,
+      description: latest.description,
+      tags: latest.tags,
       createdAt: new Date().toISOString(),
-      kspet: serializeKspet(pet),
-      skin: { ...pet.skin },
+      kspet: serializeKspet(latest.pet),
+      skin: { ...latest.pet.skin },
       accessoryCount: worn.length,
     };
     await addSubmission(record);
-    toast('投稿好了，去「广场」看看');
+    openSubmissionIssue({
+      title: latest.title,
+      author: latest.author,
+      description: latest.description,
+      tags: latest.tags,
+      packFile: pack.fileName,
+    });
+    toast('投稿表单已打开：把 zip 拖进附件提交，再把 Issue 链接贴回「我的投稿」追踪审核');
     if (currentTab === 'gallery') {
+      renderPanel();
+    }
+    if (currentTab === 'pack') {
       renderPanel();
     }
   } catch (error) {
@@ -2899,12 +3131,12 @@ const GUIDE_SECTIONS: GuideSection[] = [
     id: 'publish',
     tab: '投稿指南',
     title: '投稿指南',
-    intro: '从一只素胚猫到能分享出去的作品，照着走一遍就够了。',
+    intro: '捏完就能分享：本地自己用走「保存」，想上架广场走「投稿」，三步就能提审。',
     steps: [
-      { title: '1 · 先取名字和作者', text: '顶栏填「名字」「作者」，投稿后卡片上显示的就是这两个。', view: 'fur', action: '去调外观' },
-      { title: '2 · 捏出自己的猫', text: '模板选底子，再调毛色/花纹/脸型/眼睛/尾巴；想更细用骨架、拆件和画板。', view: 'preset', action: '去挑模板' },
-      { title: '3 · 配饰与键盘', text: '饰品页点一下试戴，键盘广场挑一套键帽配色；白底 PNG 可以在饰品页自捏。', view: 'accessories', action: '去试饰品' },
-      { title: '4 · 投稿或打包', text: '侧栏「投稿」把当前这只送进本地广场；「投稿包」把预览图和数据打成 .zip 分享。', view: 'pack', action: '打开投稿包' },
+      { title: '1 · 捏猫并取名字', text: '顶栏填「名字」「作者」，模板选底子再调毛色/花纹/脸型/眼睛/尾巴；饰品和键盘配色也能一起带上。', view: 'preset', action: '去挑模板' },
+      { title: '2 · 本地先用 / 打包', text: '只想自己玩：点顶栏「保存」下载 .kspet，拖进宠物窗口即可。想投稿：进「投稿包」页填简介并下载 zip。', view: 'pack', action: '打开投稿包' },
+      { title: '3 · 提交到 GitHub', text: '点「投稿到广场」会打开投稿表单并填好作品信息，把刚下载的 zip 拖进附件提交即可（需 GitHub 登录）。', view: 'pack', action: '去投稿' },
+      { title: '4 · 追踪审核', text: '审核由管理员在 GitHub 处理，通过后上架广场。提交后把 Issue 链接贴回广场「我的投稿」，就能随时看进度。', view: 'gallery', action: '看我的投稿' },
     ],
   },
   {

@@ -19,10 +19,30 @@ function directoryIndex(): Plugin {
   };
 }
 
+/** 把审核通过的社区投稿预览图一起发布到站点，供广场卡片显示。 */
+function copyCommunityPreviews(): Plugin {
+  return {
+    name: 'copy-community-previews',
+    closeBundle() {
+      const srcDir = path.resolve(__dirname, 'community');
+      if (!fs.existsSync(srcDir)) return;
+      const destDir = path.resolve(__dirname, 'dist-web/workshop/community');
+      for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const preview = path.join(srcDir, entry.name, 'preview.png');
+        if (!fs.existsSync(preview)) continue;
+        const outDir = path.join(destDir, entry.name);
+        fs.mkdirSync(outDir, { recursive: true });
+        fs.copyFileSync(preview, path.join(outDir, 'preview.png'));
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: '/Keyshiba/workshop/',
   clearScreen: false,
-  plugins: [directoryIndex()],
+  plugins: [directoryIndex(), copyCommunityPreviews()],
   build: {
     target: ['safari13', 'chrome90'],
     assetsInlineLimit: 0,

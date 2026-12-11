@@ -458,6 +458,115 @@ const EN: Record<string, string> = {
   '左后爪': 'Left hind paw',
   '右后爪': 'Right hind paw',
   '清空整组': 'Clear group',
+
+  // —— 投稿 / 捏猫 / 捏饰品 / 键盘 指南（左栏引导） ——
+  '投稿指南': 'Submit guide',
+  '捏完就能分享：本地自己用走「保存」，想上架广场走「投稿」，三步就能提审。':
+    'Ready to share? Use Save for local play, or Publish to send it to the plaza — three steps to review.',
+  '1 · 捏猫并取名字': '1 · Create & name your cat',
+  '顶栏填「名字」「作者」，模板选底子再调毛色/花纹/脸型/眼睛/尾巴；饰品和键盘配色也能一起带上。':
+    'Fill Name and Author up top, pick a template, then tune fur, pattern, face, eyes and tail; accessories and keyboard colors come along too.',
+  '去挑模板': 'Pick a template',
+  '2 · 本地先用 / 打包': '2 · Use locally / bundle',
+  '只想自己玩：点顶栏「保存」下载 .kspet，拖进宠物窗口即可。想投稿：进「投稿包」页填简介并下载 zip。':
+    'Just for yourself: click Save to download a .kspet and drop it into the pet window. To submit: open the Submission pack tab, add a description and download the zip.',
+  '打开投稿包': 'Open pack',
+  '3 · 提交到 GitHub': '3 · Submit on GitHub',
+  '点「投稿到广场」会打开投稿表单并填好作品信息，把刚下载的 zip 拖进附件提交即可（需 GitHub 登录）。':
+    'Publish to plaza opens a prefilled form — drop the zip you just downloaded into the attachment and submit (GitHub sign-in required).',
+  '去投稿': 'Submit now',
+  '4 · 追踪审核': '4 · Track review',
+  '审核由管理员在 GitHub 处理，通过后上架广场。提交后把 Issue 链接贴回广场「我的投稿」，就能随时看进度。':
+    'Admins review on GitHub and approved cats appear in the plaza. Paste your Issue link into My submissions to check progress anytime.',
+  '看我的投稿': 'My submissions',
+  '捏猫指南': 'Cat guide',
+  '这里每一步都会直接跳到对应工具，边看边改。': 'Each step jumps straight to its tool — follow along and edit as you go.',
+  '1 · 选一个底子': '1 · Pick a base',
+  '模板页有 5 只内置角色和社区作品，点卡片就把它的外观载入。':
+    'Templates has 5 built-in characters plus community works; click a card to load its look.',
+  '去模板页': 'Go to templates',
+  '2 · 调毛色与花纹': '2 · Fur & pattern',
+  '「毛色」改主色/耳朵/五官，「花纹」改斑块和条纹，「脸型」「眼睛」「尾巴」继续细分。':
+    'Fur changes base, ears and face; Pattern does patches and stripes; Shape, Eyes and Tail fine-tune the rest.',
+  '去调花纹': 'Edit pattern',
+  '3 · 调骨架': '3 · Adjust the rig',
+  '「骨架」里拖手柄改比例，还能转头看三视图；捏完别忘点撤销可回退。':
+    'Rig lets you drag handles for proportions and turn the head for three views; Undo is always there.',
+  '去调骨架': 'Edit rig',
+  '4 · 精修部位': '4 · Fine-tune parts',
+  '「拆件」把猫拆成 12 块，点一块直接用画笔/填色/吸管改；「画板」有完整图层。':
+    'Parts splits the cat into 12 pieces — click one to paint, fill or eyedropper; Paint has full layers.',
+  '去拆件': 'Open parts',
+  '5 · 保存': '5 · Save',
+  '顶栏「保存」导出 .kspet；下次用侧栏「导入」就能原样带回来。':
+    'Save exports a .kspet; Import in the sidebar brings it back exactly as it was.',
+  '去打包': 'Bundle it',
+  '捏饰品指南': 'Accessory guide',
+  '不用建模：一张白底 PNG 就能做成可爱饰品。': 'No modeling needed: a white-background PNG makes a cute accessory.',
+  '1 · 进饰品页': '1 · Open accessories',
+  '侧栏「饰品」里有四个挂点：头顶、脸部、颈部、尾尖；先选要戴的位置。':
+    'Accessories in the sidebar has four anchors: head top, face, neck and tail tip — pick where it goes first.',
+  '去饰品页': 'Go to accessories',
+  '2 · 试戴现成的': '2 · Try some on',
+  '点卡片试戴 / 再点取下；选中后拖动手柄可以旋转、缩放、微调位置。':
+    'Click a card to wear it, click again to remove; drag handles to rotate, scale and nudge once worn.',
+  '去试戴': 'Try on',
+  '3 · 上传白底 PNG': '3 · Upload a PNG',
+  '在「自制饰品」区选挂点后上传 PNG，工具会自动去底并加进图库。':
+    'In Custom stickers, pick an anchor and upload a PNG — the background is removed and it joins your library.',
+  '去上传': 'Upload now',
+  '4 · 一起打包': '4 · Bundle together',
+  '自捏饰品会跟着这只猫写进投稿包和 .kspet，可以分享给别人。':
+    'Custom stickers are written into the pack and .kspet with this cat, ready to share.',
+  '键盘广场': 'Keyboard plaza',
+  '键盘广场指南': 'Keyboard plaza guide',
+  '挑一套键帽和鼠标配色，猫会在键盘后面一起展示。': 'Pick a keycap and mouse color set — your cat shows up behind the keyboard too.',
+  '1 · 逛键盘广场': '1 · Browse the plaza',
+  '侧栏「键盘」进来，卡片上有键盘大图、配色、标签和「换上这套」。':
+    'Keyboards in the sidebar: cards show a large keyboard, colors, tags and Apply.',
+  '去键盘广场': 'Go to keyboards',
+  '2 · 搜一搜、筛一筛': '2 · Search & filter',
+  '顶部搜索名字/简介/标签，胶囊按标签筛，排序还能让「已换上优先」。':
+    'Search name/description/tag up top, filter with tag pills, and sort by In use first.',
+  '去筛选': 'Filter now',
+  '3 · 看它敲键盘': '3 · Watch it type',
+  '预览区「试玩」能看它敲键盘的 9 个动作，配色会跟着换。':
+    'Try in the preview shows 9 typing actions, with matching colors.',
+  '回键盘广场': 'Back to plaza',
+  '4 · 打包分享': '4 · Bundle & share',
+  '键盘配色会写进投稿包；保存 .kspet 时也会把当前键盘主题一起带上。':
+    'Keyboard colors go into the pack and .kspet saves carry the current theme too.',
+
+  // —— 投稿包 / 我的投稿（阶段一、三新增） ——
+  '一句话简介（投稿卡片上显示）': 'One-line intro (shown on the card)',
+  '例如：粉白软萌三花配浅蓝瞳，支持二创改花斑': 'e.g. Soft pink-and-white calico with blue eyes, remix friendly',
+  '点「下载投稿包」，里面是 .kspet（换装）、meta.json（卡片信息）、README.txt，有预览图还会带 preview.png。':
+    'Click Download pack: .kspet (outfit), meta.json (card info), README.txt, plus preview.png when available.',
+  '点「投稿到广场」会打开 GitHub 投稿表单并把作品信息填好——把刚下载的 zip 拖进表单附件，提交即可。':
+    'Publish to plaza opens a prefilled GitHub form — drop the zip into the attachment and submit.',
+  '想自己先用：点顶栏「保存」下载 .kspet，拖进宠物窗口就能换装；投稿走线上审核，不影响本地使用。':
+    'For local use: Save downloads a .kspet — drop it into the pet window. Submission is reviewed online and never affects local use.',
+  '① 下载投稿包': '① Download pack',
+  '② 投稿到广场': '② Submit to plaza',
+  '投稿表单已打开：把 zip 拖进附件后提交，提交后把 Issue 链接贴回「我的投稿」即可追踪':
+    'Form opened: attach the zip and submit, then paste the Issue link into My submissions to track it',
+  '自制饰品较大时，包会跟着变大；单张 PNG 上限 700 KB。投稿需 GitHub 登录，审核通过后才会上架广场。':
+    'Custom stickers make the pack bigger; each PNG is capped at 700 KB. Submission needs GitHub sign-in, and cats go live only after review.',
+  '还没有投稿。捏完后在「投稿包」页下载 zip、点「投稿到广场」，审核通过就会上架广场。':
+    'No submissions yet. When done, download the zip on the Submission pack tab and click Submit to plaza — approved cats appear in the plaza.',
+  '已提交 · 等待管理员审核': 'Submitted · awaiting admin review',
+  '已记录 · 尚未提交到 GitHub': 'Saved locally · not submitted to GitHub',
+  '查看审核进度 ↗': 'Check review status ↗',
+  '贴回投稿 Issue 链接': 'Paste your Issue link',
+  '绑定': 'Bind',
+  '请填 GitHub Issue 链接': 'Enter a GitHub Issue link',
+  '已绑定，点「查看审核进度」就能打开': 'Linked — click Check review status to open it',
+  '正在读取审核状态…': 'Checking review status…',
+  '审核通过 · 即将上架': 'Approved · going live soon',
+  '已上架广场 · 可在广场找到': 'Published · find it in the plaza',
+  '已关闭 · 未上架': 'Closed · not published',
+  '已提交 · 打开链接查看审核进度': 'Submitted · open the link for review progress',
+  '刷新状态': 'Refresh status',
 };
 
 /** 带变量、没法逐字命中的句子：`{0}` 这类占位按顺序替换。 */
