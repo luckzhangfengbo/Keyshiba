@@ -111,7 +111,7 @@ GITHUB_TOKEN="$(load_token GITHUB_TOKEN)"
 # ---------- 前置检查 ----------
 preflight() {
   for cmd in curl python3 node npm cargo git; do
-    command -v "$cmd" >/dev/null 2>&1 || die "缺少命令: $cmd（检查 PATH 或安装）"
+    command -v "$cmd" >/dev/null 2>&1 || die "缺少命令: ${cmd}（检查 PATH 或安装）"
   done
   # hdiutil 只在 macOS 构建阶段需要；Windows 上传本地现成包时不应拦住。
   if [[ "$SKIP_BUILD" -eq 0 && "$CHECK_ONLY" -eq 0 ]]; then
@@ -119,7 +119,7 @@ preflight() {
   fi
   local pv
   pv="$(python3 -c 'import json;print(json.load(open("package.json"))["version"])')"
-  [[ "$pv" == "$VERSION" ]] || die "package.json 版本是 $pv，与请求的 $VERSION 不一致"
+  [[ "$pv" == "$VERSION" ]] || die "package.json 版本是 ${pv}，与请求的 ${VERSION} 不一致"
   git rev-parse -q --verify "refs/$REF" >/dev/null 2>&1 \
     || git rev-parse -q --verify "refs/tags/$REF" >/dev/null 2>&1 \
     || git rev-parse -q --verify "$REF^{commit}" >/dev/null 2>&1 \
@@ -148,7 +148,7 @@ pack_dmg_manually() {
   local pdir="$1" arch="$2"
   local ddir="$pdir/bundle/dmg" adir="$pdir/bundle/macos"
   local script="$ddir/bundle_dmg.sh"
-  [[ -f "$script" ]] || die "缺少 $script（标准 tauri build 应先生成它）"
+  [[ -f "$script" ]] || die "缺少 ${script}（标准 tauri build 应先生成它）"
   [[ -f "$adir/KeyShiba.app" ]] || die "缺少 $adir/KeyShiba.app"
 
   cleanup_mounts
@@ -189,7 +189,7 @@ build_one() {
 do_build() {
   local orig_branch
   orig_branch="$(git branch --show-current)"
-  log "切到构建节点 $REF（结束后回到 $orig_branch）"
+  log "切到构建节点 ${REF}（结束后回到 ${orig_branch}）"
   git checkout -q "$REF"
   # EXIT trap 保证中途失败也会切回原分支
   trap 'git checkout -q "$orig_branch" 2>/dev/null || true' EXIT
