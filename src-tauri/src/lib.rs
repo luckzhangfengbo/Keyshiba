@@ -35,7 +35,7 @@ pub use win_autostart::{parse_admin_autostart_cli_action, run_admin_autostart_cl
 #[cfg(windows)]
 const WIN7_OFFSCREEN_PARK_POS: i32 = -16000;
 
-use cats::{all_cats, cat_exists, cats_path, sanitize_cat_id, CatSkinConfig};
+use cats::{all_cats, cat_exists, cats_path, delete_custom_cat, sanitize_cat_id, CatSkinConfig};
 use config::{
     config_path, load_settings, normalize_keyboard_layout, normalize_keyboard_orientation,
     normalize_tail_key_ids, normalize_tail_key_mode, save_settings, set_windows_autostart,
@@ -1564,6 +1564,24 @@ fn import_kspet(json: String) -> Result<CatSkinConfig, String> {
 #[tauri::command]
 fn import_kspet_file(path: String) -> Result<CatSkinConfig, String> {
     cats::import_kspet_file(&path)
+}
+
+#[tauri::command]
+fn delete_cat(app: AppHandle, id: String) -> Result<bool, String> {
+    let clean = sanitize_cat_id(&id);
+    let removed = delete_custom_cat(&clean)?;
+    if removed {
+        {
+            let state = app.state::<AppState>();
+            let mut s = state.settings.lock().unwrap();
+            if s.cat_breed == clean && !cat_exists(&clean) {
+                s.cat_breed = "black".to_string();
+                save_settings(&s);
+            }
+        }
+        reload_and_emit_all(&app);
+    }
+    Ok(removed)
 }
 
 #[tauri::command]
@@ -10025,6 +10043,7 @@ pub fn run() {
             get_resolved_locale,
             trim_idle_memory,
             get_cats,
+            delete_cat,
             import_kspet,
             import_kspet_file,
             save_accessory_png,

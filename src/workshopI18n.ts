@@ -1,0 +1,663 @@
+/**
+ * 工坊中英双语。
+ *
+ * 为什么不给每个字面量加 key：工坊的面板是数据驱动的（字段/选项/分区标题都在配置里），
+ * 260 多个中文串散落在配置与 toast 里，逐个改成 key 既容易漏也容易改错。
+ * 这里以中文原文为 key：静态壳在启动时扫一遍，动态面板每次渲染后扫一遍；
+ * 切换语言时按 WeakMap 里存下的原文还原，不会来回翻译。
+ */
+
+export type WorkshopLang = 'zh' | 'en';
+
+const STORAGE_KEY = 'keyshiba.workshop.lang';
+const listeners = new Set<(next: WorkshopLang, prev: WorkshopLang) => void>();
+
+const EN: Record<string, string> = {
+  // —— 外壳 ——
+  '工坊': 'Studio',
+  '创作工具': 'Create',
+  '社区广场': 'Community',
+  '文件': 'Files',
+  '毛色': 'Fur',
+  '花纹': 'Pattern',
+  '脸型': 'Shape',
+  '眼睛': 'Eyes',
+  '尾巴': 'Tail',
+  '骨架': 'Rig',
+  '拆件': 'Parts',
+  '画板': 'Paint',
+  '猫照': 'Photo',
+  '广场': 'Plaza',
+  '饰品': 'Accessories',
+  '模板': 'Templates',
+  '键盘': 'Keyboards',
+  '投稿': 'Publish',
+  '导入': 'Import',
+  '重置': 'Reset',
+  '保存': 'Save',
+  '随机': 'Random',
+  '试玩': 'Try',
+  '名字': 'Name',
+  '作者': 'Author',
+  '预设': 'presets',
+  '实时预览': 'Live preview',
+  '点它 · 摸头 · 敲键盘': 'Tap · pet · type',
+  '暖米': 'Cream',
+  '浅灰': 'Slate',
+  '暗夜': 'Night',
+  '改动实时预览': 'Live preview',
+  '撤销': 'Undo',
+  '重做': 'Redo',
+  '新手引导': 'Guide',
+  '界面皮肤': 'Theme',
+  '暖米皮肤': 'Cream theme',
+  '暗夜皮肤': 'Night theme',
+  '薄荷皮肤': 'Mint theme',
+  '预览引擎': 'Renderer',
+  '展开或收起菜单': 'Toggle menu',
+  '收起或展开': 'Collapse or expand',
+  '给它取个名字': 'Name your cat',
+  '可选': 'Optional',
+  '工坊导航': 'Workshop navigation',
+  '预览背景': 'Preview background',
+  '撤销与重做': 'Undo and redo',
+  '小猫实时预览': 'Live cat preview',
+  '小猫 3D 预览': '3D cat preview',
+  '动作试玩：看它演 9 个动作': 'Action trial: watch 9 moves',
+  '拆件：12 块部位，点一块直接美化': 'Parts: 12 pieces, click one to beautify',
+
+  // —— 面板标题 / 副标题 ——
+  '调整小猫': 'Adjust cat',
+  '主色 · 耳朵 · 五官': 'Base · ears · face',
+  '斑块 · 条纹 · 分布': 'Patches · stripes · layout',
+  '脸型 · 耳朵 · 体型': 'Face · ears · build',
+  '瞳色 · 瞳孔 · 大小': 'Iris · pupil · size',
+  '尾型 · 尾色 · 长度': 'Shape · color · length',
+  '逐块上色 · 图层 · 对称': 'Per-part paint · layers · mirror',
+  '照片铺到画板 · 去白底': 'Photo onto canvas · cut out white',
+  '拆成 12 块 · 点哪改哪': '12 parts · click to edit',
+  '拖点调比例 · 转头三视图': 'Drag handles · head turn views',
+  '社区作品 · 点开即用': 'Community works · one click',
+  '键帽配色 · 点一下换上': 'Keycap colors · click to apply',
+  '四个挂点 · 点戴再点取': 'Four anchors · click to wear',
+  '内置角色 · 一键换装': 'Built-in characters · one click',
+
+  // —— 毛色 / 花纹 / 脸型 / 眼睛 / 尾巴 ——
+  '主毛色': 'Base fur',
+  '次毛色': 'Second fur',
+  '胸腹': 'Chest & belly',
+  '描边': 'Outline',
+  '耳朵': 'Ears',
+  '耳背': 'Ear back',
+  '耳内': 'Ear inner',
+  '四肢与爪': 'Limbs & paws',
+  '手臂': 'Arms',
+  '爪尖': 'Paw tips',
+  '五官': 'Face',
+  '鼻子': 'Nose',
+  '嘴': 'Mouth',
+  '腮红': 'Blush',
+  '胡须': 'Whiskers',
+  '款式': 'Style',
+  '斑块位置': 'Patch layout',
+  '面罩': 'Mask',
+  '额桥': 'Forehead',
+  '侧腹': 'Flanks',
+  '条纹': 'Stripes',
+  '三花块': 'Calico patch',
+  '尾巴花纹': 'Tail pattern',
+  '尾巴条纹': 'Tail stripes',
+  '尾尖毛球': 'Fluffy tip',
+  '头宽': 'Head width',
+  '下颌方度': 'Jaw squareness',
+  '体型': 'Build',
+  '耳型': 'Ear shape',
+  '耳大小': 'Ear size',
+  '耳距': 'Ear spacing',
+  '耳倾': 'Ear tilt',
+  '坐姿': 'Sitting',
+  '腿长': 'Leg length',
+  '瞳色上': 'Iris top',
+  '瞳色下': 'Iris bottom',
+  '瞳孔': 'Pupil',
+  '瞳孔形状': 'Pupil shape',
+  '大小与位置': 'Size & position',
+  '眼睛大小': 'Eye size',
+  '眼距': 'Eye spacing',
+  '眼倾': 'Eye tilt',
+  '半眯': 'Squint',
+  '眼中高光': 'Catchlight',
+  '尾型': 'Tail shape',
+  '尾色': 'Tail color',
+  '尾尖色': 'Tip color',
+  '尾长': 'Tail length',
+
+  // —— 选项 ——
+  '纯色': 'Solid',
+  '双色': 'Bicolor',
+  '燕尾': 'Tuxedo',
+  '虎斑': 'Tabby',
+  '三花': 'Calico',
+  '重点色': 'Pointed',
+  '圆脸': 'Round',
+  '方脸': 'Square',
+  '宽脸': 'Wide',
+  '狐狸': 'Fox',
+  '鹅蛋': 'Oval',
+  '尖耳': 'Pointed',
+  '圆耳': 'Round',
+  '高耳': 'Tall',
+  '小耳': 'Small',
+  '宽耳': 'Wide',
+  '折耳': 'Fold',
+  '垂耳': 'Drop',
+  '椭圆': 'Almond',
+  '圆瞳': 'Round',
+  '竖瞳': 'Slit',
+  '点瞳': 'Dot',
+  '星瞳': 'Star',
+  '常规': 'Straight',
+  '卷尾': 'Curl',
+  '蓬松': 'Plume',
+  '短尾': 'Stub',
+
+  // —— 饰品 ——
+  '头顶': 'Head top',
+  '脸部': 'Face',
+  '颈部': 'Neck',
+  '尾尖': 'Tail tip',
+  '已佩戴': 'Worn',
+  '全部': 'All',
+  '戴上了': 'Wearing',
+  '自制饰品': 'Custom stickers',
+  '自制饰品戴在哪': 'Where does it go',
+  '上传 PNG': 'Upload PNG',
+  '处理中…': 'Processing…',
+  '白底自动去掉、裁到内容边、最长边 512；图存本机，导出 .kspet 会带上。':
+    'White background is removed, image cropped and capped at 512 px; stored locally and embedded in .kspet.',
+  '从图库删除': 'Delete from library',
+  '这个位置还没有自制饰品。': 'No custom sticker at this anchor yet.',
+  '还没有自制饰品：选好位置，上传一张白底 PNG 试试。':
+    'No custom stickers yet: pick an anchor and upload a white-background PNG.',
+  '饰品注册失败，再试一次': "Couldn't register the sticker, try again",
+  '这张图没处理成功': "Couldn't process this image",
+  '本地图库删除失败，刷新后可能还在': "Couldn't delete from the library; it may come back after refresh",
+  '还没戴，去下面挑一个': 'Nothing worn yet — pick one below',
+  '点一下调位置': 'Click to adjust',
+  '跟随': 'Follow',
+  '左右': 'Left/right',
+  '上下': 'Up/down',
+  '大小': 'Scale',
+  '角度': 'Rotation',
+  '归位': 'Reset',
+  '取下': 'Remove',
+  '内置': 'Built-in',
+  '点画面上的贴纸选中': 'Click a sticker to select it',
+  '拖动移动 · 顶部圆点旋转 · 右下圆点缩放 · 方向键微调':
+    'Drag to move · top dot to rotate · corner dot to scale · arrow keys to nudge',
+  '3D 里拖动是转视角：精确调整用下面滑杆，或切回 2D 拖手柄。':
+    'In 3D, dragging orbits the view — use the sliders below, or switch to 2D for handles.',
+
+  // —— 广场 / 模板 / 键盘 ——
+  '搜名字、作者或标签…': 'Search name, author or tag…',
+  '只看纯参数型': 'Parametric only',
+  '广场排序': 'Plaza sort',
+  '默认顺序': 'Default order',
+  '名称 A→Z': 'Name A→Z',
+  '我的投稿': 'My submissions',
+  '捏好的猫存在本机广场里': 'Saved to this device',
+  '投稿当前这只': 'Publish this cat',
+  '近似': 'Close match',
+  '纯参数': 'Parametric',
+  '全部标签': 'All tags',
+  '搜配色、风格…': 'Search color, style…',
+  '键盘广场排序': 'Keyboard sort',
+  '全部风格': 'All styles',
+  '已换上': 'In use',
+  '换上': 'Apply',
+  '下载': 'Download',
+  '删除': 'Delete',
+  '还没戴': 'Not worn',
+
+  // —— 猫照 ——
+  '头': 'Head',
+  '身体': 'Body',
+  '传猫照生成': 'From a photo',
+  '拖入或选择一张猫照片': 'Drop or pick a cat photo',
+  '正面清晰最好；白底 / 纸底会自动去掉，纯本地处理不上传。':
+    'A clear front shot works best; white or paper backgrounds are removed, all processed locally.',
+  '选择照片': 'Choose photo',
+  '拖动平移 · 滚轮缩放': 'Drag to pan · scroll to zoom',
+  '照片铺到哪个部位': 'Which part',
+  '缩放': 'Zoom',
+  '去白底': 'Remove white',
+  '挖眼窗（让引擎眨眼）': 'Cut eye holes (engine blinks)',
+  '眼睛高度': 'Eye height',
+  '换一张': 'Replace',
+  '铺到画板': 'Paint onto canvas',
+  '铺完「头」可切到「身体」，调好位置再铺一次，两层都能在画板里改。':
+    'After the head, switch to the body and place it again — both layers stay editable in Paint.',
+  '请选一张图片（JPG / PNG / WebP）': 'Pick an image (JPG / PNG / WebP)',
+  '照片太大了（上限 12 MB）': 'Photo too large (12 MB max)',
+  '这张图读不出来': "Couldn't read this image",
+  '猫照片': 'Cat photo',
+  '铺…': 'Placing…',
+  '照片没处理成': "Couldn't process the photo",
+  '图层放不下了，先合并一些图层再试': 'Too many layers — merge some and retry',
+  '照片没铺上': "Couldn't place the photo",
+  '请选一张图片（PNG 最好）': 'Pick an image (PNG preferred)',
+  '图片太大了（上限 4 MB）': 'Image too large (4 MB max)',
+  '浏览器不支持图片处理': "This browser can't process images",
+  '这张图去掉白底后是空的': 'Nothing left after removing the white background',
+  '这张图太复杂了，换张小一点的试试': 'This image is too complex — try a smaller one',
+
+  // —— 动作试玩 ——
+  '动作试玩': 'Action trial',
+  '关闭动作试玩': 'Close action trial',
+  '小猫动作预览': 'Cat action preview',
+  '2D 引擎实时演出': 'Live 2D engine',
+  '复制链接': 'Copy link',
+  '链接已复制': 'Link copied',
+  '复制失败，手动拷地址栏吧': 'Copy failed — copy the address bar manually',
+  '这个浏览器不给剪贴板权限': "This browser doesn't allow clipboard access",
+  '♥ 已点赞 1': '♥ Liked 1',
+  '♡ 点赞 0': '♡ Like 0',
+  '摸摸头': 'Head pat',
+  '歪头好奇': 'Curious tilt',
+  '睡觉': 'Sleep',
+  '打盹': 'Doze',
+  '打哈欠': 'Yawn',
+  '伸懒腰': 'Stretch',
+  '舔毛': 'Groom',
+  '踩奶': 'Knead',
+  '戳鼻子': 'Boop nose',
+  '跳过': 'Skip',
+  '上一步': 'Back',
+  '下一步': 'Next',
+  '开始捏': 'Start',
+
+  // —— 投稿包 ——
+  '投稿包': 'Submission pack',
+  '打包当前这只猫，得到一份可直接分享的 .zip：`.kspet` + `meta.json` + 预览图 + 说明。':
+    'Bundle this cat into a shareable .zip: `.kspet`, `meta.json`, preview and README.',
+  '下载投稿包': 'Download pack',
+  '包含内容': 'What is inside',
+  '怎么投稿': 'How to submit',
+  '打包失败': 'Packaging failed',
+  '投稿包下载好了': 'Pack downloaded',
+  '还没有预览图：窗口最小化时画布不重绘，恢复后再打包即可。':
+    'No preview image: the canvas does not redraw while minimized — retry after restoring the window.',
+  '自制饰品较大时，包会跟着变大；单张 PNG 上限 700 KB。':
+    'Custom stickers make the pack bigger; each PNG is capped at 700 KB.',
+  '打包当前这只 · 生成可分享的 .zip': 'Bundle this cat into a shareable .zip',
+  '预览图': 'Preview',
+  '有': 'Yes',
+  '没有': 'No',
+  '点下面的按钮，下载一份 .zip。': 'Click the button below to download a .zip.',
+  '里面是 `.kspet`（换装）、`meta.json`（卡片信息）、`README.txt`，有预览图时还会带 `preview.png`。':
+    'Inside: `.kspet` (the cat), `meta.json` (card info), `README.txt`, plus `preview.png` when available.',
+  '把 zip 发到社区仓库或直接发给朋友，对方拖 `.kspet` 进宠物窗口就能用。':
+    'Share the zip with the community repo or a friend — they just drag the `.kspet` into the pet window.',
+
+  // —— 画板 / 拆件 / 骨架 ——
+  '头与脸': 'Head & face',
+  '左眼': 'Left eye',
+  '右眼': 'Right eye',
+  '左耳': 'Left ear',
+  '右耳': 'Right ear',
+  '后腿': 'Hind legs',
+  '左臂': 'Left arm',
+  '右臂': 'Right arm',
+  '爪与尾': 'Paws & tail',
+  '左爪': 'Left paw',
+  '右爪': 'Right paw',
+  '铅笔': 'Pencil',
+  '毛笔': 'Brush',
+  '柔边': 'Soft',
+  '喷枪': 'Airbrush',
+  '涂抹': 'Smudge',
+  '橡皮': 'Eraser',
+  '填色': 'Fill',
+  '吸管': 'Eyedropper',
+  '拆件画板': 'Parts canvas',
+  '部位': 'Part',
+  '12 块': '12 parts',
+  '左右对称': 'Mirror',
+  '已撤销': 'Undone',
+  '已重做': 'Redone',
+  '铺皮肤底色': 'Fill skin base',
+  '已按当前毛色铺底': 'Base filled with current fur',
+  '导入图片到当前图层': 'Import image to layer',
+  '导入图片': 'Import image',
+  '图层放不下这张图了': 'No room for this image',
+  '这张图片读不出来': "Couldn't read this image",
+  '画笔颜色': 'Brush color',
+  '浮动图片': 'Floating image',
+  '浮动图片缩放': 'Floating scale',
+  '浮动图片旋转': 'Floating rotation',
+  '已去掉相近底色': 'Similar background removed',
+  '贴到图层': 'Stamp to layer',
+  '已贴到图层': 'Stamped onto layer',
+  '取消浮动图片': 'Cancel floating image',
+  '已取消': 'Cancelled',
+  '缩小': 'Zoom out',
+  '恢复适应大小': 'Fit to view',
+  '放大': 'Zoom in',
+  '图层': 'Layers',
+  '新建图层': 'New layer',
+  '复制图层': 'Duplicate layer',
+  '上移一层': 'Move up',
+  '下移一层': 'Move down',
+  '向下合并': 'Merge down',
+  '删除图层': 'Delete layer',
+  '最底层没法再合并': "Bottom layer can't merge",
+  '不透明度': 'Opacity',
+  '修改不透明度': 'Change opacity',
+  '混合': 'Blend',
+  '剪贴': 'Clip',
+  '最底层不能剪贴': "Bottom layer can't clip",
+  '锁透明': 'Lock alpha',
+  '清空本层': 'Clear layer',
+  '填好一块': 'Fill a part',
+  '隐藏图层': 'Hide layer',
+  '显示图层': 'Show layer',
+  '图层名': 'Layer name',
+  '剪': 'Clip',
+  '锁': 'Lock',
+  '混': 'Blend',
+  '头部': 'Head',
+  '拆件舞台': 'Parts stage',
+  '拆开看': 'Exploded view',
+  '点任意一块，进画板单独改；改完回来自动刷新': 'Click a part to edit it in Paint; changes refresh here automatically',
+  '打开画板': 'Open Paint',
+  '12 块部位 · 贴图只影响对应块，其他块保持原样':
+    '12 parts · a texture only affects its own part, the rest stay as-is',
+  '12 块部位 · 当前显示底色；叠色 / 画板精修只改选中的块':
+    '12 parts · showing base colors; tint and Paint only change the selected part',
+  '左转': 'Turn left',
+  '正脸': 'Front',
+  '右转': 'Turn right',
+  '拖小猫身上的橙点改比例': 'Drag the orange handles to change proportions',
+  '恢复默认体型': 'Reset body',
+  '三视图和预览用同一套贴图，转头时花纹错位一眼就能看出来。':
+    'The three views share the same textures as the preview, so misaligned patterns show up immediately when the head turns.',
+  '这个浏览器不支持本地投稿库': "This browser doesn't support the local submission library",
+  '打不开本地投稿库': "Couldn't open the local submission library",
+  '本地投稿库读写失败': 'Local submission library read/write failed',
+  '耳尖': 'Ear tip',
+  '耳长': 'Ear length',
+  '正常': 'Normal',
+  '正片叠底': 'Multiply',
+  '滤色': 'Screen',
+  '叠加': 'Overlay',
+  '匿名铲屎官': 'Anonymous',
+  'by 匿名铲屎官': 'by anonymous',
+  '3D 预览没启动起来，先用 2D 继续捏': "3D preview didn't start — sticking with 2D",
+  '换了一只，喜欢就留下': 'New cat — keep it if you like',
+  '保存好了，把文件拖进宠物窗口就能用': 'Saved — drag the file into the pet window',
+  '保存失败，请重试': 'Save failed, try again',
+  '投稿好了，去「广场」看看': 'Published — check the Plaza',
+  '投稿失败，请重试': 'Publish failed, try again',
+  '文件太大了（上限 8 MB）': 'File too large (8 MB max)',
+  '读取文件失败': "Couldn't read the file",
+  '已经恢复成素胚': 'Back to a plain base',
+  '体型回到默认了': 'Body reset to default',
+  '这条投稿读不了': "Couldn't read this submission",
+  '还没有投稿。捏完点右上角「投稿当前这只」，广场里就会多一张自己的卡。':
+    'No submissions yet. When done, click “Publish this cat” and your card appears in the Plaza.',
+
+  // —— 新手引导 ——
+  '先看左边': 'Start on the left',
+  '毛色、花纹、脸型、画板、广场都在侧栏；分组标题点一下能收起。':
+    'Fur, pattern, shape, paint and the plaza live in the sidebar; click a group title to collapse it.',
+  '整只猫拆成 12 块摆开，点哪块就改哪块，改完回来自动刷新。':
+    'The cat splits into 12 parts — click one to edit, changes refresh here automatically.',
+  '逐块上色、图层、对称、导图片；饰品也能在画面上拖着调位置和角度。':
+    'Paint part by part with layers, mirror and image import; accessories can be dragged right on the canvas.',
+  '拖小猫身上的橙点改比例，右边三视图能查转头接缝。':
+    'Drag the orange handles to change proportions; the three views reveal head-turn seams.',
+  '预览': 'Preview',
+  '点小猫、摸头、敲键盘，它都会回应。': 'Tap the cat, pet its head or type — it reacts.',
+  '2D / 3D': '2D / 3D',
+  '一键切换视角，3D 里还能拖着转一圈。': 'Switch views in one click; in 3D you can drag to orbit.',
+  '保存与投稿': 'Save & publish',
+  '保存成 .kspet 随时导回；想放到广场就点侧栏「投稿」。':
+    'Save as .kspet to import anytime; use Publish in the sidebar to share it.',
+
+  // —— 拆件舞台快捷美化 ——
+  '点一块选中，直接叠色 / 清空，再进画板精修': 'Pick a part to tint or clear it, or open Paint for fine details',
+  '点任意部位进编辑，直接画 / 叠色 / 清空': 'Click any part to edit — draw, tint or clear it',
+  '叠色': 'Tint',
+  '强度': 'Strength',
+  '叠上颜色': 'Apply tint',
+  '清空这块': 'Clear part',
+  '画板精修': 'Fine-tune in Paint',
+  '当前': 'Selected',
+  '图层放不下了': 'No room for another layer',
+  '已叠上一遍颜色': 'Tint applied',
+  '这块已清空': 'Part cleared',
+  '这块已恢复原样': 'Part restored',
+  '← 返回拆件': '← Back to parts',
+  '完整画板': 'Full canvas',
+  '身体组件': 'Body parts',
+  '点任意部位直接画 · 虚线表示部位之间的连接': 'Click any part to draw · dashed lines show how parts connect',
+  '收起提示': 'Dismiss tip',
+  '画笔': 'Pen',
+  '颜色': 'Color',
+  '笔尖': 'Nib',
+  '浓淡': 'Opacity',
+  '+ 导入图片': '+ Import image',
+  '在透明纸上直接画；改动只影响这一块，返回后总览和预览同步刷新':
+    'Draw on the transparent sheet; changes stay on this part and refresh here and in the preview',
+  '12 块部位 · 部位贴图只影响自己那块，其他块保持原样':
+    '12 parts · each texture affects only its own part',
+  '图片已铺到这一块': 'Image placed on this part',
+  '左手臂': 'Left arm',
+  '右手臂': 'Right arm',
+  '坐姿后爪': 'Sitting hind paws',
+  '左后爪': 'Left hind paw',
+  '右后爪': 'Right hind paw',
+  '清空整组': 'Clear group',
+};
+
+/** 带变量、没法逐字命中的句子：`{0}` 这类占位按顺序替换。 */
+const PATTERNS: { re: RegExp; en: string }[] = [
+  { re: /^带进来 (\d+) 张手绘贴图，可以去画板接着改$/, en: 'Brought in {0} painted textures — continue in Paint' },
+  { re: /^调一调 · (.+)$/, en: 'Tune · {0}' },
+  { re: /^饰品(.+)$/, en: 'Accessory: {0}' },
+  { re: /^换上键盘「(.+)」$/, en: 'Apply keyboard “{0}”' },
+  { re: /^键盘换成「(.+)」了$/, en: 'Keyboard switched to “{0}”' },
+  { re: /^换成「(.+)」了，接着调就行$/, en: 'Now “{0}” — keep tuning' },
+  { re: /^已载入「(.+)」$/, en: 'Loaded “{0}”' },
+  { re: /^应用「(.+)」$/, en: 'Apply “{0}”' },
+  { re: /^已换成「(.+)」$/, en: 'Switched to “{0}”' },
+  { re: /^戴上了「(.+)」$/, en: 'Wearing “{0}”' },
+  { re: /^「(.+)」已加入图库并戴上$/, en: '“{0}” saved to the library and worn' },
+  { re: /^已从图库删除「(.+)」$/, en: 'Removed “{0}” from the library' },
+  { re: /^删除投稿「(.+)」？$/, en: 'Delete submission “{0}”?' },
+  { re: /^(\d+) \/ (\d+) 款$/, en: '{0} / {1} cats' },
+  { re: /^(\d+) \/ (\d+) 套$/, en: '{0} / {1} sets' },
+  { re: /^(\d+) 个（自制 (\d+) 个）$/, en: '{0} ({1} custom)' },
+  { re: /^猫照 · (.+)$/, en: 'Photo · {0}' },
+  { re: /^读进来了：(.+)$/, en: 'Loaded: {0}' },
+  { re: /^照片已铺到「(.+)」，接着补画就行$/, en: 'Photo placed on “{0}” — keep painting' },
+  { re: /^by (.+)$/, en: 'by {0}' },
+  { re: /^(.+)画板$/, en: '{0} canvas' },
+  { re: /^笔尖 (\d+)$/, en: 'Nib {0}' },
+  { re: /^浓淡 (\d+)%$/, en: 'Opacity {0}%' },
+  { re: /^容差 (\d+)$/, en: 'Tolerance {0}' },
+  { re: /^最多 (\d+) 层$/, en: '{0} layers max' },
+  { re: /^取到 (#[0-9A-F]+)$/, en: 'Picked {0}' },
+  { re: /^编辑(.+)$/, en: 'Edit {0}' },
+  { re: /^当前：(.+)$/, en: 'Selected: {0}' },
+  { re: /^已导入「(.+)」，可以接着调$/, en: 'Imported “{0}” — keep tuning' },
+  { re: /^已导入「(.+)」$/, en: 'Imported “{0}”' },
+  { re: /^(.+) 不是有效的 JSON$/, en: '{0} is not valid JSON' },
+  { re: /^(.+) 里没有宠物数据$/, en: '{0} has no pet data' },
+  { re: /^(.+) 既不是 \.kurocat 也不是 \.kspet$/, en: '{0} is neither .kurocat nor .kspet' },
+];
+
+function readInitialLang(): WorkshopLang {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get('lang');
+    if (fromUrl === 'en' || fromUrl === 'zh') return fromUrl;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'en' || saved === 'zh') return saved;
+  } catch {
+    /* 隐私模式下读不到就默认中文 */
+  }
+  return 'zh';
+}
+
+let lang: WorkshopLang = readInitialLang();
+
+export function getLang(): WorkshopLang {
+  return lang;
+}
+
+export function onLangChange(cb: (next: WorkshopLang, prev: WorkshopLang) => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+/** 纯字符串翻译（不碰 DOM）；命中不了就原样返回。 */
+export function tr(text: string): string {
+  if (lang === 'zh') return text;
+  const lead = /^\s*/.exec(text)![0];
+  const trail = /\s*$/.exec(text)![0];
+  const key = text.trim();
+  if (!key) return text;
+  const translated = translateKey(key);
+  return translated === null ? text : `${lead}${translated}${trail}`;
+}
+
+function translateKey(key: string): string | null {
+  const exact = EN[key];
+  if (exact !== undefined) return exact;
+
+  // 骨架读数、部位尺寸这类「标签 + 数字」的文本，拆开翻标签，数字原样保留
+  const numeric = /^(.+?) (-?\d+(?:\.\d+)?)$/.exec(key);
+  if (numeric && EN[numeric[1]!]) return `${EN[numeric[1]!]} ${numeric[2]}`;
+  const sized = /^(.+?) · (\d+) × (\d+)$/.exec(key);
+  if (sized && EN[sized[1]!]) return `${EN[sized[1]!]} · ${sized[2]} × ${sized[3]}`;
+
+  for (const { re, en } of PATTERNS) {
+    const match = key.match(re);
+    if (match) {
+      return en.replace(/\{(\d)\}/g, (_, index: string) => match[Number(index) + 1] ?? '');
+    }
+  }
+  return null;
+}
+
+const textOrigins = new WeakMap<Text, string>();
+const attrOrigins = new WeakMap<Element, Record<string, string>>();
+
+const SKIP_SELECTOR = [
+  '.ws-card-title',
+  '.ws-card-author',
+  '.ws-card-tags',
+  '.ws-card-tag',
+  '.wk-name',
+  '.wk-desc',
+  '.ws-acc-name',
+  '.ws-acc-tag',
+  '.ws-card-meta',
+  '.ws-preset-name',
+  '.ws-brand-text',
+  '#toast',
+].join(',');
+
+function shouldSkip(node: Node): boolean {
+  const parent = node.parentElement;
+  if (!parent) return true;
+  if (parent.closest('script,style,canvas,svg')) return true;
+  return Boolean(parent.closest(SKIP_SELECTOR));
+}
+
+function translateTextNode(node: Text): void {
+  const raw = node.nodeValue ?? '';
+  if (!raw.trim()) return;
+  if (lang === 'zh') {
+    const original = textOrigins.get(node);
+    if (original !== undefined) node.nodeValue = original;
+    return;
+  }
+  const key = raw.trim();
+  const translated = translateKey(key);
+  if (translated === null) return;
+  if (!textOrigins.has(node)) textOrigins.set(node, raw);
+  const lead = /^\s*/.exec(raw)![0];
+  const trail = /\s*$/.exec(raw)![0];
+  node.nodeValue = `${lead}${translated}${trail}`;
+}
+
+const ATTRS = ['title', 'placeholder', 'aria-label'] as const;
+
+function translateAttributes(element: Element): void {
+  if (element.closest(SKIP_SELECTOR)) return;
+  let origins = attrOrigins.get(element);
+  for (const attr of ATTRS) {
+    const value = element.getAttribute(attr);
+    if (!value) continue;
+    if (lang === 'zh') {
+      const original = origins?.[attr];
+      if (original !== undefined) element.setAttribute(attr, original);
+      continue;
+    }
+    const next = tr(value);
+    if (next === value) continue;
+    if (!origins) {
+      origins = {};
+      attrOrigins.set(element, origins);
+    }
+    if (origins[attr] === undefined) origins[attr] = value;
+    element.setAttribute(attr, next);
+  }
+}
+
+/** 扫一遍文案：静态壳启动时一次，动态面板每次渲染后一次。 */
+export function translateDom(root: ParentNode = document): void {
+  const walker = document.createTreeWalker(root as Node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const texts: Text[] = [];
+  const elements: Element[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (!shouldSkip(node)) texts.push(node as Text);
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      if (!shouldSkip(node)) elements.push(node as Element);
+    }
+  }
+  for (const text of texts) translateTextNode(text);
+  for (const element of elements) translateAttributes(element);
+}
+
+export function setLang(next: WorkshopLang): void {
+  if (next === lang) return;
+  const prev = lang;
+  lang = next;
+  document.documentElement.lang = next === 'en' ? 'en' : 'zh-CN';
+  try {
+    localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    /* 隐私模式只当次生效 */
+  }
+  translateDom(document);
+  for (const cb of listeners) {
+    try {
+      cb(next, prev);
+    } catch {
+      /* 监听器出错不影响切语言 */
+    }
+  }
+}
+
+export function toggleLang(): WorkshopLang {
+  setLang(lang === 'zh' ? 'en' : 'zh');
+  return lang;
+}
+
+export function initLangDom(): void {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  translateDom(document);
+}

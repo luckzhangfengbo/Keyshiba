@@ -9,9 +9,10 @@ import {
   type CatTailShape,
 } from './catSkins';
 import { formatBubbleForVk, type KeyboardLayoutId, type KeySpec } from './keyboardLayout';
-import { STICKER_BASE_SIZE, stickerImageElement, stickerVisual } from './accessoryArt';
+import { STICKER_BASE_SIZE, ensureStickerPngs, stickerImageElement, stickerVisual } from './accessoryArt';
 import type { PadPoint } from './trackpad';
-import type { CatHitZone, PeekEdge } from './catEngine';
+import type { CatHitZone, PartTextureState, PeekEdge } from './catEngine';
+import { decodePartTextures } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import type { PetInteractionEvent, PetTapZone } from './petInteraction';
 import { catAudio, sampleTailYowlMouth } from './audio';
@@ -4497,6 +4498,7 @@ export class KeyShibaEngine3D {
     const p = resolveFurPalette3D(skin, this.renderStyle);
     this.currentPalette = p;
     this.furSystem.applyPalette(p, skin.spots || []);
+    void this.applySkinPartTextures(skin);
     this.desk.setAccentColors(p.accent, p.accentRight);
     this.setScarfColor(skin.accentColor || p.accent);
     // KeyShiba: 围巾为常驻配饰——选色=固定色，未选色（none）=跟随角色 accent 配色
@@ -4516,12 +4518,7 @@ export class KeyShibaEngine3D {
     this.tuckLineMat.color.set(p.isDarkFur ? '#b2b8c4' : '#7b6e64');
     this.tuckLineMat.opacity = p.isDarkFur ? 0.36 : 0.24;
 
-    const showNose = Boolean(p.nose) && this.currentContour.noseShape !== 'none';
-    this.mouthEnabled = Boolean(p.mouth) && this.currentContour.mouthShape !== 'none';
-    this.faceGroup.visible = showNose || this.mouthEnabled;
-    this.noseMesh.visible = showNose;
-    this.mouthTube.mesh.visible = this.mouthEnabled;
-    this.blepMesh.visible = this.mouthEnabled && this.currentContour.mouthShape === 'blep';
+    this.applyFaceVisibility();
     if (p.nose) this.noseMat.color.set(p.nose);
     if (p.mouth) this.mouthMat.color.set(p.mouth);
     this.eyebrowMat.color.set(p.eyebrow || p.lid);
@@ -4559,6 +4556,61 @@ export class KeyShibaEngine3D {
     // 换肤后套装装扮按新头型/体型重新适配（帽檐高度、包位、尾灯显隐）
     this.rebuildOutfitForSkin();
     this.wakeRendering();
+  }
+
+  /**
+   * 工坊饰品同步：只重建贴纸配件，不重跑整套皮肤材质。
+   * 佩戴 / 取下 / 拖动 / 缩放 / 旋转后调用；2D 与 3D 共用同一份 worn 列表。
+   */
+  public setStickerAccessories(items: CatSticker[]): void {
+    if (!this.currentSkin) return;
+    this.currentSkin = {
+      ...this.currentSkin,
+      accessories: items.slice(0, 8).map((item) => ({ ...item })),
+    };
+    this.applyStickerAccessories(this.currentSkin);
+    this.wakeRendering();
+  }
+
+  private partTexHideNose = false;
+  private partTexHideMouth = false;
+  private manualPartTextures = false;
+  private paintLoadToken = 0;
+
+  /** 贴图画板：把头上身的合成图交给毛发着色器，并按开关让默认鼻/嘴让位。 */
+  public setPartTextures(state: PartTextureState | null): void {
+    this.manualPartTextures = Boolean(state);
+    const textures = state?.textures ?? {};
+    this.furSystem.setPaintTextures(textures.head ?? null, textures.body ?? null);
+    const headPainted = Boolean(textures.head);
+    this.partTexHideNose = headPainted && Boolean(state?.options.hideDefaultNose);
+    this.partTexHideMouth = headPainted && Boolean(state?.options.hideDefaultMouth);
+    this.applyFaceVisibility();
+    this.wakeRendering();
+  }
+
+  /** 皮肤自带贴图（`.kspet` 导入的宠物）：解码后交给毛发着色器。 */
+  private async applySkinPartTextures(skin: CatSkinConfig): Promise<void> {
+    const token = ++this.paintLoadToken;
+    const textures = await decodePartTextures(skin.partTextures);
+    if (token !== this.paintLoadToken || this.manualPartTextures) return;
+    this.furSystem.setPaintTextures(textures.head ?? null, textures.body ?? null);
+    const options = skin.partTextureOptions;
+    this.partTexHideNose = Boolean(textures.head) && options?.hideDefaultNose !== false;
+    this.partTexHideMouth = Boolean(textures.head) && options?.hideDefaultMouth !== false;
+    this.applyFaceVisibility();
+    this.wakeRendering();
+  }
+
+  private applyFaceVisibility(): void {
+    const p = this.currentPalette;
+    const showNose = Boolean(p?.nose) && this.currentContour.noseShape !== 'none' && !this.partTexHideNose;
+    this.mouthEnabled =
+      Boolean(p?.mouth) && this.currentContour.mouthShape !== 'none' && !this.partTexHideMouth;
+    this.faceGroup.visible = showNose || this.mouthEnabled;
+    this.noseMesh.visible = showNose;
+    this.mouthTube.mesh.visible = this.mouthEnabled;
+    this.blepMesh.visible = this.mouthEnabled && this.currentContour.mouthShape === 'blep';
   }
 
   public setRenderStyle(style: RenderStyle3D): void {
@@ -7495,6 +7547,7 @@ export class KeyShibaEngine3D {
   private applyStickerAccessories(skin: CatSkinConfig): void {
     this.clearStickerAccessories();
     const items = skin.id === 'dafeiyu' ? [] : (skin.accessories ?? []).slice(0, 8);
+    ensureStickerPngs(items);
     if (!items.length) return;
     const head = new THREE.Group();
     const tail = new THREE.Group();
@@ -7554,7 +7607,8 @@ export class KeyShibaEngine3D {
       depthTest: false,
       depthWrite: false,
     });
-    material.rotation = (rotationDeg * Math.PI) / 180;
+    // CSS/canvas 的角度是顺时针，Sprite 的 rotation 是逆时针，取负让 2D/3D 转往同一边
+    material.rotation = (-rotationDeg * Math.PI) / 180;
     const sprite = new THREE.Sprite(material);
     const applyScale = () => {
       const aspect = img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 1;

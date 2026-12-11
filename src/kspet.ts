@@ -10,6 +10,12 @@ import type {
   CatTailShape,
 } from './catSkins';
 import type { AccessoryAnchor } from './accessoryCatalog';
+import {
+  PART_TEXTURE_KEYS,
+  PART_TEXTURE_MAX_BYTES,
+  PART_TEXTURE_MAX_DIM,
+  pngInfo,
+} from './kurocatSpec.ts';
 
 /**
  * `.kspet` v1 — self-describing pet package.
@@ -24,7 +30,11 @@ import type { AccessoryAnchor } from './accessoryCatalog';
 
 export const KSPET_FORMAT = 'kspet';
 export const KSPET_VERSION = 1;
-export const KSPET_MAX_BYTES = 64 * 1024;
+/** 手绘部位贴图 + 自制饰品都是 base64 PNG，上限按"整包"给。 */
+export const KSPET_MAX_BYTES = 8 * 1024 * 1024;
+
+/** 单张自制饰品 PNG 的 base64 体积上限（约 512 KB 原图）。 */
+export const KSPET_MAX_ACCESSORY_PNG = 700 * 1024;
 
 export type KspetKind = '2d' | '3d';
 
@@ -35,6 +45,9 @@ export interface PetAccessory {
   offsetY: number;
   scale: number;
   rotation: number;
+  /** 自制饰品：不带前缀的 base64 PNG，优先于 CDN 图。 */
+  png?: string;
+  title?: string;
 }
 
 export interface KspetFile {
@@ -48,6 +61,9 @@ export interface KspetFile {
   homepage?: string;
   skin: CatSkinConfig;
   accessories: PetAccessory[];
+  /** 贴图画板导出的部位贴图：键为 12 个部位名，值为不带前缀的 base64 PNG。 */
+  partTextures?: Record<string, string>;
+  partTextureOptions?: { hideDefaultPupil?: boolean; hideDefaultNose?: boolean; hideDefaultMouth?: boolean };
 }
 
 export class KspetError extends Error {
@@ -257,6 +273,14 @@ export function sanitizeAccessories(raw: unknown): PetAccessory[] {
     const anchor = pickEnum(value.anchor, ANCHORS, 'headTop') as AccessoryAnchor;
     const num = (v: unknown, fallback: number) =>
       typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+    // 自制饰品：只收真 PNG（base64 头 iVBORw0KGgo），并卡住单张体积。
+    const rawPng = typeof value.png === 'string' ? value.png.trim() : '';
+    let png: string | undefined;
+    if (rawPng) {
+      const data = rawPng.startsWith('data:') ? rawPng.slice(rawPng.indexOf(',') + 1) : rawPng;
+      if (data.startsWith('iVBORw0KGgo') && data.length <= KSPET_MAX_ACCESSORY_PNG) png = data;
+    }
+    const title = typeof value.title === 'string' ? value.title.trim().slice(0, 24) : '';
     out.push({
       id,
       anchor,
@@ -264,9 +288,42 @@ export function sanitizeAccessories(raw: unknown): PetAccessory[] {
       offsetY: Math.round(Math.min(120, Math.max(-120, num(value.offsetY, 0))) * 10) / 10,
       scale: Math.round(Math.min(4, Math.max(0.05, num(value.scale, 1))) * 100) / 100,
       rotation: Math.round(Math.min(180, Math.max(-180, num(value.rotation, 0))) * 10) / 10,
+      ...(png ? { png } : {}),
+      ...(title ? { title } : {}),
     });
   }
   return out;
+}
+
+/** 贴图画板的部位贴图：只认 12 个部位名 + 合法 PNG，超限或损坏的部位直接跳过。 */
+export function sanitizePartTextures(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const input = raw as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const key of PART_TEXTURE_KEYS) {
+    const value = input[key];
+    if (typeof value !== 'string' || !value.trim()) continue;
+    const base64 = value.replace(/^data:image\/png;base64,/, '').trim();
+    const info = pngInfo(base64);
+    if (!info || info.bytes > PART_TEXTURE_MAX_BYTES) continue;
+    if (info.width < 1 || info.height < 1 || info.width > PART_TEXTURE_MAX_DIM || info.height > PART_TEXTURE_MAX_DIM) {
+      continue;
+    }
+    out[key] = base64;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function sanitizePartTextureOptions(
+  raw: unknown,
+): { hideDefaultPupil?: boolean; hideDefaultNose?: boolean; hideDefaultMouth?: boolean } | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const input = raw as Record<string, unknown>;
+  const out: { hideDefaultPupil?: boolean; hideDefaultNose?: boolean; hideDefaultMouth?: boolean } = {};
+  if (input.hideDefaultPupil === true) out.hideDefaultPupil = true;
+  if (input.hideDefaultNose === true) out.hideDefaultNose = true;
+  if (input.hideDefaultMouth === true) out.hideDefaultMouth = true;
+  return Object.keys(out).length ? out : undefined;
 }
 
 export function validateKspet(raw: unknown): KspetFile {
@@ -296,12 +353,14 @@ export function validateKspet(raw: unknown): KspetFile {
     homepage: typeof input.homepage === 'string' ? input.homepage.trim().slice(0, 200) : undefined,
     skin,
     accessories: sanitizeAccessories(input.accessories),
+    partTextures: sanitizePartTextures(input.partTextures),
+    partTextureOptions: sanitizePartTextureOptions(input.partTextureOptions),
   };
 }
 
 export function parseKspet(text: string): KspetFile {
   if (typeof text !== 'string' || !text.trim()) throw new KspetError('宠物文件是空的');
-  if (text.length > KSPET_MAX_BYTES * 2) throw new KspetError('宠物文件太大了');
+  if (text.length > KSPET_MAX_BYTES) throw new KspetError('宠物文件太大了');
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -319,6 +378,8 @@ export interface BuildKspetInput {
   kind?: KspetKind;
   skin: CatSkinConfig;
   accessories?: PetAccessory[];
+  partTextures?: Record<string, string>;
+  partTextureOptions?: { hideDefaultPupil?: boolean; hideDefaultNose?: boolean; hideDefaultMouth?: boolean };
 }
 
 export function buildKspet(input: BuildKspetInput): KspetFile {
@@ -335,6 +396,8 @@ export function buildKspet(input: BuildKspetInput): KspetFile {
     createdAt: new Date().toISOString(),
     skin,
     accessories: sanitizeAccessories(input.accessories ?? []),
+    partTextures: sanitizePartTextures(input.partTextures),
+    partTextureOptions: sanitizePartTextureOptions(input.partTextureOptions),
   };
   if (input.homepage?.trim()) pet.homepage = input.homepage.trim().slice(0, 200);
   return pet;
@@ -343,7 +406,7 @@ export function buildKspet(input: BuildKspetInput): KspetFile {
 export function serializeKspet(pet: KspetFile): string {
   const text = JSON.stringify(pet, null, 2);
   if (text.length > KSPET_MAX_BYTES) {
-    throw new KspetError('宠物文件内容过多，请减少斑块或饰品数量');
+    throw new KspetError('宠物文件内容过多，请减少贴图或饰品');
   }
   return text;
 }

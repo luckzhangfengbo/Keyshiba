@@ -676,6 +676,9 @@ function renderBreedPills(): void {
 
   let activeBtn: HTMLButtonElement | null = null;
   for (const cat of catList) {
+    const item = document.createElement('div');
+    item.className = 'breed-item';
+
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'breed-pill';
@@ -693,20 +696,25 @@ function renderBreedPills(): void {
     text.textContent = label;
     btn.appendChild(text);
 
-    if (cat.builtin === false) {
-      const dot = document.createElement('span');
-      dot.className = 'breed-custom-dot';
-      dot.setAttribute('aria-hidden', 'true');
-      dot.textContent = '✦';
-      btn.appendChild(dot);
-    }
-
     const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#F59E42');
     btn.style.setProperty('--pill-accent', accent);
     const isActive = cat.id === settings.catBreed;
     btn.classList.toggle('active', isActive);
     if (isActive) activeBtn = btn;
-    breedPillsEl.appendChild(btn);
+    item.appendChild(btn);
+
+    if (cat.builtin === false) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'breed-delete';
+      del.dataset.delbreed = cat.id;
+      del.title = '删除该角色';
+      del.setAttribute('aria-label', `删除 ${label}`);
+      del.textContent = '×';
+      item.appendChild(del);
+    }
+
+    breedPillsEl.appendChild(item);
   }
 
   if (!breedCollapsed && shouldScrollActiveBreed && activeBtn) {
@@ -714,6 +722,53 @@ function renderBreedPills(): void {
     requestAnimationFrame(() => {
       activeBtn?.scrollIntoView({ block: 'nearest' });
     });
+  }
+}
+
+let pendingDeleteId: string | null = null;
+let pendingDeleteTimer: number | null = null;
+
+function armDeleteCat(id: string, name: string, pill: HTMLButtonElement): void {
+  if (pendingDeleteId === id) {
+    pendingDeleteId = null;
+    if (pendingDeleteTimer !== null) {
+      window.clearTimeout(pendingDeleteTimer);
+      pendingDeleteTimer = null;
+    }
+    pill.classList.remove('is-confirming');
+    void deleteImportedCat(id, name);
+    return;
+  }
+  pendingDeleteId = id;
+  if (pendingDeleteTimer !== null) window.clearTimeout(pendingDeleteTimer);
+  pill.classList.add('is-confirming');
+  setImportStatus(`再点一次删除「${name}」`);
+  pendingDeleteTimer = window.setTimeout(() => {
+    pendingDeleteTimer = null;
+    pendingDeleteId = null;
+    pill.classList.remove('is-confirming');
+    if (importPetStatusEl?.textContent?.startsWith('再点一次删除')) setImportStatus('');
+  }, 3000);
+}
+
+async function deleteImportedCat(id: string, name: string): Promise<void> {
+  if (!inTauriMode) return;
+  try {
+    const removed = await invoke<boolean>('delete_cat', { id });
+    if (!removed) {
+      setImportStatus('这个角色已经不存在了', 'err');
+      return;
+    }
+    catList = catList.filter((c) => c.id !== id);
+    renderBreedPills();
+    if (settings.catBreed === id) {
+      await applySettingsPatch({ catBreed: 'black' });
+    }
+    setImportStatus(`已删除「${name}」`, 'ok');
+  } catch (err) {
+    const message =
+      typeof err === 'string' ? err : err instanceof Error ? err.message : '删除失败';
+    setImportStatus(message, 'err');
   }
 }
 
@@ -2303,6 +2358,17 @@ async function bootstrap(): Promise<void> {
         tailModeAttr === 'off'
       ) {
         void applySettingsPatch({ tailKeyMode: tailModeAttr });
+        return;
+      }
+
+      const delBreedAttr = target.dataset.delbreed;
+      if (delBreedAttr) {
+        const item = target.closest('.breed-item');
+        const pill = item?.querySelector<HTMLButtonElement>('.breed-pill');
+        if (pill) {
+          const cat = catList.find((c) => c.id === delBreedAttr);
+          armDeleteCat(delBreedAttr, cat?.name || delBreedAttr, pill);
+        }
         return;
       }
 

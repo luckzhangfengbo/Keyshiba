@@ -1,6 +1,6 @@
 import type { KeyShibaEngine } from './catEngine';
 import type { AccessoryAnchor, AccessoryEntry } from './accessoryCatalog';
-import { STICKER_BASE_SIZE, stickerEntry, stickerVisual } from './accessoryArt';
+import { STICKER_BASE_SIZE, ensureStickerPngs, stickerEntry, stickerVisual } from './accessoryArt';
 import type { PetAccessory } from './kspet';
 
 /**
@@ -17,10 +17,16 @@ export function accessoryById(id: string): AccessoryEntry | undefined {
   return stickerEntry(id);
 }
 
+interface StickerView {
+  box: HTMLDivElement;
+  img: HTMLImageElement;
+}
+
 export class AccessoryLayer {
   private readonly layer: HTMLDivElement;
-  private readonly views = new Map<string, HTMLImageElement>();
+  private readonly views = new Map<string, StickerView>();
   private items: PetAccessory[] = [];
+  private selectedId: string | null = null;
   private raf = 0;
   private lastPaint = 0;
 
@@ -28,6 +34,7 @@ export class AccessoryLayer {
     private readonly container: HTMLElement,
     private readonly engine: KeyShibaEngine,
     private readonly onChange: () => void,
+    private readonly onSelect?: (id: string) => void,
   ) {
     this.layer = document.createElement('div');
     this.layer.className = 'ws-sticker-layer';
@@ -37,6 +44,16 @@ export class AccessoryLayer {
 
   getItems(): PetAccessory[] {
     return this.items.map((item) => ({ ...item }));
+  }
+
+  get(id: string): PetAccessory | undefined {
+    const item = this.items.find((candidate) => candidate.id === id);
+    return item ? { ...item } : undefined;
+  }
+
+  setSelected(id: string | null): void {
+    this.selectedId = id;
+    this.paint();
   }
 
   isWorn(id: string): boolean {
@@ -60,6 +77,10 @@ export class AccessoryLayer {
 
   add(entry: AccessoryEntry): void {
     if (this.isWorn(entry.id) || this.items.length >= 8) return;
+    // 自制饰品：图就是图鉴条目里的 data URL，顺手把 PNG 存进佩戴项，导出 .kspet 才自带图。
+    const embedded = entry.sourceUrl.startsWith('data:image/png;base64,')
+      ? entry.sourceUrl.slice(entry.sourceUrl.indexOf(',') + 1)
+      : '';
     this.items.push({
       id: entry.id,
       anchor: entry.anchor,
@@ -67,6 +88,7 @@ export class AccessoryLayer {
       offsetY: 0,
       scale: 1,
       rotation: 0,
+      ...(embedded ? { png: embedded, title: entry.title } : {}),
     });
     this.syncViews();
     this.paint();
@@ -76,6 +98,7 @@ export class AccessoryLayer {
   remove(id: string): void {
     const before = this.items.length;
     this.items = this.items.filter((item) => item.id !== id);
+    if (this.selectedId === id) this.selectedId = null;
     if (this.items.length === before) return;
     this.syncViews();
     this.paint();
@@ -85,6 +108,7 @@ export class AccessoryLayer {
   clear(): void {
     if (!this.items.length) return;
     this.items = [];
+    this.selectedId = null;
     this.syncViews();
     this.paint();
     this.onChange();
@@ -95,10 +119,22 @@ export class AccessoryLayer {
     this.layer.remove();
   }
 
+  /** 编辑面板改位置/大小/旋转：只重绘，不推历史（由面板在松手时 commit）。 */
+  update(id: string, patch: Partial<Pick<PetAccessory, 'offsetX' | 'offsetY' | 'scale' | 'rotation'>>): void {
+    const item = this.items.find((candidate) => candidate.id === id);
+    if (!item) return;
+    if (patch.offsetX !== undefined) item.offsetX = Math.max(-120, Math.min(120, patch.offsetX));
+    if (patch.offsetY !== undefined) item.offsetY = Math.max(-120, Math.min(120, patch.offsetY));
+    if (patch.scale !== undefined) item.scale = Math.max(0.05, Math.min(4, patch.scale));
+    if (patch.rotation !== undefined) item.rotation = Math.max(-180, Math.min(180, patch.rotation));
+    this.paint();
+  }
+
   private syncViews(): void {
-    for (const [id, node] of this.views) {
+    ensureStickerPngs(this.items);
+    for (const [id, view] of this.views) {
       if (!this.items.some((item) => item.id === id)) {
-        node.remove();
+        view.box.remove();
         this.views.delete(id);
       }
     }
@@ -106,18 +142,34 @@ export class AccessoryLayer {
       if (this.views.has(item.id)) continue;
       const entry = stickerEntry(item.id);
       if (!entry) continue;
+
+      const box = document.createElement('div');
+      box.className = 'ws-sticker-box';
+      box.dataset.id = item.id;
+
       const img = document.createElement('img');
       img.className = 'ws-sticker';
       img.alt = entry.title;
       img.draggable = false;
       img.crossOrigin = 'anonymous';
       img.src = entry.sourceUrl;
-      img.dataset.id = item.id;
+
+      const rotate = document.createElement('span');
+      rotate.className = 'ws-sticker-handle is-rotate';
+      rotate.title = '拖动旋转';
+
+      const scale = document.createElement('span');
+      scale.className = 'ws-sticker-handle is-scale';
+      scale.title = '拖动缩放';
+
+      box.append(img, rotate, scale);
+
       img.addEventListener('error', () => {
         img.classList.add('is-missing');
         this.onChange();
       });
       img.addEventListener('pointerdown', (event) => this.beginDrag(event, item.id));
+      img.addEventListener('click', () => this.onSelect?.(item.id));
       img.addEventListener('dblclick', () => this.remove(item.id));
       img.addEventListener(
         'wheel',
@@ -126,21 +178,27 @@ export class AccessoryLayer {
           const target = this.items.find((candidate) => candidate.id === item.id);
           if (!target) return;
           target.scale = Math.min(4, Math.max(0.05, target.scale * Math.exp(-event.deltaY * 0.001)));
+          this.paint();
           this.onChange();
         },
         { passive: false },
       );
-      this.views.set(item.id, img);
-      this.layer.appendChild(img);
+
+      rotate.addEventListener('pointerdown', (event) => this.beginRotate(event, item.id));
+      scale.addEventListener('pointerdown', (event) => this.beginScale(event, item.id));
+
+      this.views.set(item.id, { box, img });
+      this.layer.appendChild(box);
     }
   }
 
   private beginDrag(event: PointerEvent, id: string): void {
     event.preventDefault();
     event.stopPropagation();
-    const img = this.views.get(id);
+    this.onSelect?.(id);
+    const view = this.views.get(id);
     const item = this.items.find((candidate) => candidate.id === id);
-    if (!img || !item) return;
+    if (!view || !item) return;
     const rect = this.container.getBoundingClientRect();
     const size = this.engine.getLogicalSize();
     const ratio = rect.width / Math.max(1, size.w);
@@ -148,7 +206,12 @@ export class AccessoryLayer {
     const startY = event.clientY;
     const baseX = item.offsetX;
     const baseY = item.offsetY;
-    img.setPointerCapture(event.pointerId);
+    const img = view.img;
+    try {
+      img.setPointerCapture(event.pointerId);
+    } catch {
+      /* 合成事件下 capture 会抛，靠 window 监听兜底 */
+    }
     img.classList.add('is-dragging');
 
     const move = (moveEvent: PointerEvent) => {
@@ -158,16 +221,84 @@ export class AccessoryLayer {
     };
     const up = () => {
       img.classList.remove('is-dragging');
-      img.removeEventListener('pointermove', move);
-      img.removeEventListener('pointerup', up);
-      img.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       item.offsetX = Math.round(item.offsetX);
       item.offsetY = Math.round(item.offsetY);
       this.onChange();
     };
-    img.addEventListener('pointermove', move);
-    img.addEventListener('pointerup', up);
-    img.addEventListener('pointercancel', up);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+
+  private beginRotate(event: PointerEvent, id: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const item = this.items.find((candidate) => candidate.id === id);
+    const center = item ? this.centerClient(item) : null;
+    if (!item || !center) return;
+    const start = Math.atan2(event.clientY - center.y, event.clientX - center.x);
+    const entryRotation = stickerVisual(item).rotation - item.rotation;
+    const move = (moveEvent: PointerEvent) => {
+      const angle = Math.atan2(moveEvent.clientY - center.y, moveEvent.clientX - center.x);
+      const deg = entryRotation + ((angle - start) * 180) / Math.PI;
+      item.rotation = this.clampRotation(((deg + 180) % 360 + 360) % 360 - 180 - entryRotation);
+      this.paint();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      item.rotation = Math.round(item.rotation);
+      this.paint();
+      this.onChange();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+
+  private beginScale(event: PointerEvent, id: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const item = this.items.find((candidate) => candidate.id === id);
+    const center = item ? this.centerClient(item) : null;
+    if (!item || !center) return;
+    const startDist = Math.max(6, Math.hypot(event.clientX - center.x, event.clientY - center.y));
+    const baseScale = item.scale;
+    const move = (moveEvent: PointerEvent) => {
+      const dist = Math.hypot(moveEvent.clientX - center.x, moveEvent.clientY - center.y);
+      item.scale = Math.min(4, Math.max(0.05, (baseScale * dist) / startDist));
+      this.paint();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      item.scale = Math.round(item.scale * 100) / 100;
+      this.paint();
+      this.onChange();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+
+  private clampRotation(deg: number): number {
+    return Math.max(-180, Math.min(180, deg));
+  }
+
+  /** 贴纸中心的屏幕坐标（手柄旋转/缩放都围着它转）。 */
+  private centerClient(item: PetAccessory): { x: number; y: number } | null {
+    const anchor = this.anchorPoint(item);
+    if (!anchor) return null;
+    const visual = stickerVisual(item);
+    const point = this.engine.logicalToCssPoint(anchor.x + visual.offsetX, anchor.y + visual.offsetY);
+    if (!point) return null;
+    const rect = this.container.getBoundingClientRect();
+    return { x: rect.left + point.x, y: rect.top + point.y };
   }
 
   private anchorPoint(item: PetAccessory): { x: number; y: number } | null {
@@ -194,9 +325,9 @@ export class AccessoryLayer {
     const size = this.engine.getLogicalSize();
     const ratio = rect.width / Math.max(1, size.w);
     for (const item of this.items) {
-      const img = this.views.get(item.id);
+      const view = this.views.get(item.id);
       const visual = stickerVisual(item);
-      if (!img || !visual.entry) continue;
+      if (!view || !visual.entry) continue;
       const anchor = this.anchorPoint(item);
       if (!anchor) continue;
       const point = this.engine.logicalToCssPoint(
@@ -205,10 +336,11 @@ export class AccessoryLayer {
       );
       if (!point) continue;
       const width = BASE_SIZE[visual.anchor] * visual.scale * ratio;
-      img.style.width = `${Math.max(8, width)}px`;
-      img.style.left = `${point.x}px`;
-      img.style.top = `${point.y}px`;
-      img.style.transform = `translate(-50%, -50%) rotate(${visual.rotation}deg)`;
+      view.box.classList.toggle('is-selected', item.id === this.selectedId);
+      view.box.style.width = `${Math.max(8, width)}px`;
+      view.box.style.left = `${point.x}px`;
+      view.box.style.top = `${point.y}px`;
+      view.box.style.transform = `translate(-50%, -50%) rotate(${visual.rotation}deg)`;
     }
   }
 

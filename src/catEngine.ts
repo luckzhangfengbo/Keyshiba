@@ -7,6 +7,7 @@ import {
   formatBubbleForVk,
   resolveKeyByVk,
 } from './keyboardLayout';
+import { tailRestOffsets } from './tailGeometry';
 import {
   resolveKeyboardPalette,
   resolveMousePalette,
@@ -30,7 +31,51 @@ import { catAudio, sampleTailYowlMouth } from './audio';
 import { debugLog } from './debugLog';
 import { t } from './i18n';
 import { isLightColor, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
-import { STICKER_BASE_SIZE, ensureStickerImage, stickerVisual } from './accessoryArt';
+import { PART_TEXTURE_KEYS, PART_TEXTURE_SPECS } from './kurocatSpec';
+import type { PartTexKey } from './pixelLayers';
+
+/** 贴图画板产出的各部位合成图与三个"隐藏默认五官"开关。 */
+export interface PartTextureState {
+  textures: Partial<Record<PartTexKey, HTMLCanvasElement | null>>;
+  options: { hideDefaultPupil: boolean; hideDefaultNose: boolean; hideDefaultMouth: boolean };
+}
+
+function decodeOneTexture(data: string): Promise<HTMLCanvasElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth || image.width;
+      canvas.height = image.naturalHeight || image.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || canvas.width < 1 || canvas.height < 1) {
+        resolve(null);
+        return;
+      }
+      ctx.drawImage(image, 0, 0);
+      resolve(canvas);
+    };
+    image.onerror = () => resolve(null);
+    image.src = data.startsWith('data:') ? data : `data:image/png;base64,${data}`;
+  });
+}
+
+/** 解码 `.kspet` 里的部位贴图（base64 PNG → canvas）；读不出来的部位给 null。 */
+export async function decodePartTextures(
+  raw: Record<string, string> | null | undefined,
+): Promise<Partial<Record<PartTexKey, HTMLCanvasElement | null>>> {
+  const out: Partial<Record<PartTexKey, HTMLCanvasElement | null>> = {};
+  if (!raw || typeof raw !== 'object' || typeof Image === 'undefined') return out;
+  await Promise.all(
+    PART_TEXTURE_KEYS.map(async (key) => {
+      const data = raw[key];
+      if (typeof data !== 'string' || !data.trim()) return;
+      out[key] = await decodeOneTexture(data);
+    }),
+  );
+  return out;
+}
+import { STICKER_BASE_SIZE, ensureStickerImage, ensureStickerPngs, stickerVisual } from './accessoryArt';
 import {
   getSkinSet,
   normalizePetOutfit,
@@ -64,6 +109,7 @@ import { Scarf2D } from './scarf2d';
 import { computeAnchoredScreenGaze, type ScreenGazeAnchorPoint } from './obsEyeAnchor';
 import { computeBodySpotTransform, computeDesktop2DViewportTransform } from './cat2dMath';
 import { drawGoldenCrown2D } from './fishing2dCrown';
+import type { RigHandleId } from './rigHandles';
 
 export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
@@ -115,6 +161,13 @@ export interface Fishing2DHook {
   drawBackground: (rc: Fishing2DRenderContext) => void;
   drawHeadOverlay?: (rc: Fishing2DRenderContext) => void;
   drawForeground: (rc: Fishing2DRenderContext) => void;
+}
+
+/** 骨架手柄在小猫本地坐标系里的位置（与 `getCatHitZonesLogical` 同一套坐标）。 */
+export interface RigAnchor {
+  id: RigHandleId;
+  x: number;
+  y: number;
 }
 export {
   DEFAULT_TAIL_KEY_IDS,
@@ -352,6 +405,12 @@ export class KeyShibaEngine {
   public onAfterRender: (() => void) | null = null;
   public catBreed: CatBreed = 'black';
   public customSkin: ResolvedSkin | null = null;
+  /** 贴图画板：各部位合成图（与像素图层引擎共用同一批 canvas，无需每帧拷贝）。 */
+  public partTextures: Partial<Record<PartTexKey, HTMLCanvasElement | null>> = {};
+  public partTextureOptions = { hideDefaultPupil: false, hideDefaultNose: true, hideDefaultMouth: true };
+  private manualPartTextures = false;
+  private textureLoadToken = 0;
+
   private crownVisible = false;
   /** 挂饰叠加：内置角色（经典小黑/布偶猫等）佩戴的头饰/挂绳数据。 */
   private charmWear: CharmWearSource | null = null;
@@ -1355,6 +1414,96 @@ export class KeyShibaEngine {
     };
   }
 
+  /**
+   * 骨架手柄的落点：直接按画身体/耳朵/眼睛时的同一套公式算，保证圆点贴在小猫身上。
+   * 没有自定义皮肤（内置黑猫）时返回空数组，面板自行隐藏。
+   */
+  public getRigAnchorsLogical(): RigAnchor[] {
+    const s = this.customSkin;
+    if (!s) return [];
+    const contour = s.contour;
+    const breath = Math.sin(this.breathPhase);
+    const head = this.spinePoint(0.24, breath);
+    const hcx = head.x;
+    const hcy = head.y;
+    const tilt = this.headTilt;
+    const cosH = Math.cos(tilt);
+    const sinH = Math.sin(tilt);
+    const headSpace = (lx: number, ly: number): Vec2 => ({
+      x: hcx + lx * cosH - ly * sinH,
+      y: hcy + lx * sinH + ly * cosH,
+    });
+    const rotAboutHead = (x: number, y: number): Vec2 => {
+      const relX = x - hcx;
+      const relY = y - hcy;
+      return { x: hcx + relX * cosH - relY * sinH, y: hcy + relX * sinH + relY * cosH };
+    };
+
+    const earShape = contour.earShape;
+    const earScale = contour.earScale;
+    const earMountX =
+      (33 * (0.45 + 0.55 * contour.headWidth) +
+        contour.jawSquareness * 5 +
+        (earShape === 'floppy' ? 6.5 : earShape === 'folded' ? 3.5 : 0)) *
+      contour.earSpacing;
+    const earMountY =
+      -28 -
+      contour.jawSquareness * 2.5 -
+      (contour.faceShape === 'oval' ? 3.5 : 0) +
+      (earShape === 'floppy' ? 11.5 : earShape === 'folded' ? 5.5 : 0);
+    const baseEarRot =
+      earShape === 'wide' ? 0.28 : earShape === 'folded' ? 0.34 : earShape === 'floppy' ? 0.14 : 0.08;
+    const earAngle = -(baseEarRot + contour.earTilt);
+    const tipX = -3 * earScale;
+    const tipY = -21 * earScale;
+    const leftTip = headSpace(
+      -earMountX + tipX * Math.cos(earAngle) - tipY * Math.sin(earAngle),
+      earMountY + tipX * Math.sin(earAngle) + tipY * Math.cos(earAngle),
+    );
+    const rightEarBase = headSpace(earMountX, earMountY);
+
+    const cheek = this.spinePoint(0.30, breath);
+    const cheekHalf =
+      60 *
+      contour.headWidth *
+      (1 + contour.jawSquareness * 0.11) *
+      (contour.faceShape === 'fox' ? 0.88 : 1);
+    const cheekSide = rotAboutHead(cheek.x - cheekHalf, cheek.y);
+
+    const belly = this.spinePoint(0.79, breath);
+    const bellySide = { x: belly.x + 73 * contour.bodyChubbiness, y: belly.y };
+
+    const hip = this.spinePoint(0.9, breath);
+    const hindLeg = { x: hip.x + 30, y: hip.y - 8 };
+
+    const tailPts = this.liveTailCurvePts;
+    let tailTip: Vec2;
+    if (tailPts.length) {
+      tailTip = tailPts[tailPts.length - 1];
+    } else {
+      const rest = tailRestOffsets(contour.tailShape, contour.tailLengthScale).end;
+      tailTip = { x: hip.x + rest.x, y: hip.y + rest.y };
+    }
+
+    const eyeAnchor = headSpace(this.faceTurnX * 0.72 + 22.5 * contour.eyeSpacing, 9);
+
+    return [
+      { id: 'earTip', x: leftTip.x, y: leftTip.y },
+      { id: 'earSpread', x: rightEarBase.x, y: rightEarBase.y },
+      { id: 'headWidth', x: cheekSide.x, y: cheekSide.y },
+      { id: 'bodyWidth', x: bellySide.x, y: bellySide.y },
+      { id: 'eyeSpacing', x: eyeAnchor.x, y: eyeAnchor.y },
+      { id: 'legLength', x: hindLeg.x, y: hindLeg.y },
+      { id: 'tailTip', x: tailTip.x, y: tailTip.y },
+    ];
+  }
+
+  /** 转头检查：把脸固定朝左/正/右（±1），用于并排看接缝；null 恢复正常。 */
+  public setTurnPreview(turn: number | null): void {
+    this.turnPreview = turn === null || !Number.isFinite(turn) ? null : Math.max(-1, Math.min(1, turn));
+    this.wakeAction();
+  }
+
   public hitTestCatZoneLogical(lx: number, ly: number): CatHitZone {
     if (this.catBreed === 'dafeiyu') {
       if (this.peekAmount > 0.35) {
@@ -1835,6 +1984,7 @@ export class KeyShibaEngine {
     this.catBreed = resolved.breed;
     this.customSkin = resolved.customSkin;
     this.charmWear = resolved.charmWear;
+    void this.applySkinPartTextures(skin);
     this.skinMorphology = resolved.customSkin ? resolved.customSkin.contour.morphology : 'cat';
     debugLog(
       'skin2d',
@@ -1848,6 +1998,110 @@ export class KeyShibaEngine {
     }
     this.syncLayoutPositions();
     this.wakeAction();
+  }
+
+  /** 贴图画板合成图：更新后下一帧即生效（直接读取 canvas，不做拷贝）。 */
+  public setPartTextures(state: PartTextureState | null): void {
+    this.manualPartTextures = Boolean(state);
+    this.partTextures = state?.textures ?? {};
+    if (state?.options) {
+      this.partTextureOptions = {
+        hideDefaultPupil: Boolean(state.options.hideDefaultPupil),
+        hideDefaultNose: Boolean(state.options.hideDefaultNose),
+        hideDefaultMouth: Boolean(state.options.hideDefaultMouth),
+      };
+    }
+    this.wakeAction();
+  }
+
+  /** 皮肤自带贴图（`.kspet` 导入的宠物）：解码后挂上，画板接管时不再覆盖。 */
+  private async applySkinPartTextures(skin?: CatSkinConfig | null): Promise<void> {
+    const token = ++this.textureLoadToken;
+    const textures = await decodePartTextures(skin?.partTextures);
+    if (token !== this.textureLoadToken || this.manualPartTextures) return;
+    this.partTextures = textures;
+    const options = skin?.partTextureOptions;
+    this.partTextureOptions = {
+      hideDefaultPupil: Boolean(options?.hideDefaultPupil),
+      hideDefaultNose: options?.hideDefaultNose !== false,
+      hideDefaultMouth: options?.hideDefaultMouth !== false,
+    };
+    this.wakeAction();
+  }
+
+  private hasPartTexture(key: PartTexKey): boolean {
+    const canvas = this.partTextures[key];
+    return Boolean(canvas && canvas.width > 0 && canvas.height > 0);
+  }
+
+  /** 把某部位贴图按 PART_TEXTURE_SPECS 的矩形铺到当前坐标系里；返回是否真的画了。 */
+  private drawPartTexture(
+    ctx: CanvasRenderingContext2D,
+    key: PartTexKey,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): boolean {
+    const canvas = this.partTextures[key];
+    if (!canvas || canvas.width <= 0 || canvas.height <= 0) return false;
+    ctx.drawImage(canvas, x, y, w, h);
+    return true;
+  }
+
+  private drawPartTextureSpec(ctx: CanvasRenderingContext2D, key: PartTexKey, scale = 1): boolean {
+    const spec = PART_TEXTURE_SPECS[key];
+    return this.drawPartTexture(
+      ctx,
+      key,
+      spec.x0 * scale,
+      spec.y0 * scale,
+      (spec.x1 - spec.x0) * scale,
+      (spec.y1 - spec.y0) * scale,
+    );
+  }
+
+  /**
+   * 沿一条曲线把贴图条带逐段贴上：尾巴/弯曲手臂这类用描边画出来的部位，
+   * 没有可裁剪的填充路径，只能按采样点分段摆放（段间带 1px 重叠避免缝）。
+   */
+  private strokePartTexture(
+    ctx: CanvasRenderingContext2D,
+    key: PartTexKey,
+    width: number,
+    pointAt: (t: number) => { x: number; y: number },
+    steps = 16,
+  ): void {
+    const canvas = this.partTextures[key];
+    if (!canvas || canvas.width <= 0) return;
+    const srcSlice = canvas.width / steps;
+    let prev = pointAt(0);
+    for (let i = 0; i < steps; i++) {
+      const next = pointAt((i + 1) / steps);
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const segLen = Math.hypot(dx, dy);
+      if (segLen < 0.01) {
+        prev = next;
+        continue;
+      }
+      ctx.save();
+      ctx.translate(prev.x, prev.y);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.drawImage(
+        canvas,
+        i * srcSlice,
+        0,
+        srcSlice + 0.5,
+        canvas.height,
+        -1.2,
+        -width * 0.56,
+        segLen + 2.4,
+        width * 1.12,
+      );
+      ctx.restore();
+      prev = next;
+    }
   }
 
   public setHeadphones(active: boolean): void {
@@ -2145,6 +2399,8 @@ export class KeyShibaEngine {
   private eyeLookX = 0;
   private eyeLookY = 0;
   private faceTurnX = 0;
+  /** 转头三视图：非空时把脸钉在指定朝向（-1 左 / 0 正 / 1 右）。 */
+  private turnPreview: number | null = null;
 
   // Staggered 240Hz spring hierarchy: eyes fastest (9.5Hz near-critically damped -> liquid silky!) -> ears (5.2Hz) -> head (2.6Hz) -> spine (1.9Hz)
   private eyeXSpring = new Spring(0, 9.5, 0.96);
@@ -4988,6 +5244,12 @@ export class KeyShibaEngine {
           this.typingSway * 8.5 +
           pureTypingGlance * 1.5;
     this.faceTurnX = this.faceTurnSpring.step(targetFaceTurn, dt);
+    if (this.turnPreview !== null) {
+      // 转头三视图：整张脸（眼睛、面罩、胡须、耳朵）一起偏过去，方便看贴图接缝
+      this.faceTurnX = this.turnPreview * 44;
+      this.eyeLookX = this.turnPreview;
+      this.eyeLookY = 0;
+    }
 
     for (const anim of this.keyAnims.values()) {
       if (!anim.pressed && anim.pressAmount > 0) {
@@ -5725,6 +5987,7 @@ export class KeyShibaEngine {
   private drawStickerAccessories(ctx: CanvasRenderingContext2D, peekP: number): void {
     const items = this.customSkin?.accessories;
     if (!items || items.length === 0 || peekP >= 0.55) return;
+    ensureStickerPngs(items);
     const zones = this.getCatHitZonesLogical();
     const alpha = Math.max(0, 1 - peekP * 1.9);
     if (alpha <= 0.01) return;
@@ -5976,12 +6239,15 @@ export class KeyShibaEngine {
 
     const startX = hipRight.x + 56;
     const startY = hipRight.y - 2 + this.sleepAmount * 14;
-    let restCp1X = startX + 34;
-    let restCp1Y = startY + 4 + gentleDrift * 0.25;
-    let restCp2X = startX + 38;
-    let restCp2Y = startY - 34 + gentleDrift * 0.45;
-    let restEndX = startX + 70 + gentleDrift * 0.35 + tailFlick * 0.4;
-    let restEndY = startY - 35 + gentleDrift + tailFlick + curiousTwitch;
+    const tailOff = this.customSkin
+      ? tailRestOffsets(this.customSkin.contour.tailShape, this.customSkin.contour.tailLengthScale)
+      : null;
+    let restCp1X = startX + (tailOff ? tailOff.cp1.x : 34);
+    let restCp1Y = startY + (tailOff ? tailOff.cp1.y : 4) + gentleDrift * 0.25;
+    let restCp2X = startX + (tailOff ? tailOff.cp2.x : 38);
+    let restCp2Y = startY + (tailOff ? tailOff.cp2.y : -34) + gentleDrift * 0.45;
+    let restEndX = startX + (tailOff ? tailOff.end.x : 70) + gentleDrift * 0.35 + tailFlick * 0.4;
+    let restEndY = startY + (tailOff ? tailOff.end.y : -35) + gentleDrift + tailFlick + curiousTwitch;
 
     // Sleepy cozy curl: tucks low and forward beside the cat's hip
     if (this.sleepAmount > 0.01) {
@@ -6037,7 +6303,7 @@ export class KeyShibaEngine {
 
     // Grumpy 3-beat desk-thump pose when cross (lifts up smoothly, slams down onto desk!)
     const r = Math.max(0, Math.min(1, this.catTail.reach));
-    const smoothR = r * r * (3 - 2 * r);
+    const smoothR = r * r * (3 - 2 * r) * (tailOff ? tailOff.reach : 1);
     const thumpBlend = this.crossAmount * (1 - smoothR);
     if (thumpBlend > 0.01) {
       const lift = this.thumpLift;
@@ -6129,7 +6395,7 @@ export class KeyShibaEngine {
 
     if (this.customSkin) {
       const s = this.customSkin;
-      const tailW = s.tailFluffy ? 20.0 : 16.0;
+      const tailW = (tailOff ? tailOff.width : 16.0) + (s.tailFluffy ? 4.0 : 0.0);
       if (s.outlineColor) {
         if (!this.chromaKeyBg) {
           ctx.shadowColor = 'rgba(30, 32, 40, 0.22)';
@@ -6159,14 +6425,31 @@ export class KeyShibaEngine {
       ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
       ctx.stroke();
 
-      if (s.tailFluffy) {
+      if (this.hasPartTexture('tail')) {
+        this.strokePartTexture(
+          ctx,
+          'tail',
+          tailW * 0.94,
+          (t) => {
+            const m = 1 - t;
+            return {
+              x: m * m * m * startX + 3 * m * m * t * cp1X + 3 * m * t * t * cp2X + t * t * t * endX,
+              y: m * m * m * startY + 3 * m * m * t * cp1Y + 3 * m * t * t * cp2Y + t * t * t * endY,
+            };
+          },
+          18,
+        );
+      }
+
+      const pomR = tailOff && tailOff.pom > 0 ? tailOff.pom : 11.8;
+      if (s.tailFluffy || (tailOff && tailOff.pom > 0)) {
         ctx.fillStyle = s.tailTipColor;
         ctx.beginPath();
         ctx.ellipse(
           endX + Math.cos(tipAngle) * 1.2,
           endY + Math.sin(tipAngle) * 1.2,
-          11.8 * (1 + tipSquash * 0.14),
-          10.2 * (1 - tipSquash * 0.10),
+          pomR * (1 + tipSquash * 0.14),
+          pomR * 0.86 * (1 - tipSquash * 0.10),
           tipAngle,
           0,
           Math.PI * 2,
@@ -9718,6 +10001,17 @@ export class KeyShibaEngine {
       ctx.beginPath();
       ctx.ellipse(fx, fy, rx, ry, scruffFootRot, 0, Math.PI * 2);
       ctx.fill();
+      const pawKey: PartTexKey = fx < basePt.x + purrShift ? 'leftHindPaw' : 'rightHindPaw';
+      if (this.hasPartTexture(pawKey)) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, rx, ry, scruffFootRot, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.translate(fx, fy);
+        ctx.rotate(scruffFootRot);
+        this.drawPartTexture(ctx, pawKey, -rx, -ry, rx * 2, ry * 2);
+        ctx.restore();
+      }
       if (s.pawOutlineColor || s.outlineColor) {
         ctx.save();
         ctx.shadowBlur =0; /* perf: no per-frame blur */
@@ -9785,6 +10079,39 @@ export class KeyShibaEngine {
     ctx.shadowBlur =0; /* perf: no per-frame blur */
     ctx.shadowOffsetY = 0;
     ctx.clip();
+
+    // 2.5) 贴图画板：躯干与后腿贴图铺在底色之上、花纹之下（已 clip 在身体轮廓里）
+    if (this.hasPartTexture('body')) {
+      let bx0 = Number.POSITIVE_INFINITY;
+      let bx1 = Number.NEGATIVE_INFINITY;
+      let by0 = Number.POSITIVE_INFINITY;
+      let by1 = Number.NEGATIVE_INFINITY;
+      for (let i = 0; i < leftPts.length; i++) {
+        if (BODY_SLICES[i].t < 0.38) continue;
+        for (const p of [leftPts[i], rightPts[i]]) {
+          bx0 = Math.min(bx0, p.x);
+          bx1 = Math.max(bx1, p.x);
+          by0 = Math.min(by0, p.y);
+          by1 = Math.max(by1, p.y);
+        }
+      }
+      bx0 = Math.min(bx0, basePt.x - 44);
+      bx1 = Math.max(bx1, basePt.x + 44);
+      by1 = Math.max(by1, basePt.y + 12);
+      if (Number.isFinite(bx0) && bx1 > bx0 && by1 > by0) {
+        this.drawPartTexture(ctx, 'body', bx0 - 2, by0 - 2, bx1 - bx0 + 4, by1 - by0 + 4);
+      }
+    }
+    if (this.hasPartTexture('hindLeg')) {
+      const hip = this.spinePoint(0.9, breath);
+      for (const sgn of [-1, 1]) {
+        ctx.save();
+        ctx.translate(hip.x + purrShift + sgn * 30, hip.y - 8);
+        if (sgn < 0) ctx.scale(-1, 1);
+        this.drawPartTextureSpec(ctx, 'hindLeg', 0.62);
+        ctx.restore();
+      }
+    }
 
     // Compute live torso spine angle so chest/belly bibs, flanks, stripes, and spots tilt seamlessly
     // with the leaning body instead of staying rigidly vertical (#121).
@@ -9990,8 +10317,29 @@ export class KeyShibaEngine {
     }
 
     ctx.restore(); // end head-space patterns
-    ctx.restore(); // end body clip
 
+    // 头部贴图：先裁到头部轮廓（否则贴图边角会糊到脖子和胸口），再在头空间里铺
+    if (this.hasPartTexture('head')) {
+      ctx.save();
+      ctx.beginPath();
+      let headLast = 0;
+      for (let i = 0; i < leftPts.length; i++) {
+        if (BODY_SLICES[i].t > 0.38) break;
+        if (i === 0) ctx.moveTo(leftPts[i].x, leftPts[i].y);
+        else ctx.lineTo(leftPts[i].x, leftPts[i].y);
+        headLast = i;
+      }
+      for (let i = headLast; i >= 0; i--) ctx.lineTo(rightPts[i].x, rightPts[i].y);
+      ctx.quadraticCurveTo(crownPt.x, crownPt.y, leftPts[0].x, leftPts[0].y);
+      ctx.closePath();
+      ctx.clip();
+      ctx.translate(hcx, hcy);
+      ctx.rotate(this.headTilt);
+      this.drawPartTextureSpec(ctx, 'head');
+      ctx.restore();
+    }
+
+    ctx.restore(); // end body clip
     if (s.outlineColor) {
       ctx.save();
       ctx.shadowBlur =0; /* perf: no per-frame blur */
@@ -10103,6 +10451,15 @@ export class KeyShibaEngine {
       ctx.fillStyle = earGrad;
       earPath(false);
       ctx.fill();
+
+      const earKey: PartTexKey = sideSign < 0 ? 'leftEar' : 'rightEar';
+      if (this.hasPartTexture(earKey)) {
+        ctx.save();
+        earPath(false);
+        ctx.clip();
+        this.drawPartTextureSpec(ctx, earKey);
+        ctx.restore();
+      }
 
       ctx.shadowBlur =0; /* perf: no per-frame blur */
       ctx.shadowOffsetY = 0;
@@ -10250,12 +10607,17 @@ export class KeyShibaEngine {
       ctx.stroke();
     }
 
+    // 贴图画板：画过头像且勾选"隐藏默认五官"时让位给手绘表情
+    const headPainted = this.hasPartTexture('head');
+    const hideNose = headPainted && this.partTextureOptions.hideDefaultNose;
+    const hideMouth = headPainted && this.partTextureOptions.hideDefaultMouth;
+
     // Nose (supports cat / round / wide / small / none + noseScale + noseOffsetY)
     const customMouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount);
     const customNoseWiggleY = -1.4 * this.boopCrossEye - 1.3 * Math.max(this.yawnAmount, this.tailYowlAmount * 0.85);
     const noseBaseY = 11.4 + contour.noseOffsetY * 7.0 + customNoseWiggleY + snoutDrop;
     const nScale = contour.noseScale;
-    if (s.noseColor && contour.noseShape !== 'none') {
+    if (s.noseColor && contour.noseShape !== 'none' && !hideNose) {
       ctx.save();
       ctx.translate(wShift, noseBaseY);
       ctx.scale(nScale, nScale);
@@ -10292,7 +10654,7 @@ export class KeyShibaEngine {
     // Mouth (supports w / smile / flat / open / blep / none + mouthScale + mouthOffsetY)
     const mouthBaseY = 16.6 + contour.mouthOffsetY * 7.0 + snoutDrop;
     const mScale = contour.mouthScale;
-    if (s.mouthColor && contour.mouthShape !== 'none' && customMouthOpen < 0.12) {
+    if (s.mouthColor && contour.mouthShape !== 'none' && customMouthOpen < 0.12 && !hideMouth) {
       ctx.save();
       ctx.globalAlpha = 1 - customMouthOpen / 0.12;
       ctx.translate(wShift, mouthBaseY);
@@ -11249,7 +11611,10 @@ export class KeyShibaEngine {
 
       ctx.save();
       ctx.clip();
-      if (openRy > 3.2) {
+      const irisKey: PartTexKey = idx === 0 ? 'leftIris' : 'rightIris';
+      const irisPainted = this.hasPartTexture(irisKey);
+      if (irisPainted) this.drawPartTextureSpec(ctx, irisKey);
+      if (openRy > 3.2 && !(irisPainted && this.partTextureOptions.hideDefaultPupil)) {
         const normalAlpha = 1 - this.dizzyAmount;
         if (normalAlpha > 0.02) {
           ctx.save();
@@ -11522,6 +11887,17 @@ export class KeyShibaEngine {
     traceArmPath();
     ctx.fill();
 
+    const armTexKey: PartTexKey = side === 'left' ? 'leftArm' : 'rightArm';
+    if (!isSmear && this.hasPartTexture(armTexKey)) {
+      ctx.save();
+      traceArmPath();
+      ctx.clip();
+      ctx.translate(sx, sy);
+      ctx.rotate(Math.atan2(dy, dx));
+      this.drawPartTexture(ctx, armTexKey, -8, -14, len + 16, 28);
+      ctx.restore();
+    }
+
     // Custom arm spots
     const armPart = side === 'left' ? 'leftArm' : 'rightArm';
     const armSpots = isSmear ? [] : s.spots.filter((sp) => sp.part === armPart);
@@ -11677,6 +12053,23 @@ export class KeyShibaEngine {
     ctx.moveTo(sh.x, sh.y);
     ctx.quadraticCurveTo(elbowX, elbowY, cp.x, cp.y);
     ctx.stroke();
+
+    const bentTexKey: PartTexKey = paw.side === 'left' ? 'leftArm' : 'rightArm';
+    if (this.hasPartTexture(bentTexKey)) {
+      this.strokePartTexture(
+        ctx,
+        bentTexKey,
+        21,
+        (t) => {
+          const m = 1 - t;
+          return {
+            x: m * m * sh.x + 2 * m * t * elbowX + t * t * cp.x,
+            y: m * m * sh.y + 2 * m * t * elbowY + t * t * cp.y,
+          };
+        },
+        14,
+      );
+    }
 
     const armPart = paw.side === 'left' ? 'leftArm' : 'rightArm';
     for (const sp of s.spots) {

@@ -1,0 +1,115 @@
+import type { CatSkinConfig } from './catSkins';
+
+/**
+ * 「我的投稿」本地投稿库。
+ *
+ * 工坊没有后端（也不接 Supabase），投稿先落在本机 IndexedDB：一条记录 = 一份 `.kspet` 文本 + 卡片元信息。
+ * 这样刷新、重开都不丢，广场页可以应用 / 下载 / 删除；以后接线上仓库时把这一层换掉即可。
+ */
+
+const DB_NAME = 'keyshiba-workshop';
+const DB_VERSION = 2;
+const STORE = 'submissions';
+const ACC_STORE = 'accessories';
+
+export interface SubmissionRecord {
+  id: string;
+  title: string;
+  author: string;
+  tags: string[];
+  createdAt: string;
+  /** 序列化后的 .kspet 文本（与「保存宠物」下载的内容一致）。 */
+  kspet: string;
+  /** 卡片缩略图用，避免为每条投稿存一张 PNG。 */
+  skin: CatSkinConfig;
+  accessoryCount: number;
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function openDb(): Promise<IDBDatabase> {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('这个浏览器不支持本地投稿库'));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) {
+        db.createObjectStore(STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(ACC_STORE)) {
+        db.createObjectStore(ACC_STORE, { keyPath: 'id' });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('打不开本地投稿库'));
+  });
+  return dbPromise;
+}
+
+function runRequest<T>(store: IDBObjectStore, request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('本地投稿库读写失败'));
+  });
+}
+
+export async function listSubmissions(): Promise<SubmissionRecord[]> {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(STORE, 'readonly');
+    const store = tx.objectStore(STORE);
+    const rows = await runRequest<SubmissionRecord[]>(store, store.getAll());
+    return rows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  } catch {
+    return [];
+  }
+}
+
+export async function addSubmission(record: SubmissionRecord): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(STORE, 'readwrite');
+  await runRequest(tx.objectStore(STORE), tx.objectStore(STORE).put(record));
+}
+
+export async function deleteSubmission(id: string): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(STORE, 'readwrite');
+  await runRequest(tx.objectStore(STORE), tx.objectStore(STORE).delete(id));
+}
+
+export interface CustomAccessoryRecord {
+  id: string;
+  title: string;
+  /** 不带前缀的 base64 PNG。 */
+  png: string;
+  anchor: string;
+}
+
+/** 自制饰品图库：上传过的 PNG 留一份，刷新后还能继续戴。 */
+export async function listCustomAccessories(): Promise<CustomAccessoryRecord[]> {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(ACC_STORE, 'readonly');
+    const store = tx.objectStore(ACC_STORE);
+    const rows = await runRequest<CustomAccessoryRecord[]>(store, store.getAll());
+    return rows.sort((a, b) => (a.id < b.id ? 1 : -1));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveCustomAccessory(record: CustomAccessoryRecord): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(ACC_STORE, 'readwrite');
+  await runRequest(tx.objectStore(ACC_STORE), tx.objectStore(ACC_STORE).put(record));
+}
+
+export async function deleteCustomAccessory(id: string): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction(ACC_STORE, 'readwrite');
+  await runRequest(tx.objectStore(ACC_STORE), tx.objectStore(ACC_STORE).delete(id));
+}

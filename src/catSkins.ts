@@ -28,6 +28,10 @@ export interface CatSticker {
   offsetY: number;
   scale: number;
   rotation: number;
+  /** 自制饰品：不带前缀的 base64 PNG（≤512 KB）。有它就优先用内嵌图，不再请求 CDN。 */
+  png?: string;
+  /** 自制饰品在图鉴/「已佩戴」里显示的名字。 */
+  title?: string;
 }
 
 export interface CatContourResolved {
@@ -182,6 +186,11 @@ export interface CatSkinConfig {
   accessories?: CatSticker[];
 
   spots?: CatSpot[];
+
+  /** 工坊贴图画板导出的部位贴图：键为 12 个部位名，值为不带前缀的 base64 PNG。 */
+  partTextures?: Record<string, string>;
+  /** 手绘头像/虹膜时是否让默认五官让位。 */
+  partTextureOptions?: { hideDefaultPupil?: boolean; hideDefaultNose?: boolean; hideDefaultMouth?: boolean };
 }
 
 export interface ResolvedSkin {

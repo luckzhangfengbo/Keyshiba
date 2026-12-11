@@ -371,6 +371,7 @@ npm run tauri:build    # 桌面应用打包
 | `npm run tauri:build:fast` | 快速 release（`release-fast` profile，减少打包目标） |
 | `npm run preview` | 预览已构建的 `dist/` |
 | `npm run build:workshop` | 构建 Pages 版宠物工坊（`dist-web/workshop/`，base `/Keyshiba/workshop/`） |
+| `npm run push:all` | 一次把当前分支推送到 Gitee(`origin`) 与 GitHub(`github`)；推送前校验工作区干净，可加 `--dry-run` 预览、`--remote github` 单推、`--branch main` 指定分支 |
 | `npm test` | `.kspet` 格式、121 预设与 116 饰品目录的 `node:test` 校验 |
 | `npm run test:rust` | Rust 侧角色校验、`.kspet` 导入与饰品缓存测试 |
 | `build.bat [web\|tauri]` | Windows 一键构建（缺省 `web`） |

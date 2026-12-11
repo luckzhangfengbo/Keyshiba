@@ -26,6 +26,51 @@ export function stickerSourceUrl(id: string): string | undefined {
   return entries.get(id)?.sourceUrl;
 }
 
+/**
+ * 自制饰品：把 `.kspet` 里内嵌的 PNG 注册成虚拟图鉴条目。
+ * 注册后 2D 画布、3D sprite、工坊 DOM 层都按同一套 id 取图，和社区饰品完全同构。
+ */
+export function registerStickerPng(
+  id: string,
+  png: string,
+  anchor: CatStickerAnchor,
+  title = '自制饰品',
+): void {
+  if (!id || !png || entries.has(id)) return;
+  const data = png.startsWith('data:') ? png.slice(png.indexOf(',') + 1) : png;
+  if (!data) return;
+  entries.set(id, {
+    id,
+    slug: id,
+    title,
+    author: '我自己',
+    description: '自己上传的饰品',
+    tags: ['自制'],
+    anchor,
+    offsetX: 0,
+    offsetY: 0,
+    scale: 1,
+    rotation: 0,
+    sourceUrl: `data:image/png;base64,${data}`,
+  });
+}
+
+/** 从图库删掉自制饰品时一并清掉注册与图片缓存（内置饰品不会调用）。 */
+export function forgetSticker(id: string): void {
+  entries.delete(id);
+  images.delete(id);
+  cachedDataUrls.delete(id);
+  primed.delete(id);
+}
+
+/** 佩戴列表里凡带内嵌 PNG 的，先注册再画（导入、撤销、启动都走这里兜底）。 */
+export function ensureStickerPngs(items: CatSticker[] | undefined): void {
+  if (!items) return;
+  for (const item of items) {
+    if (item.png) registerStickerPng(item.id, item.png, item.anchor, item.title ?? '自制饰品');
+  }
+}
+
 interface StickerImageState {
   img: HTMLImageElement;
   ready: boolean;
@@ -126,7 +171,7 @@ export function stickerImageElement(id: string, onReady?: () => void): HTMLImage
       created.ready = true;
       created.failed = false;
       settle();
-      if (!cachedDataUrls.has(id)) void cacheToDisk(id, url);
+      if (!url.startsWith('data:') && !cachedDataUrls.has(id)) void cacheToDisk(id, url);
     });
     img.addEventListener('error', () => {
       created.failed = true;

@@ -37,6 +37,25 @@ test('kspet: build → serialize → parse 往返一致', () => {
   assert.equal(back.accessories[0].anchor, 'headTop');
 });
 
+test('kspet: 自制饰品内嵌 PNG 往返保留，假 PNG 与超大图被丢弃', () => {
+  const png = `iVBORw0KGgo${'A'.repeat(64)}`;
+  const pet = buildKspet({
+    name: '自制饰品猫',
+    skin: baseSkin,
+    accessories: [
+      { id: 'custom-abc123', anchor: 'face', offsetX: 3, offsetY: -2, scale: 1.1, rotation: 12, png, title: '我的墨镜' },
+      { id: 'custom-big', anchor: 'headTop', offsetX: 0, offsetY: 0, scale: 1, rotation: 0, png: `iVBORw0KGgo${'A'.repeat(800 * 1024)}` },
+      { id: 'custom-fake', anchor: 'neck', offsetX: 0, offsetY: 0, scale: 1, rotation: 0, png: 'bm90YXBuZw==' },
+    ],
+  });
+  const back = parseKspet(serializeKspet(pet));
+  assert.equal(back.accessories.length, 3);
+  assert.equal(back.accessories[0].png, png);
+  assert.equal(back.accessories[0].title, '我的墨镜');
+  assert.equal(back.accessories[1].png, undefined);
+  assert.equal(back.accessories[2].png, undefined);
+});
+
 test('kspet: 拒绝非宠物文件与过高版本', () => {
   assert.throws(() => parseKspet('{}'), /不是宠物文件|kspet/);
   assert.throws(() => parseKspet(JSON.stringify({ format: 'kspet', version: 99, skin: baseSkin })), /更新的版本/);
@@ -104,6 +123,29 @@ test('kspet: id 净化与冲突后缀', () => {
   assert.equal(uniqueCatId('kuro-orange', []), 'kuro-orange');
   assert.equal(uniqueCatId('kuro-orange', ['kuro-orange']), 'kuro-orange-2');
   assert.equal(uniqueCatId('kuro-orange', ['kuro-orange', 'kuro-orange-2']), 'kuro-orange-3');
+});
+
+test('kspet: 部位贴图与选项往返保留，非法贴图被丢弃', () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const pet = buildKspet({
+    name: '手绘猫',
+    skin: baseSkin,
+    partTextures: {
+      head: png,
+      body: `data:image/png;base64,${png}`,
+      tail: 'not-a-png',
+      nope: png,
+    },
+    partTextureOptions: { hideDefaultNose: true, hideDefaultMouth: false },
+  });
+  assert.deepEqual(Object.keys(pet.partTextures).sort(), ['body', 'head']);
+  assert.equal(pet.partTextures.head, png);
+  assert.equal(pet.partTextures.body, png);
+  assert.deepEqual(pet.partTextureOptions, { hideDefaultNose: true });
+
+  const back = parseKspet(serializeKspet(pet));
+  assert.equal(back.partTextures.head, png);
+  assert.equal(back.partTextureOptions.hideDefaultNose, true);
 });
 
 test('kspet: 序列化体积上限', () => {

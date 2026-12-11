@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -26,7 +27,8 @@ fn default_opacity() -> f64 {
 }
 
 /// A worn sticker accessory: only the catalogue id plus a per-pet transform is stored, the artwork
-/// is fetched from its original source at runtime and cached by the client.
+/// is fetched from its original source at runtime and cached by the client. Self-made accessories
+/// may embed their PNG (base64) so the pet stays self-contained.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CatAccessory {
@@ -42,6 +44,12 @@ pub struct CatAccessory {
     pub scale: f64,
     #[serde(default)]
     pub rotation: f64,
+    /// Built-in PNG payload (base64, no data: prefix) for accessories made in the workshop.
+    #[serde(default)]
+    pub png: Option<String>,
+    /// Display name shown in the wearer UI.
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 fn default_accessory_anchor() -> String {
@@ -290,6 +298,21 @@ pub struct CatSkinConfig {
     // Sticker accessories worn on the pet (id + transform only, artwork is not embedded)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accessories: Vec<CatAccessory>,
+
+    // Workshop paint-studio part textures (base64 PNG keyed by the 12 part names)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_textures: Option<HashMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_texture_options: Option<CatPartTextureOptions>,
+}
+
+/// Which default face features stay visible when a painted head texture is present.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CatPartTextureOptions {
+    pub hide_default_pupil: bool,
+    pub hide_default_nose: bool,
+    pub hide_default_mouth: bool,
 }
 
 fn default_eye_top() -> String {
@@ -1153,6 +1176,56 @@ pub fn sanitize_and_validate_cat(cat: &mut CatSkinConfig) -> Result<(), String> 
         acc.offset_y = acc.offset_y.clamp(-120.0, 120.0);
         acc.scale = acc.scale.clamp(0.05, 4.0);
         acc.rotation = acc.rotation.clamp(-180.0, 180.0);
+        // Self-made accessories: keep only a real PNG under the size cap, otherwise drop the payload.
+        acc.png = acc.png.as_ref().and_then(|raw| {
+            let trimmed = raw.trim();
+            let data = trimmed
+                .strip_prefix("data:image/png;base64,")
+                .unwrap_or(trimmed);
+            if data.len() <= 700 * 1024 && data.starts_with("iVBORw0KGgo") {
+                Some(data.to_string())
+            } else {
+                None
+            }
+        });
+        acc.title = acc
+            .title
+            .as_ref()
+            .map(|t| t.trim().chars().take(24).collect::<String>())
+            .filter(|t| !t.is_empty());
+    }
+
+    // Paint-studio part textures: keep only the 12 known parts with a real PNG payload.
+    if let Some(textures) = cat.part_textures.as_mut() {
+        const PART_KEYS: [&str; 12] = [
+            "head",
+            "body",
+            "leftEar",
+            "rightEar",
+            "leftArm",
+            "rightArm",
+            "hindLeg",
+            "tail",
+            "leftIris",
+            "rightIris",
+            "leftHindPaw",
+            "rightHindPaw",
+        ];
+        const PART_MAX_BYTES: usize = 512 * 1024;
+        textures.retain(|key, value| {
+            if !PART_KEYS.contains(&key.as_str()) {
+                return false;
+            }
+            let payload = value.trim();
+            if payload.is_empty() || payload.len() > PART_MAX_BYTES * 4 / 3 + 16 {
+                return false;
+            }
+            // PNG 的 base64 一定以这个前缀开头
+            payload.starts_with("iVBORw0KGgo")
+        });
+        if textures.is_empty() {
+            cat.part_textures = None;
+        }
     }
     Ok(())
 }
@@ -1237,9 +1310,14 @@ pub struct KsPetFile {
     pub skin: CatSkinConfig,
     #[serde(default)]
     pub accessories: Vec<CatAccessory>,
+    #[serde(default)]
+    pub part_textures: Option<HashMap<String, String>>,
+    #[serde(default)]
+    pub part_texture_options: Option<CatPartTextureOptions>,
 }
 
-pub const KSPET_MAX_BYTES: usize = 64 * 1024;
+/// 手绘贴图是 base64 PNG，12 张满配要几 MB，上限按整包给。
+pub const KSPET_MAX_BYTES: usize = 6 * 1024 * 1024;
 
 fn unique_custom_id(base: &str) -> String {
     if !cat_exists(base) {
@@ -1277,6 +1355,12 @@ pub fn import_kspet(json: &str) -> Result<CatSkinConfig, String> {
     let mut cat = file.skin;
     if !file.accessories.is_empty() {
         cat.accessories = file.accessories;
+    }
+    if file.part_textures.is_some() {
+        cat.part_textures = file.part_textures;
+    }
+    if file.part_texture_options.is_some() {
+        cat.part_texture_options = file.part_texture_options;
     }
     if let Some(name) = file.name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         cat.name = name.to_string();
@@ -1626,6 +1710,8 @@ mod tests {
                 offset_y: -999.0,
                 scale: 9.0,
                 rotation: 999.0,
+                png: Some("not-a-png".to_string()),
+                title: Some("  像素墨镜  ".to_string()),
             },
             CatAccessory {
                 id: "pixel-shades".to_string(),
@@ -1634,6 +1720,8 @@ mod tests {
                 offset_y: 0.0,
                 scale: 1.0,
                 rotation: 0.0,
+                png: None,
+                title: None,
             },
         ];
         sanitize_and_validate_cat(&mut cat).expect("accessories should sanitize");
@@ -1645,6 +1733,8 @@ mod tests {
         assert_eq!(acc.offset_y, -120.0);
         assert_eq!(acc.scale, 4.0);
         assert_eq!(acc.rotation, 180.0);
+        assert!(acc.png.is_none(), "non-PNG payload must be dropped");
+        assert_eq!(acc.title.as_deref(), Some("像素墨镜"));
     }
 
     #[test]
@@ -1688,6 +1778,11 @@ mod tests {
         assert!(saved
             .iter()
             .any(|cat| cat.name == "陆沉" && cat.accessories.len() == 4));
+
+        // Deleting a custom cat removes it from disk; deleting a builtin is a no-op.
+        assert!(delete_custom_cat("acc-cat-2").expect("delete custom"));
+        assert!(!delete_custom_cat("acc-cat-2").expect("second delete is a no-op"));
+        assert!(!delete_custom_cat("black").expect("builtin is not deletable"));
 
         // Local artwork cache: PNG-only, id-safe, and readable back as a data URL.
         use base64::Engine;

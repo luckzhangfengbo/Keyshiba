@@ -118,6 +118,8 @@ export interface DeskSkin {
   /** 菜单卡片预览色板（键盘网格 / 鼠标网格各一份） */
   kbPreview: string[];
   mousePreview: string[];
+  /** 运行时注册的自捏键鼠方案（不写进内置目录） */
+  custom?: boolean;
 }
 
 const CLASSIC_KB_COMMON = {
@@ -196,7 +198,9 @@ export const DESK_SKIN_ORDER = [
   'abyss',
   'grape',
 ] as const;
-export type DeskSkinId = (typeof DESK_SKIN_ORDER)[number];
+export type BuiltinDeskSkinId = (typeof DESK_SKIN_ORDER)[number];
+/** 内置 id 保留字面量提示，同时允许工坊自捏键鼠的运行时 id。 */
+export type DeskSkinId = BuiltinDeskSkinId | (string & {});
 
 export const deskSkins: Record<DeskSkinId, DeskSkin> = {
   classic: {
@@ -705,8 +709,25 @@ export const deskSkins: Record<DeskSkinId, DeskSkin> = {
   },
 };
 
+export function isDeskSkinId(raw: string | undefined | null): raw is DeskSkinId {
+  const id = raw ?? '';
+  if (!id) return false;
+  if ((DESK_SKIN_ORDER as readonly string[]).includes(id)) return true;
+  return Object.prototype.hasOwnProperty.call(deskSkins, id);
+}
+
 export function normalizeDeskSkinId(raw: string | undefined | null): DeskSkinId {
-  return (DESK_SKIN_ORDER as readonly string[]).includes(raw ?? '') ? (raw as DeskSkinId) : 'classic';
+  return isDeskSkinId(raw) ? (raw as DeskSkinId) : 'classic';
+}
+
+/** 工坊自捏键鼠：把一套配色注册成运行时皮肤，2D/3D 引擎和普通皮肤走同一条解析路径。 */
+export function registerDeskSkin(skin: DeskSkin): void {
+  deskSkins[skin.id] = skin;
+}
+
+export function unregisterDeskSkin(id: string): void {
+  if ((DESK_SKIN_ORDER as readonly string[]).includes(id)) return;
+  delete deskSkins[id];
 }
 
 /**

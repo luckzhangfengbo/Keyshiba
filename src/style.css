@@ -1544,6 +1544,51 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   opacity: 0.85;
 }
 
+.breed-item {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.breed-item .breed-pill {
+  width: 100%;
+  padding-right: 20px;
+}
+
+.breed-delete {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.breed-delete:hover {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+}
+
+.breed-pill.is-confirming {
+  border-color: rgba(239, 68, 68, 0.85);
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.breed-chips .breed-pill.active + .breed-delete {
+  color: rgba(17, 18, 20, 0.65);
+}
+
 .breed-chips .breed-pill.active .breed-swatch {
   border-color: rgba(17, 18, 20, 0.45);
 }

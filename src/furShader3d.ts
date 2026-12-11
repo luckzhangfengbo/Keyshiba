@@ -508,7 +508,46 @@ export class FurShaderSystem {
       // GPU body+head deformation uniforms (eliminates 4,745-vert CPU deformation + computeVertexNormals + PCIe upload every frame!)
       uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, // (x, z, squash, bellySwell)
       uHeadRot: { value: new THREE.Vector3(-0.04, 0, 0) }, // (pitch, yaw, roll) Euler YXZ
+      // 贴图画板：头部/躯干手绘图，正面投影贴到毛面（2D 画板 → 3D 预览）
+      uPaintHead: { value: FurShaderSystem.blankPaintTexture() },
+      uPaintBody: { value: FurShaderSystem.blankPaintTexture() },
+      uPaintHeadAmt: { value: 0 },
+      uPaintBodyAmt: { value: 0 },
     };
+  }
+
+  /** 1×1 全透明贴图：没有手绘内容时占位，避免采样未绑定的 sampler。 */
+  private static blankPaintTexture(): THREE.DataTexture {
+    const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private readonly paintTextures = new Map<string, THREE.CanvasTexture>();
+
+  /**
+   * 把画板导出的头部/躯干合成画布挂到着色器上。画布对象复用（内容就地更新），
+   * 所以这里只需在换画布时重建纹理，其余情况标脏即可。
+   */
+  public setPaintTextures(head: HTMLCanvasElement | null, body: HTMLCanvasElement | null): void {
+    this.bindPaintTexture('uPaintHead', 'uPaintHeadAmt', head);
+    this.bindPaintTexture('uPaintBody', 'uPaintBodyAmt', body);
+  }
+
+  private bindPaintTexture(uniformKey: string, amountKey: string, canvas: HTMLCanvasElement | null): void {
+    this.uniforms[amountKey].value = canvas ? 1 : 0;
+    if (!canvas) return;
+    const existing = this.paintTextures.get(uniformKey);
+    if (existing && existing.image === canvas) {
+      existing.needsUpdate = true;
+      return;
+    }
+    existing?.dispose();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    this.paintTextures.set(uniformKey, tex);
+    this.uniforms[uniformKey].value = tex;
   }
 
   public setBodyDeform(
@@ -637,6 +676,10 @@ export class FurShaderSystem {
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotCol[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotMeta[${MAX_CUSTOM_SPOTS}];
+      uniform sampler2D uPaintHead;
+      uniform sampler2D uPaintBody;
+      uniform float uPaintHeadAmt;
+      uniform float uPaintBodyAmt;
       varying vec3 vRest;
       varying vec3 vNormal;
       varying vec3 vViewDir;
@@ -913,6 +956,22 @@ export class FurShaderSystem {
         #ifdef TAIL
           // Fluffy tail tip colour (vAlong: 0 at root -> 1 at tip), feathered over the last stretch
           col = mix(col, uTailTip, smoothstep(0.70, 0.90, vAlong) * uTailTipAmt);
+        #endif
+
+        #ifdef CAT_BODY
+          // 贴图画板：正面投影铺手绘（与 2D 部位矩形一致，透明像素不覆盖毛色）
+          if (uPaintHeadAmt > 0.5 && p.z > -0.06) {
+            vec2 huv = vec2(p.x / 1.24 + 0.5, (p.y - 1.56) / 0.88 + 0.5);
+            vec4 hc = texture2D(uPaintHead, clamp(huv, 0.0, 1.0));
+            float hm = hc.a * smoothstep(1.16, 1.34, p.y) * smoothstep(-0.06, 0.10, p.z);
+            col = mix(col, hc.rgb, clamp(hm, 0.0, 1.0));
+          }
+          if (uPaintBodyAmt > 0.5) {
+            vec2 buv = vec2(p.x / 1.5 + 0.5, (p.y - 0.06) / 1.24);
+            vec4 bc = texture2D(uPaintBody, clamp(buv, 0.0, 1.0));
+            float bm = bc.a * (1.0 - smoothstep(1.10, 1.28, p.y)) * smoothstep(-0.10, 0.06, p.z);
+            col = mix(col, bc.rgb, clamp(bm, 0.0, 1.0));
+          }
         #endif
 
         // Designer-vinyl / soft matte-velvet 3D studio lighting (inspired by KeyShiba app icon — ZERO KeyCat white outline!)

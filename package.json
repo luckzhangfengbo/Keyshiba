@@ -8,11 +8,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "push:all": "node scripts/push-all.mjs",
     "build:linux": "tsc && vite build --config src-kylin/vite.linux.config.ts",
     "build:workshop": "vite build --config vite.config.web.ts",
     "build:android-web": "vite build --config android/vite.android.config.ts",
     "preview": "vite preview",
-    "test": "node --test scripts/kspet.test.mjs scripts/accessory-catalog.test.mjs",
+    "test": "node --test scripts/kspet.test.mjs scripts/accessory-catalog.test.mjs scripts/tail-geometry.test.mjs scripts/kurocat-spec.test.mjs scripts/pixel-layers.test.mjs scripts/rig-handles.test.mjs scripts/image-cutout.test.mjs scripts/zip-writer.test.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
