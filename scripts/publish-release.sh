@@ -47,6 +47,11 @@ cd "$ROOT"
 # 见说明 1：把真实工具路径放最前，绕开沙箱 shim
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:"$HOME/.cargo/bin"
 
+# Windows 上 `python3` 常是 Microsoft Store 占位符（exit 49），改用实际可用的 `python`。
+if ! python3 -c 'import sys' >/dev/null 2>&1 && command -v python >/dev/null 2>&1; then
+  python3() { python "$@"; }
+fi
+
 GITEE_API="https://gitee.com/api/v5/repos/zhang_fengbo/keyshiba"
 GITHUB_API="https://api.github.com/repos/luckzhangfengbo/Keyshiba"
 GITHUB_UPLOADS="https://uploads.github.com/repos/luckzhangfengbo/Keyshiba"
@@ -105,9 +110,13 @@ GITHUB_TOKEN="$(load_token GITHUB_TOKEN)"
 
 # ---------- 前置检查 ----------
 preflight() {
-  for cmd in curl python3 node npm cargo git hdiutil; do
+  for cmd in curl python3 node npm cargo git; do
     command -v "$cmd" >/dev/null 2>&1 || die "缺少命令: $cmd（检查 PATH 或安装）"
   done
+  # hdiutil 只在 macOS 构建阶段需要；Windows 上传本地现成包时不应拦住。
+  if [[ "$SKIP_BUILD" -eq 0 ]]; then
+    command -v hdiutil >/dev/null 2>&1 || die "缺少命令: hdiutil（检查 PATH 或安装）"
+  fi
   local pv
   pv="$(python3 -c 'import json;print(json.load(open("package.json"))["version"])')"
   [[ "$pv" == "$VERSION" ]] || die "package.json 版本是 $pv，与请求的 $VERSION 不一致"
@@ -224,35 +233,49 @@ gitee_sync() {
   body="$(curl -s "$GITEE_API/releases/$rid?access_token=$GITEE_TOKEN" \
     | python3 -c 'import json,sys;print(json.load(sys.stdin).get("body") or "")')"
 
-  # 删除旧 macOS 附件，避免同名包并存
+  # 删除本版本旧附件（Windows + macOS），避免同名包并存
   while IFS=$'\t' read -r id name; do
     [[ -n "$id" ]] || continue
-    case "$name" in *macos*) ;; *) continue;; esac
+    case "$name" in
+      KeyShiba-$VERSION-*) case "$name" in *.exe|*.msi|*.zip|*.dmg) ;; *) continue;; esac ;;
+      *) continue;;
+    esac
     info "删除旧附件 $name ($id)"
     curl -s -X DELETE "$GITEE_API/releases/$rid/attach_files/$id?access_token=$GITEE_TOKEN" \
       -o /dev/null -w '    HTTP %{http_code}\n'
   done < <(gitee_assets "$rid")
 
-  # 上传新 dmg
+  # 上传本地版本目录下所有安装包（Windows 三件套 + 可能的 macOS dmg）
   local f
-  for f in "$OUT_DIR"/KeyShiba-$VERSION-macos-*.dmg; do
-    [[ -f "$f" ]] || die "缺少安装包: $f"
+  local -a assets=()
+  for f in "$OUT_DIR"/KeyShiba-$VERSION-*; do
+    [[ -f "$f" ]] || continue
+    case "$f" in *.exe|*.msi|*.zip|*.dmg) assets+=("$f");; esac
+  done
+  [[ ${#assets[@]} -gt 0 ]] || die "release-$TAG 里没有可上传的安装包"
+  for f in "${assets[@]}"; do
     info "上传 $(basename "$f")"
     curl -s -X POST "$GITEE_API/releases/$rid/attach_files" \
       -F "access_token=$GITEE_TOKEN" -F "file=@$f" \
       | python3 -c 'import json,sys;d=json.load(sys.stdin);print("    ",d.get("name"),d.get("size"),d.get("message") or "ok")'
   done
 
-  # 说明里补 macOS 下载项（见说明 5：必须带 tag_name + name）
-  if ! printf '%s' "$body" | /usr/bin/grep -q 'macos-intel.dmg'; then
-    info "发行说明补充 macOS 下载项"
-    python3 - "$rid" "$body" "$GITEE_TOKEN" "$VERSION" <<'PY'
+  # 说明里补下载项（见说明 5：必须带 tag_name + name）
+  if ! printf '%s' "$body" | /usr/bin/grep -q "KeyShiba-$VERSION-x64-setup.exe"; then
+    info "发行说明补充下载项"
+    python3 - "$rid" "$body" "$GITEE_TOKEN" "$VERSION" "${assets[@]}" <<'PY'
 import json, sys, urllib.parse, urllib.request
-rid, body, token, version = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-body = body.rstrip() + (
-    "\n- KeyShiba-%s-macos-intel.dmg：macOS Intel 芯片安装包\n"
-    "- KeyShiba-%s-macos-arm64.dmg：macOS Apple Silicon（M 系列）安装包\n"
-) % (version, version)
+rid, body, token, version = sys.argv[1:5]
+names = [sys.argv[i].rsplit("/", 1)[-1] for i in range(5, len(sys.argv))]
+labels = {
+    "setup.exe": "Windows 安装版（推荐）",
+    ".msi": "Windows MSI 安装包",
+    "portable.zip": "Windows 7 便携版（需系统已安装 WebView2）",
+    "macos-intel.dmg": "macOS Intel 芯片",
+    "macos-arm64.dmg": "macOS Apple Silicon（M 系列）",
+}
+lines = ["- %s：%s" % (n, next((v for k, v in labels.items() if k in n), "安装包")) for n in names]
+body = body.rstrip() + "\n\n### 下载\n" + "\n".join(lines) + "\n"
 data = urllib.parse.urlencode({
     "access_token": token,
     "tag_name": "v" + version,
@@ -303,10 +326,6 @@ try:
     name = d.get("name") or ("KeyShiba " + tag)
 except Exception:
     body, name = "", "KeyShiba " + tag
-if "macos-intel.dmg" not in body:
-    body += ("\n\n### 下载（macOS）\n"
-             "- KeyShiba-%s-macos-intel.dmg：Intel 芯片\n"
-             "- KeyShiba-%s-macos-arm64.dmg：Apple Silicon（M 系列）\n") % (tag[1:], tag[1:])
 json.dump({"tag_name": tag, "name": name, "body": body,
            "draft": False, "prerelease": False}, open(out, "w"), ensure_ascii=False)
 PY
@@ -325,8 +344,13 @@ PY
   rm -f "$create_json"
   [[ -n "$rid" ]] || die "GitHub Release 创建失败"
 
-  for f in "$OUT_DIR"/KeyShiba-$VERSION-macos-*.dmg "${WINDOWS_FILES[@]/#/$OUT_DIR/}"; do
-    [[ -f "$f" ]] || die "缺少安装包: $f"
+  local -a gh_assets=()
+  for f in "$OUT_DIR"/KeyShiba-$VERSION-*; do
+    [[ -f "$f" ]] || continue
+    case "$f" in *.exe|*.msi|*.zip|*.dmg) gh_assets+=("$f");; esac
+  done
+  [[ ${#gh_assets[@]} -gt 0 ]] || die "release-$TAG 里没有可上传的安装包"
+  for f in "${gh_assets[@]}"; do
     local n; n="$(basename "$f")"
     info "上传 $n"
     curl -s -X POST "$GITHUB_UPLOADS/releases/$rid/assets?name=$n" \
