@@ -3,7 +3,12 @@ import type { PadPoint } from './trackpad';
 import { syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
 import { isDeskSkinId, normalizeDeskSkinId, resolveDeskSkin, type DeskSkinId } from './deskSkins';
 import { primeDeskArt } from './deskMatMotifs';
-import { adoptImportedDeskSkin, loadCustomDesks, registerCustomDesk } from './customDeskSkins';
+import {
+  adoptImportedDeskSkin,
+  loadCustomDesks,
+  registerCustomDesk,
+  setCatDeskSkin,
+} from './customDeskSkins';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -2623,9 +2628,10 @@ async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
 }
 
 /** 导入包里的键鼠主题：内置 id 直接用，自捏 look 先落成本机记录，再一起写进设置。 */
-function importedDeskSkinPatch(deskSkin: unknown): Partial<AppSettings> {
+function importedDeskSkinPatch(catId: string, deskSkin: unknown): Partial<AppSettings> {
   const adopted = adoptImportedDeskSkin(deskSkin);
   if (!adopted) return {};
+  setCatDeskSkin(catId, adopted.id);
   return { keyboardSkin: adopted.id, mouseSkin: adopted.id };
 }
 
@@ -2644,7 +2650,7 @@ async function importKspetFromPath(path: string): Promise<void> {
       charm: 'none',
       collarColor: 'none',
       petOutfit: 'none',
-      ...importedDeskSkinPatch(result.deskSkin),
+      ...importedDeskSkinPatch(cat.id, result.deskSkin),
     });
     showUpdateToast(`🧩 已导入「${cat.name || cat.id}」`, { autoHideMs: 2600, kind: 'transient' });
   } catch (err) {

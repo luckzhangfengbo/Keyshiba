@@ -39,6 +39,7 @@ import {
   registerCustomDesk,
   sanitizeLook,
   saveCustomDesks,
+  setCatDeskSkin,
   unregisterCustomDesk,
   type CustomDeskRecord,
   type DeskLook,
@@ -59,6 +60,7 @@ import {
 } from './workshopSubmissions';
 import { createRigStudio, type RigStudio } from './workshopRig';
 import { maybeStartWorkshopTour, startWorkshopTour } from './workshopTour';
+import { buildMcpPrompt, buildStoryTemplate, deriveDetails } from './tryonCards';
 import { getLang, initLangDom, onLangChange, toggleLang, translateDom, tr } from './workshopI18n';
 import { buildAccessorySubmissionPack, buildDeskSubmissionPack, buildSubmissionPack } from './workshopPack';
 
@@ -1624,14 +1626,14 @@ function plazaLikes(seed: string): number {
   return 8 + (hash % 260);
 }
 
-function downloadPresetKspet(preset: (typeof WORKSHOP_PRESETS)[number]): void {
+async function downloadPresetKspet(preset: (typeof WORKSHOP_PRESETS)[number]): Promise<void> {
   try {
     const pet = buildKspet({
       name: preset.title,
       author: preset.author,
       skin: { ...preset.skin, id: preset.id, name: preset.title, builtin: false },
     });
-    downloadText(serializeKspet(pet), `${preset.slug || preset.id || 'preset'}.kspet`);
+    await downloadText(serializeKspet(pet), `${preset.slug || preset.id || 'preset'}.kspet`);
     toast(`「${preset.title}」已保存为 .kspet`);
   } catch (error) {
     toast(error instanceof Error ? error.message : '下载失败，请重试');
@@ -1643,12 +1645,7 @@ async function downloadAccessoryPng(entry: AccessoryEntry): Promise<void> {
     const response = await fetch(entry.sourceUrl, { mode: 'cors' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${entry.slug || entry.id}.png`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    await saveWorkshopBlob(blob, `${entry.slug || entry.id}.png`);
     toast(`「${entry.title}」PNG 已下载`);
   } catch {
     window.open(entry.sourceUrl, '_blank', 'noopener,noreferrer');
@@ -1824,7 +1821,7 @@ function buildGalleryPanel(): HTMLElement {
     download.textContent = '下载 .kspet';
     download.addEventListener('click', (event) => {
       event.stopPropagation();
-      downloadPresetKspet(preset);
+      void downloadPresetKspet(preset);
     });
     const open = document.createElement('button');
     open.type = 'button';
@@ -2918,7 +2915,11 @@ async function capturePreviewWithAccessories(): Promise<string | null> {
   }
 }
 
-function downloadBlob(blob: Blob, filename: string): void {
+function isTauriWorkshop(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+function triggerBrowserDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -2927,6 +2928,66 @@ function downloadBlob(blob: Blob, filename: string): void {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      if (typeof result !== 'string') {
+        reject(new Error('读取下载数据失败'));
+        return;
+      }
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('读取下载数据失败'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+type WorkshopDownloadMode = 'native' | 'browser';
+
+async function saveWorkshopBlob(blob: Blob, filename: string): Promise<WorkshopDownloadMode> {
+  if (isTauriWorkshop()) {
+    try {
+      const data = await blobToBase64(blob);
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('save_workshop_download', { filename, data });
+      return 'native';
+    } catch (error) {
+      console.warn('[workshop] native download failed; falling back to browser download', error);
+    }
+  }
+  triggerBrowserDownload(blob, filename);
+  return 'browser';
+}
+
+async function downloadBlob(blob: Blob, filename: string): Promise<void> {
+  await saveWorkshopBlob(blob, filename);
+}
+
+async function downloadLinkedFile(link: HTMLAnchorElement): Promise<void> {
+  const filename = link.download || 'download';
+  try {
+    const response = await fetch(link.href);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    await saveWorkshopBlob(await response.blob(), filename);
+  } catch (error) {
+    console.warn('[workshop] link download failed; opening in new tab', error);
+    window.open(link.href, '_blank', 'noopener,noreferrer');
+  }
+}
+
+function installWorkshopDownloadLinks(): void {
+  if (!isTauriWorkshop()) return;
+  document.querySelectorAll<HTMLAnchorElement>('a[download]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      void downloadLinkedFile(link);
+    });
+  });
 }
 
 /** 当前这只的投稿信息，投稿包 / Issue 表单 / 本地记录共用一套，避免文案漂移。 */
@@ -3040,7 +3101,7 @@ function buildPackPanel(): HTMLElement {
       await flushTextureImport();
       const preview = await capturePreviewWithAccessories();
       const pack = buildPackFromInfo(currentSubmissionInfo(), preview);
-      downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
+      await downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
       toast('投稿包下载好了');
     } catch (error) {
       toast(error instanceof Error ? error.message : '打包失败');
@@ -3550,7 +3611,9 @@ function buildMineCard(record: SubmissionRecord, host: HTMLElement): HTMLElement
     const load = mineIconButton('换上', 'apply', 'ws-mine-ico-btn is-primary');
     load.addEventListener('click', () => loadSubmission(record));
     const save = mineIconButton('下载', 'download');
-    save.addEventListener('click', () => downloadText(record.kspet, fileNameFor(record.title)));
+    save.addEventListener('click', () => {
+      void downloadText(record.kspet, fileNameFor(record.title));
+    });
     actions.append(load, save, remove);
   }
   body.append(title, meta, track, actions);
@@ -4270,16 +4333,8 @@ function fileNameFor(name: string, ext = 'kspet'): string {
   return `${cleaned || 'my-cat'}.${ext}`;
 }
 
-function downloadText(text: string, filename: string): void {
-  const blob = new Blob([text], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+async function downloadText(text: string, filename: string): Promise<void> {
+  await downloadBlob(new Blob([text], { type: 'application/json' }), filename);
 }
 
 function buildCurrentKspet(id: string): KspetFile {
@@ -4307,12 +4362,124 @@ function buildCurrentKspet(id: string): KspetFile {
   });
 }
 
+/** MCP / 桌宠共用的稳定 id：内置 id 加前缀，避免覆盖内置猫。 */
+function currentMcpCatId(): string {
+  const raw = skin.id.startsWith('custom-') ? skin.id.slice('custom-'.length) : skin.id || nameInput.value;
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 28);
+  return `custom-${cleaned || 'cat'}`;
+}
+
+/** 把当前 .kspet 草稿转成 CatSkinConfig；贴图由调用方决定是否附带，避免 MCP 提示词被 base64 撑爆。 */
+function kspetToMcpCat(id: string, pet: KspetFile): CatSkinConfig {
+  return {
+    ...pet.skin,
+    ...previewSkin(),
+    id,
+    name: nameInput.value.trim() || pet.skin.name || '我的小猫',
+    builtin: false,
+    accessories: pet.accessories as CatSkinConfig['accessories'],
+  };
+}
+
+/** 当前预览对应的 CatSkinConfig，含饰品，供复制 JSON / MCP 提示词共用。 */
+function currentMcpCat(): CatSkinConfig {
+  const id = currentMcpCatId();
+  return kspetToMcpCat(id, buildCurrentKspet(id));
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* 权限或非安全上下文：走 textarea 兜底 */
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.append(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+async function copyCurrentJson(): Promise<void> {
+  try {
+    await flushTextureImport();
+    const ok = await copyText(JSON.stringify(currentMcpCat(), null, 2));
+    toast(ok ? 'JSON 已复制，可直接粘给 AI 客户端' : '复制失败，请用「保存」导出 .kspet');
+  } catch (error) {
+    toast(error instanceof Error ? error.message : '复制失败，请重试');
+  }
+}
+
+async function copyCurrentPrompt(): Promise<void> {
+  try {
+    await flushTextureImport();
+    const cat = currentMcpCat();
+    const story = buildStoryTemplate(cat, deriveDetails(cat));
+    const ok = await copyText(buildMcpPrompt(cat, story));
+    toast(ok ? 'MCP 提示词已复制，粘给 AI 客户端即可继续微调' : '复制失败，请用「保存」导出 .kspet');
+  } catch (error) {
+    toast(error instanceof Error ? error.message : '复制失败，请重试');
+  }
+}
+
+async function applyCurrentCatToDesktop(): Promise<void> {
+  let cat: CatSkinConfig | null = null;
+  try {
+    await flushTextureImport();
+    const id = currentMcpCatId();
+    const pet = buildCurrentKspet(id);
+    // 上桌要的是完整外观：工坊画板的 partTextures / 选项必须一起送过去，
+    // 否则 3D 只能按基础色渲染，和 2D 预览对不上。
+    cat = {
+      ...kspetToMcpCat(id, pet),
+      partTextures: pet.partTextures,
+      partTextureOptions: pet.partTextureOptions,
+    };
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('apply_workshop_cat', { cat, deskSkinId: keyboardSkin });
+    setCatDeskSkin(cat.id, keyboardSkin);
+    toast(`已应用「${cat.name}」到桌面宠物（含键鼠配色）`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const ok = await copyText(JSON.stringify(cat ?? currentMcpCat(), null, 2));
+    if (/__TAURI|invoke|ipc|not available|not defined/i.test(message)) {
+      toast(
+        ok
+          ? '未检测到桌面端，已复制 JSON；请在桌面菜单打开宠物工坊后再点「上桌」'
+          : '复制失败，请用「保存」导出 .kspet',
+      );
+      return;
+    }
+    toast(ok ? `应用失败：${message}（已复制 JSON 兜底）` : `应用失败：${message}`);
+  }
+}
+
 async function savePet(): Promise<void> {
   const name = nameInput.value.trim() || '我的小猫';
   try {
     await flushTextureImport();
     const pet = buildCurrentKspet(`custom-${Date.now().toString(36)}`);
-    downloadText(serializeKspet(pet), fileNameFor(name));
+    await downloadText(serializeKspet(pet), fileNameFor(name));
     toast('保存好了，把文件拖进宠物窗口就能用');
   } catch (error) {
     toast(error instanceof Error ? error.message : '保存失败，请重试');
@@ -4325,6 +4492,7 @@ async function publishPet(): Promise<void> {
     const preview = await capturePreviewWithAccessories();
     const latest = currentSubmissionInfo();
     const pack = buildPackFromInfo(latest, preview);
+    await downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
     const record: SubmissionRecord = {
       id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       title: latest.title,
@@ -4344,7 +4512,7 @@ async function publishPet(): Promise<void> {
       tags: latest.tags,
       packFile: pack.fileName,
     });
-    toast('投稿表单已打开：把 zip 拖进附件提交，再把 Issue 链接贴回「我的投稿」追踪审核');
+    toast('投稿包已下载，表单已打开：把 zip 拖进附件提交即可');
     if (currentTab === 'gallery') {
       renderPanel();
     }
@@ -4384,7 +4552,7 @@ async function publishAccessory(entry: AccessoryEntry): Promise<void> {
       },
       getLang(),
     );
-    downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
+    await downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
     const record: SubmissionRecord = {
       id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       kind: 'accessory',
@@ -4418,7 +4586,7 @@ async function publishDesk(look: DeskLook, name: string): Promise<void> {
       { title, author, description: submissionDescription, tags, look },
       getLang(),
     );
-    downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
+    await downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
     const record: SubmissionRecord = {
       id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       kind: 'desk',
@@ -4526,6 +4694,9 @@ $<HTMLButtonElement>('#btn-random').addEventListener('click', randomSkin);
 $<HTMLButtonElement>('#btn-save').addEventListener('click', savePet);
 $<HTMLButtonElement>('#btn-save-foot').addEventListener('click', savePet);
 $<HTMLButtonElement>('#btn-publish').addEventListener('click', () => void publishPet());
+$<HTMLButtonElement>('#btn-copy-json').addEventListener('click', () => void copyCurrentJson());
+$<HTMLButtonElement>('#btn-copy-prompt').addEventListener('click', () => void copyCurrentPrompt());
+$<HTMLButtonElement>('#btn-apply-desktop').addEventListener('click', () => void applyCurrentCatToDesktop());
 
 const langBtn = $<HTMLButtonElement>('#btn-lang');
 function syncLangBtn(): void {
@@ -4783,6 +4954,20 @@ interface GuideSection {
 }
 
 const GUIDE_SECTIONS: GuideSection[] = [
+  {
+    id: 'desktop',
+    tab: '桌面使用指南',
+    title: '桌面使用指南',
+    intro: '从桌面菜单进入工坊，再把捏好的宠物和键鼠配色一起带回桌面。',
+    steps: [
+      { title: '1 · 从桌面菜单进入', text: '在桌面宠物上右键打开菜单 →「伙伴 / 造型工坊」→「打开宠物工坊」；工坊会在独立桌面窗口打开。', view: 'preset', action: '去捏猫' },
+      { title: '2 · 捏好这只猫', text: '用模板、毛色、拆件和画板调外观；饰品与键鼠配色可以先在这里配好，再一起上桌。', view: 'explode', action: '去精修' },
+      { title: '3 · 一键上桌', text: '顶栏「上桌」会把当前宠物、部位贴图与当前键鼠配色写进桌面端，不需要手动导入 JSON。' },
+      { title: '4 · 复制 JSON / MCP', text: '复制 JSON 可交给 AI 继续改；复制 MCP 提示词可让智能客户端按你的描述微调这只猫。' },
+      { title: '5 · 删除与清理', text: '在桌面菜单删除宠物时，随它上桌的自定义键鼠主题会在没有其他猫引用时一起清理，设置回到经典配色。' },
+      { title: '6 · 更多手册', text: '右上角「新手引导」可重播操作 tour；「产品介绍与使用手册」下拉可下载中英文 PDF。' },
+    ],
+  },
   {
     id: 'publish',
     tab: '投稿指南',
@@ -5218,6 +5403,7 @@ renderPanel();
 requestAnimationFrame(positionNavIndicator);
 syncLangBtn();
 initLangDom();
+installWorkshopDownloadLinks();
 // 一次性深链参数已消费并落盘：从地址栏移除，避免刷新时重新覆盖用户编辑（问题 2 / 8）。
 // 保留 #/view（当前页，也是后退历史的一部分）与 ?tab=（视图状态）。
 {

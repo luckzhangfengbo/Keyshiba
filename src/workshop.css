@@ -231,6 +231,53 @@ body {
   background: var(--surface-soft);
 }
 
+.ws-ai-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px 2px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-glow-soft);
+  color: var(--accent-ink);
+}
+
+.ws-ai-tools-title {
+  padding-right: 1px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.ws-ai-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ws-ai-tool:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.ws-ai-tool svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
 .ws-icon-btn {
   width: 26px;
   height: 24px;
@@ -5137,6 +5184,13 @@ body {
   position: relative;
   background: linear-gradient(135deg, var(--accent-soft), var(--surface));
   animation: ws-brand-breathe 4.5s ease-in-out infinite;
+}
+
+img.ws-brand-mark {
+  display: block;
+  object-fit: cover;
+  background: var(--surface);
+  animation: none;
 }
 
 .ws-icon-btn {

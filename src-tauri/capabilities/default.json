@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default capabilities for KeyShiba Pet",
-  "windows": ["main", "menu", "live"],
+  "windows": ["main", "menu", "live", "workshop"],
   "permissions": [
     "core:default",
     "core:event:default",

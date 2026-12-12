@@ -15,13 +15,21 @@ SHOTS = os.path.join(ROOT, 'scripts', 'manual-shots')
 OUT = os.path.join(ROOT, 'public', 'manual')
 os.makedirs(OUT, exist_ok=True)
 
-FONT_DIR = 'C:\\Windows\\Fonts'
+if os.name == 'nt':
+    FONT_DIR = 'C:\\Windows\\Fonts'
+    HEI_NAME, BODY_NAME, BOLD_NAME = 'simhei.ttf', 'msyh.ttc', 'msyh.ttc'
+    BODY_INDEX, BOLD_INDEX = 0, 1
+else:
+    FONT_DIR = '/System/Library/Fonts'
+    HEI_NAME = BODY_NAME = BOLD_NAME = 'STHeiti Medium.ttc'
+    BODY_INDEX, BOLD_INDEX = 1, 0
+
 def font(name, size, index=0):
     return ImageFont.truetype(os.path.join(FONT_DIR, name), size, index=index)
 
-HEI = lambda s: font('simhei.ttf', s)          # 标题
-MSYH = lambda s: font('msyh.ttc', s, 0)        # 正文
-MSYH_B = lambda s: font('msyh.ttc', s, 1)      # 粗体
+HEI = lambda s: font(HEI_NAME, s, 0)              # 标题
+MSYH = lambda s: font(BODY_NAME, s, BODY_INDEX)   # 正文
+MSYH_B = lambda s: font(BOLD_NAME, s, BOLD_INDEX) # 粗体
 
 PAGE_W, PAGE_H = 1600, 1320
 MARGIN = 70
@@ -36,13 +44,14 @@ ZH = {
     'cover_title': 'KeyShiba 宠物工坊',
     'cover_sub': '图文使用手册',
     'cover_tag': '从捏猫到投稿的完整指南',
-    'cover_meta': 'v1.0  ·  2026-12  ·  开源桌面打字伙伴',
+    'cover_meta': 'v1.1  ·  2026-12  ·  开源桌面打字伙伴',
     'toc_title': '目录',
     'intro_title': '产品介绍',
     'intro_paras': [
         'KeyShiba（码字柴）是一款开源、透明的桌面打字宠物。它会在你的桌面上陪你打字、眨眼、敲键盘，也能被捏成你喜欢的样子。',
-        '「宠物工坊」是 KeyShiba 的网页版编辑器，打开浏览器就能用，无需安装、不上传任何数据。你可以从零捏一只猫、精修部位、上传白底 PNG 做饰品、在键盘广场挑配色或自捏键鼠（造型 / 桌垫 / 分体 / 上传图片），然后保存给自己用，或分类投稿到社区：宠物进皮肤广场、配饰进饰品广场、键鼠进键盘广场，各自独立审核。',
-        '本手册用截图串起每一项功能，并在最后给出完整示例链路：捏猫 → 捏饰品 / 配键鼠 → 精修 → 分三类独立投稿 → 追踪审核。',
+        '「宠物工坊」可以从桌面菜单的「打开宠物工坊」进入独立窗口，也可以按原有方式在浏览器打开；无需上传任何数据。你可以从零捏一只猫、精修部位、上传白底 PNG 做饰品、在键盘广场挑配色或自捏键鼠（造型 / 桌垫 / 分体 / 上传图片），点「上桌」会把宠物、部位贴图与键鼠配色一起带回桌面。',
+        '保存的 .kspet 可随时导回；复制 JSON 或 MCP 提示词能交给 AI 继续改。删除宠物时，随它上桌的自定义键鼠主题会在没有其他猫引用时一并清理。社区投稿按宠物 / 配饰 / 键鼠三类分开审核、分开上架。',
+        '本手册用截图串起每一项功能，并在最后给出完整示例链路：捏猫 → 捏饰品 / 配键鼠 → 精修 → 上桌或投稿 → 追踪审核。',
     ],
     'feature_title': '功能详解',
     'workflow_title': '完整示例：从捏猫到上架',
@@ -61,6 +70,9 @@ ZH = {
         ('keyboards', '键盘广场与自捏键鼠', ['广场里挑一套键帽与鼠标配色，猫会在键盘后面一起展示；支持搜索、筛选、按已换上排序，还能试玩 9 个敲键盘动作。', '点顶部「自捏键鼠」进入编辑器：底壳/定位板/键帽/强调键/鼠标外壳与滚轮逐色调，键帽字色可切深色；鼠标有 8 种造型（经典/礼物盒/红包/篮球/复古球/饭团/磁带/南瓜）。', '桌垫有 10 种程序化纹样或「无桌垫」，可单独调底色；还能勾「分体键盘」+ 螺旋线、加「腕托」，并上传自己的 PNG/JPG/WEBP 铺满桌垫背景（点「清除图案」还原）。', '取个名字点「保存并换上」即可进本机图库；想上架就点「投稿这套」，单独上架键盘广场。']),
         ('preset', '模板', ['内置角色和社区作品是捏猫的起点，点卡片即载入外观。', '载入后继续调毛色、花纹和饰品，做出属于自己的版本。']),
         ('pack', '投稿（宠物 / 配饰 / 键鼠）', ['三类作品各自独立投稿、独立审核、独立上架，不会打包混在一起。', '宠物：进「投稿包」填简介下载 .zip（.kspet + 卡片信息 + 预览图），点「投稿到广场」提交，通过后进皮肤广场。', '配饰 / 键鼠：分别点「投稿」与「投稿这套」，提交后各自进饰品广场 / 键盘广场。']),
+        ('keyboards', '上桌与键鼠同步', ['「上桌」把当前宠物、部位贴图和键鼠配色一起写进桌面端，不需要手动导入 JSON。', '删除宠物时，随它上桌的自定义键鼠主题会在没有其他猫引用时一并清理，设置回到经典配色。']),
+        ('paint', '3D 与部位上色', ['2D / 3D 一键切换；3D 里可拖动旋转，耳朵、尾巴等显式部位色不会被重点色覆盖。', '左右眼可独立配色，画板与拆件的贴图会一起带到桌面预览。']),
+        ('gallery', '复制 JSON / MCP', ['顶栏「复制 JSON」把当前宠物配置交给 AI 客户端继续微调；「复制 MCP」直接带上提示词。', '保存 .kspet 可导回本机；工坊侧栏还提供桌面 / 投稿 / 捏猫 / 饰品 / 键鼠指南。']),
     ],
     'workflow': [
         ('preset', '① 选底子并捏猫', ['进「模板」挑一只喜欢的角色作底子，再到毛色、花纹、脸型、眼睛、尾巴逐项调整。', '想要更贴合的身材，去「骨架」拖手柄；想画独特花纹，去「拆件」或「画板」。']),
@@ -70,6 +82,7 @@ ZH = {
         ('accessories', '⑤ 配饰独立投稿', ['在「饰品 → 自制饰品」里点这件饰品的「投稿」，下载配饰 zip 并打开配饰表单。', '管理员单独审核，通过后只进饰品广场，不会混进宠物投稿。']),
         ('keyboards', '⑥ 键鼠独立投稿', ['在「自捏键鼠」编辑器点「投稿这套」，下载键鼠 zip 并打开键鼠表单。', '单独审核，通过后只进键盘广场，也不会混进宠物投稿。']),
         ('gallery', '⑦ 追踪审核', ['在「我的投稿」点顶部「贴回投稿 Issue 链接」（或卡片上的同名按钮），粘贴各自的 Issue 链接，即可分别看到待审核 / 已通过 / 已上架。', '管理员在 GitHub 审核，通过后作品自动归档到对应广场，点「换上」就能被大家使用。']),
+        ('keyboards', '⑧ 上桌与分享', ['想马上自用：点顶栏「上桌」，当前宠物、部位贴图与键鼠配色会同步到桌面端。', '想交给 AI 继续改：复制 JSON 或 MCP 提示词；想备份：保存 .kspet，下次用「导入」原样带回。']),
     ],
     'foot': 'KeyShiba 宠物工坊 · 开源免费 · 内容以实际界面为准',
 }
@@ -78,13 +91,14 @@ EN = {
     'cover_title': 'KeyShiba Pet Studio',
     'cover_sub': 'Illustrated User Manual',
     'cover_tag': 'A complete guide from crafting a cat to publishing it',
-    'cover_meta': 'v1.0  ·  2026-12  ·  open-source desktop typing companion',
+    'cover_meta': 'v1.1  ·  2026-12  ·  open-source desktop typing companion',
     'toc_title': 'Contents',
     'intro_title': 'Introduction',
     'intro_paras': [
         'KeyShiba is an open-source, transparent desktop typing pet. It keeps you company while you type — blinking, reacting and tapping on a keyboard — and can be reshaped into whatever you like.',
-        'Pet Studio is KeyShiba\'s browser-based editor. No install, no uploads: craft a cat from scratch, fine-tune its parts, make accessories from white-background PNGs, pick a keyboard theme or craft your own keyboard and mouse, then save it locally, or publish in separate tracks: pets to the Skin Plaza, accessories to the Accessories Plaza, and keyboards to the Keyboard Plaza — each reviewed on its own.',
-        'This manual walks through every feature with screenshots, then closes with one complete example: craft a cat → make accessories / tune your keyboard → refine → submit in three separate tracks → track review.',
+        'Open Pet Studio from Open Pet Studio in the desktop menu for a standalone window, or keep using the browser version; nothing is uploaded. Craft a cat from scratch, fine-tune its parts, make accessories from white-background PNGs, pick a keyboard theme or craft your own keyboard and mouse, then click Apply to desktop to bring the cat, part textures and keyboard/mouse colors back with you.',
+        'Saved .kspet files can be imported again, and Copy JSON / Copy MCP let an AI client keep editing. Deleting a pet clears its custom keyboard/mouse theme once no other pet uses it. Community submissions are reviewed and published separately for pets, accessories and keyboards.',
+        'This manual walks through every feature with screenshots, then closes with one complete example: craft a cat → make accessories / tune your keyboard → refine → apply to desktop or publish → track review.',
     ],
     'feature_title': 'Features',
     'workflow_title': 'Walkthrough: from cat to plaza',
@@ -103,6 +117,9 @@ EN = {
         ('keyboards', 'Keyboard Plaza & Desk Craft', ['Pick a keycap and mouse color set in the plaza — the cat shows up behind the keyboard too. Search, filter, sort by in-use, and try 9 typing actions.', 'Hit “Desk craft” to open the editor: tune case / plate / keycaps / accents / mouse shell and wheel colors, and switch keycap legends to dark; the mouse has 8 shapes (classic / gift box / red packet / basketball / retro ball / rice ball / cassette / pumpkin).', 'Pick from 10 procedural desk-mat motifs or “no mat”, set its base color, tick “split keyboard” with a coiled cable and add a wrist rest, and upload your own PNG/JPG/WEBP to fill the mat background (“clear image” to reset).', 'Name it and hit “Save & apply” to add it to your local library; hit “Submit this set” to list it in the Keyboard Plaza.']),
         ('preset', 'Templates', ['Built-in characters and community works are your starting point — click to load a look.', 'Then keep tuning fur, pattern and accessories to make it your own.']),
         ('pack', 'Submissions (pet / accessory / keyboard)', ['Pets, accessories and keyboards are submitted, reviewed and listed separately — never packed together.', 'Pet: open Submission Pack, add an intro and download the zip, then “Submit to plaza” — approved pets land in the Skin Plaza.', 'Accessory / keyboard: hit “Submit” / “Submit this set” — approved items land in the Accessories / Keyboard Plaza.']),
+        ('keyboards', 'Apply to desktop & sync', ['Apply to desktop sends the current cat, part textures and keyboard/mouse colors to the desktop — no manual JSON import needed.', 'Deleting a pet clears its custom keyboard/mouse theme once no other pet uses it, and settings return to Classic.']),
+        ('paint', '3D & part colors', ['Switch between 2D and 3D in one click; in 3D you can orbit, and explicit part colors such as ears and tail stay visible over point-color shading.', 'Each eye can have its own color, and Paint / Parts textures travel with the cat to the desktop.']),
+        ('gallery', 'Copy JSON / MCP', ['Copy JSON in the top bar hands the current cat to an AI client for further tuning; Copy MCP includes the prompt.', 'Save a .kspet to import it later. The studio sidebar also has guides for desktop use, publishing, cats, accessories and keyboards.']),
     ],
     'workflow': [
         ('preset', '1 · Pick a base & craft', ['Start from a template, then adjust fur, pattern, shape, eyes and tail step by step.', 'Use Rig for a better silhouette, or Parts / Paint for a unique pattern.']),
@@ -112,6 +129,7 @@ EN = {
         ('accessories', '5 · Accessory submission', ['In Accessories → My accessories, hit “Submit” on your own item to download the accessory zip and open its form.', 'Admins review it separately; approved accessories land only in the Accessories Plaza.']),
         ('keyboards', '6 · Keyboard submission', ['In the Desk Craft editor, hit “Submit this set” to download the keyboard zip and open its form.', 'Reviewed separately; approved sets land only in the Keyboard Plaza.']),
         ('gallery', '7 · Track review', ['In “My submissions”, click “Paste your Issue link” at the top (or on a card) and paste each link to see pending / approved / published separately.', 'Approved works are archived to their own plaza automatically — apply with one click.']),
+        ('keyboards', '8 · Apply & share', ['For local use, click Apply to desktop in the top bar: the cat, part textures and keyboard/mouse colors sync instantly.', 'To keep editing with AI, copy JSON or the MCP prompt; to back it up, save a .kspet and import it again later.']),
     ],
     'foot': 'KeyShiba Pet Studio · open source & free · screenshots reflect the current UI',
 }

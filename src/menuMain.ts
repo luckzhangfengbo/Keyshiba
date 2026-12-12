@@ -1,7 +1,16 @@
 import './style.css';
 import { drawSkinThumbs, syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
 import { normalizeDeskSkinId } from './deskSkins';
-import { adoptImportedDeskSkin, loadCustomDesks, registerCustomDesk } from './customDeskSkins';
+import {
+  adoptImportedDeskSkin,
+  isCatDeskSkinLinked,
+  loadCustomDesks,
+  registerCustomDesk,
+  removeCatDeskSkin,
+  saveCustomDesks,
+  setCatDeskSkin,
+  unregisterCustomDesk,
+} from './customDeskSkins';
 import { drawSkinSetThumb } from './skinSetThumb';
 import { getCollectionCards, seasonLabel, seedCollection, SEASON_ORDER } from './seasonCollection';
 import { CHARM_ORDER, normalizeCharmId, resolveCharm, type CharmSkin } from './charmSkins';
@@ -413,6 +422,9 @@ const langSelectEl = document.getElementById('lang-select') as HTMLSelectElement
 const btnHeaderLangEl = document.getElementById('btn-header-lang') as HTMLButtonElement | null;
 const langQuickPanelEl = document.getElementById('lang-quick-panel') as HTMLDivElement | null;
 const langQuickCurrentEl = document.getElementById('lang-quick-current') as HTMLSpanElement | null;
+const btnOpenGuideEl = document.getElementById('btn-open-guide') as HTMLButtonElement | null;
+const menuGuidePanelEl = document.getElementById('menu-guide-panel') as HTMLDivElement | null;
+const btnCloseGuideEl = document.getElementById('btn-close-guide') as HTMLButtonElement | null;
 const petStatusBannerEl = document.getElementById('pet-status-banner') as HTMLDivElement | null;
 const petStatusTextEl = document.getElementById('pet-status-text') as HTMLSpanElement | null;
 const btnPetStatusRestoreEl = document.getElementById('btn-pet-status-restore') as HTMLButtonElement | null;
@@ -642,8 +654,15 @@ function setLangQuickPanelOpen(open: boolean): void {
   btnHeaderLangEl?.setAttribute('aria-expanded', String(open));
 }
 
+function setMenuGuideOpen(open: boolean): void {
+  menuGuidePanelEl?.classList.toggle('hidden', !open);
+  btnOpenGuideEl?.setAttribute('aria-expanded', String(open));
+  if (open) setLangQuickPanelOpen(false);
+}
+
 function closeMenu(): void {
   setLangQuickPanelOpen(false);
+  setMenuGuideOpen(false);
   void invoke('close_context_menu');
 }
 
@@ -815,6 +834,29 @@ function armDeleteCat(id: string, name: string, pill: HTMLButtonElement): void {
   }, 3000);
 }
 
+/** 删除猫时清理随包键鼠：主题还被别的猫引用就保留，否则移除自定义记录并重置当前设置。 */
+function cleanupDeletedCatDeskSkin(catId: string, patch: Partial<AppSettings>): void {
+  let deskId = removeCatDeskSkin(catId);
+  if (!deskId && settings.catBreed === catId) {
+    // 兼容修复前已上桌/导入的宠物：当时没写关联，删除时按当前生效的自定义键鼠兜底。
+    const active = settings.keyboardSkin;
+    if (active?.startsWith('custom-') && active === settings.mouseSkin) deskId = active;
+  }
+  if (!deskId || isCatDeskSkinLinked(deskId)) return;
+
+  if (deskId.startsWith('custom-')) {
+    const records = loadCustomDesks();
+    if (records.some((record) => record.id === deskId)) {
+      saveCustomDesks(records.filter((record) => record.id !== deskId));
+    }
+    unregisterCustomDesk(deskId);
+  }
+  if (settings.keyboardSkin === deskId || settings.mouseSkin === deskId) {
+    patch.keyboardSkin = 'classic';
+    patch.mouseSkin = 'classic';
+  }
+}
+
 async function deleteImportedCat(id: string, name: string): Promise<void> {
   if (!inTauriMode) return;
   try {
@@ -825,9 +867,10 @@ async function deleteImportedCat(id: string, name: string): Promise<void> {
     }
     catList = catList.filter((c) => c.id !== id);
     renderBreedPills();
-    if (settings.catBreed === id) {
-      await applySettingsPatch({ catBreed: 'black' });
-    }
+    const patch: Partial<AppSettings> = {};
+    if (settings.catBreed === id) patch.catBreed = 'black';
+    cleanupDeletedCatDeskSkin(id, patch);
+    if (Object.keys(patch).length > 0) await applySettingsPatch(patch);
     setImportStatus(`已删除「${name}」`, 'ok');
   } catch (err) {
     const message =
@@ -858,9 +901,10 @@ function setImportStatus(text: string, kind: 'ok' | 'err' | '' = ''): void {
 }
 
 /** 导入包里的键鼠主题：内置 id 直接用，自捏 look 先落成本机记录，再一起写进设置。 */
-function importedDeskSkinPatch(deskSkin: unknown): Partial<AppSettings> {
+function importedDeskSkinPatch(catId: string, deskSkin: unknown): Partial<AppSettings> {
   const adopted = adoptImportedDeskSkin(deskSkin);
   if (!adopted) return {};
+  setCatDeskSkin(catId, adopted.id);
   return { keyboardSkin: adopted.id, mouseSkin: adopted.id };
 }
 
@@ -884,7 +928,7 @@ async function importKspetFile(file: File): Promise<void> {
       charm: 'none',
       collarColor: 'none',
       petOutfit: 'none',
-      ...importedDeskSkinPatch(result.deskSkin),
+      ...importedDeskSkinPatch(cat.id, result.deskSkin),
     });
     setImportStatus(`已导入「${cat.name || cat.id}」`, 'ok');
   } catch (err) {
@@ -2659,6 +2703,10 @@ async function bootstrap(): Promise<void> {
         case 'open-tail-picker':
           void invoke('open_tail_picker_from_menu');
           break;
+        case 'open-workshop':
+          void invoke('open_workshop_window');
+          closeMenu();
+          break;
         case 'toggle-fishing':
           void sendFishingCommand({ action: fishingState.active ? 'stop' : 'start' });
           break;
@@ -2759,6 +2807,7 @@ async function bootstrap(): Promise<void> {
 
   btnHeaderLangEl?.addEventListener('click', (e) => {
     e.stopPropagation();
+    setMenuGuideOpen(false);
     setLangQuickPanelOpen(Boolean(langQuickPanelEl?.classList.contains('hidden')));
   });
 
@@ -2773,16 +2822,40 @@ async function bootstrap(): Promise<void> {
     });
   });
 
+  btnOpenGuideEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMenuGuideOpen(Boolean(menuGuidePanelEl?.classList.contains('hidden')));
+  });
+
+  btnCloseGuideEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMenuGuideOpen(false);
+  });
+
   window.addEventListener('click', (e) => {
-    if (!langQuickPanelEl || langQuickPanelEl.classList.contains('hidden')) return;
     const target = e.target;
-    if (
-      target instanceof Node &&
-      (btnHeaderLangEl?.contains(target) || langQuickPanelEl.contains(target))
-    ) {
-      return;
+    const langOpen = Boolean(langQuickPanelEl && !langQuickPanelEl.classList.contains('hidden'));
+    const guideOpen = Boolean(menuGuidePanelEl && !menuGuidePanelEl.classList.contains('hidden'));
+    if (!langOpen && !guideOpen) return;
+    if (target instanceof Node) {
+      if (langOpen && (btnHeaderLangEl?.contains(target) || langQuickPanelEl?.contains(target))) return;
+      if (
+        guideOpen &&
+        (btnOpenGuideEl?.contains(target) ||
+          btnCloseGuideEl?.contains(target) ||
+          menuGuidePanelEl?.contains(target))
+      ) {
+        return;
+      }
     }
     setLangQuickPanelOpen(false);
+    setMenuGuideOpen(false);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !menuGuidePanelEl || menuGuidePanelEl.classList.contains('hidden')) return;
+    e.stopPropagation();
+    setMenuGuideOpen(false);
   });
 
   document.querySelectorAll<HTMLSelectElement>('[data-obs-eye-anchor-select]').forEach((sel) => {

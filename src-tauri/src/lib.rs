@@ -1561,6 +1561,31 @@ fn import_kspet(json: String) -> Result<cats::ImportedKspet, String> {
     cats::import_kspet(&json)
 }
 
+/// 工坊「应用到桌宠」：保存当前皮肤（含画板贴图）、同步键鼠主题并立即切换上场。
+#[tauri::command]
+fn apply_workshop_cat(
+    app: AppHandle,
+    cat: CatSkinConfig,
+    desk_skin_id: Option<String>,
+) -> Result<CatSkinConfig, String> {
+    let saved = cats::upsert_custom_cat(cat)?;
+    if let Some(id) = desk_skin_id {
+        let normalized = config::normalize_desk_skin(&id);
+        {
+            let state = app.state::<AppState>();
+            let mut s = state.settings.lock().unwrap();
+            s.keyboard_skin = normalized.clone();
+            s.mouse_skin = normalized;
+            save_settings(&s);
+        }
+    }
+    // apply_breed_and_save 会基于更新后的 settings 广播 keyshiba-settings，
+    // 主窗口收到后同步引擎的键鼠皮肤。
+    apply_breed_and_save(&app, &saved.id);
+    reload_and_emit_all(&app);
+    Ok(saved)
+}
+
 #[tauri::command]
 fn import_kspet_file(path: String) -> Result<cats::ImportedKspet, String> {
     cats::import_kspet_file(&path)
@@ -2881,6 +2906,41 @@ async fn open_tail_picker_from_menu(app: AppHandle) {
         let _ = app.emit("keyshiba-open-tail-picker", ());
     })
     .await;
+}
+
+/// 从桌面菜单打开宠物工坊。工坊页运行在 Tauri WebView 里，
+/// 这样「上桌」按钮才能直接 invoke apply_workshop_cat。
+#[tauri::command]
+async fn open_workshop_window(app: AppHandle) -> Result<(), String> {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        close_context_menu_inner(&app);
+        if let Some(existing) = app.get_webview_window("workshop") {
+            let _ = existing.unminimize();
+            let _ = existing.show();
+            let _ = existing.set_focus();
+            return;
+        }
+        if let Err(err) = tauri::WebviewWindowBuilder::new(
+            &app,
+            "workshop",
+            tauri::WebviewUrl::App("workshop.html".into()),
+        )
+        .title("KeyShiba - Pet Studio")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(900.0, 600.0)
+        .decorations(true)
+        .resizable(true)
+        .transparent(false)
+        .shadow(true)
+        .always_on_top(false)
+        .skip_taskbar(false)
+        .build()
+        {
+            eprintln!("[keyshiba] open_workshop_window: failed to build window: {err}");
+        }
+    })
+    .await;
+    Ok(())
 }
 
 pub(crate) fn trigger_treat_feed_internal(app: &AppHandle, flavor: Option<String>) {
@@ -8843,6 +8903,143 @@ fn win7_sync_overlay(window: tauri::WebviewWindow, rects: Vec<i32>, focus_menu: 
     }
 }
 
+/// 宠物工坊下载：写入系统下载目录，随后在系统文件管理器中定位到该文件。
+#[tauri::command]
+fn save_workshop_download(app: AppHandle, filename: String, data: String) -> Result<String, String> {
+    use base64::Engine;
+
+    let clean_name = std::path::Path::new(&filename)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty() && *name != "." && *name != "..")
+        .ok_or_else(|| "无效的文件名".to_string())?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|err| format!("下载数据无效：{err}"))?;
+    let download_dir = app
+        .path()
+        .download_dir()
+        .map_err(|err| format!("找不到下载目录：{err}"))?;
+    std::fs::create_dir_all(&download_dir)
+        .map_err(|err| format!("无法创建下载目录：{err}"))?;
+
+    let target = unique_download_path(&download_dir, clean_name);
+    std::fs::write(&target, bytes).map_err(|err| format!("写入下载文件失败：{err}"))?;
+    reveal_download_file(&target)?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+fn unique_download_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    use std::ffi::OsString;
+
+    let original = dir.join(name);
+    if !original.exists() {
+        return original;
+    }
+
+    let path = std::path::Path::new(name);
+    let stem = path.file_stem().unwrap_or_default().to_os_string();
+    let mut extension = OsString::from(".");
+    if let Some(ext) = path.extension() {
+        extension.push(ext);
+    }
+    for sequence in 2..1000 {
+        let mut candidate_stem = stem.clone();
+        candidate_stem.push(format!(" ({sequence})"));
+        candidate_stem.push(&extension);
+        let candidate = dir.join(candidate_stem);
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+
+    let mut fallback = stem;
+    fallback.push(format!(
+        "-{}",
+        SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or_default()
+    ));
+    fallback.push(extension);
+    dir.join(fallback)
+}
+
+fn reveal_download_file(path: &std::path::Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let reveal = std::process::Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        if reveal {
+            return Ok(());
+        }
+        let parent = path.parent().unwrap_or(path);
+        return std::process::Command::new("open")
+            .arg(parent)
+            .status()
+            .map_err(|err| format!("打开下载文件夹失败：{err}"))
+            .and_then(|status| {
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err("打开下载文件夹失败".to_string())
+                }
+            });
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let select_arg = format!("/select,{}", path.to_string_lossy());
+        // Explorer sometimes exits with a non-zero code even when the folder opened
+        // correctly; only a launch failure should fall back to opening the parent.
+        let reveal = std::process::Command::new("explorer.exe")
+            .arg(select_arg)
+            .status()
+            .is_ok();
+        if reveal {
+            return Ok(());
+        }
+        let parent = path.parent().unwrap_or(path);
+        return std::process::Command::new("explorer.exe")
+            .arg(parent)
+            .status()
+            .map_err(|err| format!("打开下载文件夹失败：{err}"))
+            .and_then(|status| {
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err("打开下载文件夹失败".to_string())
+                }
+            });
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let parent = path.parent().unwrap_or(path);
+        return std::process::Command::new("xdg-open")
+            .arg(parent)
+            .status()
+            .map_err(|err| format!("打开下载文件夹失败：{err}"))
+            .and_then(|status| {
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err("打开下载文件夹失败".to_string())
+                }
+            });
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = path;
+        Ok(())
+    }
+}
+
 #[cfg(windows)]
 fn win_elevated_webview2_user_data_folder(
     local_app_data: Option<&std::path::Path>,
@@ -10067,7 +10264,9 @@ pub fn run() {
             delete_cat,
             import_kspet,
             import_kspet_file,
+            apply_workshop_cat,
             save_accessory_png,
+            save_workshop_download,
             load_accessory_png,
             get_game_active,
             get_gpu_eco_active,
@@ -10093,6 +10292,7 @@ pub fn run() {
             select_display_from_menu,
             close_live_capture_window,
             open_tail_picker_from_menu,
+            open_workshop_window,
             start_treat_feed_from_menu,
             set_treat_active,
             set_fishing_active,

@@ -12,7 +12,12 @@ import {
   uniqueCatId,
 } from '../src/kspet.ts';
 import { resolveCustomSkin } from '../src/catSkins.ts';
-import { adoptImportedDeskSkin } from '../src/customDeskSkins.ts';
+import {
+  adoptImportedDeskSkin,
+  isCatDeskSkinLinked,
+  removeCatDeskSkin,
+  setCatDeskSkin,
+} from '../src/customDeskSkins.ts';
 import { isDeskSkinId } from '../src/deskSkins.ts';
 import { WORKSHOP_PRESETS } from '../src/workshopPresets.ts';
 
@@ -252,4 +257,32 @@ test('kspet: 随包键鼠主题落成本机可解析的 id', () => {
   const renamed = adoptImportedDeskSkin({ id: 'Bad Id/../x', look: { key: '#112233' } });
   assert.ok(renamed && /^custom-[a-z0-9-]+$/.test(renamed.id));
   assert.ok(isDeskSkinId(renamed.id));
+});
+
+test('kspet: 删除最后一只猫后键鼠主题不再被引用', () => {
+  const previous = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => void store.set(key, String(value)),
+    removeItem: (key) => void store.delete(key),
+    clear: () => store.clear(),
+    key: (index) => [...store.keys()][index] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+  try {
+    setCatDeskSkin('cat-a', 'custom-demo');
+    setCatDeskSkin('cat-b', 'custom-demo');
+    assert.equal(isCatDeskSkinLinked('custom-demo'), true);
+    assert.equal(removeCatDeskSkin('cat-a'), 'custom-demo');
+    assert.equal(isCatDeskSkinLinked('custom-demo'), true);
+    assert.equal(removeCatDeskSkin('cat-b'), 'custom-demo');
+    assert.equal(isCatDeskSkinLinked('custom-demo'), false);
+    assert.equal(removeCatDeskSkin('cat-b'), undefined);
+  } finally {
+    if (previous === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previous;
+  }
 });

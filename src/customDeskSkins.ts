@@ -347,3 +347,61 @@ export function randomDeskLook(): DeskLook {
     wristRest: Math.random() < 0.35,
   });
 }
+
+// 猫 → 键鼠主题 id：上桌 / 导入 .kspet 时记一笔，删除猫时才知道该清掉哪套主题。
+const CAT_DESK_STORAGE_KEY = 'keyshiba.catDeskSkins';
+
+function readCatDeskMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(CAT_DESK_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string' && value.trim()) {
+        out[key] = value.trim().slice(0, 48);
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeCatDeskMap(map: Record<string, string>): void {
+  try {
+    localStorage.setItem(CAT_DESK_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // 隐私模式写不了，本次会话仍然可用
+  }
+}
+
+export function setCatDeskSkin(catId: string, deskSkinId: string): void {
+  const cat = catId.trim();
+  const desk = deskSkinId.trim();
+  if (!cat || !desk) return;
+  const map = readCatDeskMap();
+  map[cat] = desk;
+  writeCatDeskMap(map);
+}
+
+export function getCatDeskSkin(catId: string): string | undefined {
+  return readCatDeskMap()[catId.trim()] || undefined;
+}
+
+export function removeCatDeskSkin(catId: string): string | undefined {
+  const clean = catId.trim();
+  const map = readCatDeskMap();
+  const desk = map[clean];
+  if (!desk) return undefined;
+  delete map[clean];
+  writeCatDeskMap(map);
+  return desk;
+}
+
+/** 是否还有猫引用这套键鼠主题（直接查关联表，避免菜单里的猫列表短暂过期）。 */
+export function isCatDeskSkinLinked(deskSkinId: string): boolean {
+  const clean = deskSkinId.trim();
+  return Boolean(clean) && Object.values(readCatDeskMap()).includes(clean);
+}

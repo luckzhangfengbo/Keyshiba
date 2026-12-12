@@ -938,29 +938,32 @@ export class FurShaderSystem {
           }
         #endif
 
-        #ifdef PAW
-          col = uPawColor;
-        #else
-          #ifdef EAR
-            col = mix(col, uEarOuter, uEarOuterAmt * smoothstep(0.0, 0.12, abs(p.y)));
-            col = mix(col, uEarTip, uEarTipAmt * smoothstep(0.16, 0.38, abs(p.y)));
-          #endif
-          #ifdef ARM
-            col = mix(col, uArmColor, uArmColorAmt * smoothstep(0.04, 0.28, vAlong));
-          #endif
-          #ifdef TAIL
-            col = mix(col, uTailBase, uTailBaseAmt * smoothstep(0.0, 0.24, vAlong));
-          #endif
-          #ifdef QUADRUPED
-            col = mix(col, uArmColor, uArmColorAmt * vQuadPart.x * smoothstep(0.04, 0.28, vQuadPart.w));
-            col = mix(col, uTailBase, uTailBaseAmt * vQuadPart.z * smoothstep(0.0, 0.24, vQuadPart.w));
-          #endif
-          col = mix(col, uPatchA, pa * uCalico);
-          col = mix(col, uPatchB, pb * uCalico);
-          col = mix(col, uPoint, point * uPoints);
-          col = mix(col, uDark, dark);
-          col = mix(col, uLight, light);
-          col = mix(col, uInner, inner * uInnerAmt);
+          #ifdef PAW
+            col = uPawColor;
+          #else
+            col = mix(col, uPatchA, pa * uCalico);
+            col = mix(col, uPatchB, pb * uCalico);
+            // Procedural colorpoint mask first (face cap / stockings / tail tip).
+            // Explicit per-part colors below must win, otherwise a custom
+            // tailColor gets overwritten by maskColor in 3D but not in 2D.
+            col = mix(col, uPoint, point * uPoints);
+            #ifdef EAR
+              col = mix(col, uEarOuter, uEarOuterAmt * smoothstep(0.0, 0.12, abs(p.y)));
+              col = mix(col, uEarTip, uEarTipAmt * smoothstep(0.16, 0.38, abs(p.y)));
+            #endif
+            #ifdef ARM
+              col = mix(col, uArmColor, uArmColorAmt * smoothstep(0.04, 0.28, vAlong));
+            #endif
+            #ifdef TAIL
+              col = mix(col, uTailBase, uTailBaseAmt * smoothstep(0.0, 0.24, vAlong));
+            #endif
+            #ifdef QUADRUPED
+              col = mix(col, uArmColor, uArmColorAmt * vQuadPart.x * smoothstep(0.04, 0.28, vQuadPart.w));
+              col = mix(col, uTailBase, uTailBaseAmt * vQuadPart.z * smoothstep(0.0, 0.24, vQuadPart.w));
+            #endif
+            col = mix(col, uDark, dark);
+            col = mix(col, uLight, light);
+            col = mix(col, uInner, inner * uInnerAmt);
           #ifdef QUADRUPED
             col = mix(col, uTailTip, smoothstep(0.70, 0.90, vQuadPart.w) * uTailTipAmt * vQuadPart.z);
             col = mix(col, uPawColor, vQuadPart.y);

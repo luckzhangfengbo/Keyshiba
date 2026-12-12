@@ -37,6 +37,12 @@ const EN: Record<string, string> = {
   '重置': 'Reset',
   '保存': 'Save',
   '随机': 'Random',
+  '复制 JSON': 'Copy JSON',
+  '复制 MCP 提示词': 'Copy MCP prompt',
+  '应用到桌宠': 'Apply to desktop pet',
+  '提示词': 'Prompt',
+  '上桌': 'Apply',
+  'AI 协作': 'AI helpers',
   '试玩': 'Try',
   '名字': 'Name',
   '作者': 'Author',
@@ -470,7 +476,18 @@ const EN: Record<string, string> = {
   '保存好了，把文件拖进宠物窗口就能用': 'Saved — drag the file into the pet window',
   '保存失败，请重试': 'Save failed, try again',
   '投稿好了，去「广场」看看': 'Published — check the Plaza',
+  '投稿包已下载，表单已打开：把 zip 拖进附件提交即可': 'Pack downloaded and form opened — attach the zip to submit',
+  '配饰投稿包已下载，表单已打开：把 zip 拖进附件提交即可': 'Accessory pack downloaded and form opened — attach the zip to submit',
+  '键鼠投稿包已下载，表单已打开：把 zip 拖进附件提交即可': 'Desk pack downloaded and form opened — attach the zip to submit',
   '投稿失败，请重试': 'Publish failed, try again',
+  'JSON 已复制，可直接粘给 AI 客户端': 'JSON copied — paste it into your AI client',
+  'MCP 提示词已复制，粘给 AI 客户端即可继续微调': 'MCP prompt copied — paste it into your AI client to keep tuning',
+  '复制失败，请用「保存」导出 .kspet': 'Copy failed — use Save to export .kspet',
+  '复制失败，请重试': 'Copy failed, try again',
+  '未检测到桌面端，已复制 JSON；在设置 → 皮肤里导入即可':
+    'Desktop app not detected — JSON copied; import it under Settings → Skin',
+  '未检测到桌面端，已复制 JSON；请在桌面菜单打开宠物工坊后再点「上桌」':
+    'Desktop app not detected — JSON copied; open Pet Studio from the desktop menu, then tap Apply',
   '文件太大了（上限 8 MB）': 'File too large (8 MB max)',
   '读取文件失败': "Couldn't read the file",
   '已经恢复成素胚': 'Back to a plain base',
@@ -493,9 +510,20 @@ const EN: Record<string, string> = {
   '点小猫、摸头、敲键盘，它都会回应。': 'Tap the cat, pet its head or type — it reacts.',
   '2D / 3D': '2D / 3D',
   '一键切换视角，3D 里还能拖着转一圈。': 'Switch views in one click; in 3D you can drag to orbit.',
+  '一键切换视角，3D 里还能拖着转一圈；耳朵、尾巴等显式部位色不会被重点色盖掉。':
+    'Switch views in one click and orbit in 3D; explicit part colors such as ears and tail stay visible over point-color shading.',
+  '复制 JSON / MCP': 'Copy JSON / MCP',
+  '复制 JSON 或 MCP 提示词，交给 AI 客户端继续微调这只猫。':
+    'Copy the JSON or MCP prompt and let an AI client keep fine-tuning this cat.',
+  '一键上桌': 'Apply to desktop',
+  '把当前宠物、部位贴图和键鼠配色一起写进桌面端；不需要手动导入 JSON。':
+    'Send this cat, its part textures and keyboard/mouse colors to the desktop — no manual JSON import needed.',
   '保存与投稿': 'Save & publish',
   '保存成 .kspet 随时导回；想放到广场就点侧栏「投稿」。':
     'Save as .kspet to import anytime; use Publish in the sidebar to share it.',
+  '保存、上桌与投稿': 'Save, apply & publish',
+  '保存成 .kspet 随时导回；上桌同步桌面外观；想放到广场就点侧栏「投稿」。':
+    'Save as .kspet to import anytime, apply to sync the desktop look, or use Publish in the sidebar to share it.',
 
   // —— 拆件舞台快捷美化 ——
   '点一块选中，直接叠色 / 清空，再进画板精修': 'Pick a part to tint or clear it, or open Paint for fine details',
@@ -532,8 +560,48 @@ const EN: Record<string, string> = {
   '右后爪': 'Right hind paw',
   '清空整组': 'Clear group',
 
+  // —— 桌面使用指南（左栏引导） ——
+  '桌面使用指南': 'Desktop guide',
+  '从桌面菜单进入工坊，再把捏好的宠物和键鼠配色一起带回桌面。':
+    'Open Pet Studio from the desktop menu, then bring the cat and keyboard/mouse colors back to your desktop.',
+  '1 · 从桌面菜单进入': '1 · Open from the desktop menu',
+  '在桌面宠物上右键打开菜单 →「伙伴 / 造型工坊」→「打开宠物工坊」；工坊会在独立桌面窗口打开。':
+    'Right-click the desktop pet → Looks / Style Studio → Open Pet Studio. The studio opens in its own desktop window.',
+  '去捏猫': 'Craft a cat',
+  '2 · 捏好这只猫': '2 · Craft your cat',
+  '用模板、毛色、拆件和画板调外观；饰品与键鼠配色可以先在这里配好，再一起上桌。':
+    'Use templates, fur colors, Parts and Paint to shape the look; accessories and keyboard/mouse colors can be prepared here too.',
+  '去精修': 'Fine-tune now',
+  '3 · 一键上桌': '3 · Apply to desktop',
+  '顶栏「上桌」会把当前宠物、部位贴图与当前键鼠配色写进桌面端，不需要手动导入 JSON。':
+    'Apply to desktop in the top bar sends this cat, its part textures and the current keyboard/mouse colors to the desktop — no manual JSON import needed.',
+  '4 · 复制 JSON / MCP': '4 · Copy JSON / MCP',
+  '复制 JSON 可交给 AI 继续改；复制 MCP 提示词可让智能客户端按你的描述微调这只猫。':
+    'Copy JSON to keep editing with AI, or copy the MCP prompt so a smart client can fine-tune this cat from your description.',
+  '5 · 删除与清理': '5 · Delete & cleanup',
+  '在桌面菜单删除宠物时，随它上桌的自定义键鼠主题会在没有其他猫引用时一起清理，设置回到经典配色。':
+    'When you delete a pet from the desktop menu, its custom keyboard/mouse theme is removed once no other pet uses it, and settings return to Classic.',
+  '6 · 更多手册': '6 · More manuals',
+  '右上角「新手引导」可重播操作 tour；「产品介绍与使用手册」下拉可下载中英文 PDF。':
+    'Replay the guided tour from the top-right button, or download the Chinese/English PDF from About & user manual.',
+
   // —— 投稿 / 捏猫 / 捏饰品 / 键盘 指南（左栏引导） ——
   '投稿指南': 'Submit guide',
+  '宠物、配饰、键鼠分开投稿、分开审核、分开上架：宠物进皮肤广场，配饰进饰品广场，键鼠进键盘广场，互不打包。':
+    'Pets, accessories and keyboards are submitted, reviewed and published separately: pets to the Skin Plaza, accessories to the Accessories Plaza, keyboards to the Keyboard Plaza.',
+  '顶栏填「名字」「作者」，模板选底子再调毛色/花纹/脸型/眼睛/尾巴。':
+    'Fill Name and Author up top, pick a template, then tune fur, pattern, face, eyes and tail.',
+  '2 · 宠物投稿': '2 · Publish the pet',
+  '想上架宠物：进「投稿包」填简介，下载 zip 后点「投稿到广场」，把 zip 拖进附件提交；通过后进皮肤广场。':
+    'To publish a pet: open Submission Pack, add an intro, download the zip, then click Submit to plaza and attach it; approved pets land in the Skin Plaza.',
+  '3 · 配饰单独投稿': '3 · Publish the accessory separately',
+  '想上架配饰：在「饰品 → 自制饰品」里点这件饰品的「投稿」，下载配饰 zip 并在配饰表单里提交；单独审核，只进饰品广场。':
+    'To publish an accessory: in Accessories → My accessories, click Submit on that item, download its zip and use the accessory form; it is reviewed separately and only listed in the Accessories Plaza.',
+  '去饰品广场': 'Go to accessories plaza',
+  '4 · 键鼠单独投稿': '4 · Publish the keyboard set separately',
+  '想上架键鼠：在「键盘 → 自捏键鼠」编辑器点「投稿这套」，下载键鼠 zip 并在键鼠表单里提交；单独审核，只进键盘广场。':
+    'To publish a keyboard set: in Keyboards → Desk craft, click Submit this set, download its zip and use the keyboard form; it is reviewed separately and only listed in the Keyboard Plaza.',
+  '5 · 追踪审核': '5 · Track review',
   '捏完就能分享：本地自己用走「保存」，想上架广场走「投稿」，三步就能提审。':
     'Ready to share? Use Save for local play, or Publish to send it to the plaza — three steps to review.',
   '1 · 捏猫并取名字': '1 · Create & name your cat',
@@ -579,6 +647,9 @@ const EN: Record<string, string> = {
     'Save exports a .kspet; Import in the sidebar brings it back exactly as it was.',
   '去打包': 'Bundle it',
   '捏饰品指南': 'Accessory guide',
+  '4 · 投稿配饰': '4 · Publish the accessory',
+  '想分享就走配饰独立投稿：在「自制饰品」里点这件饰品的「投稿」，下载 zip 并在打开的表单里提交；通过后进饰品广场（与宠物分开审核）。':
+    'To share, use the separate accessory track: click Submit on your own item in My accessories, download the zip and submit it in the form that opens; approved items land in the Accessories Plaza (reviewed separately from pets).',
   '不用建模：一张白底 PNG 就能做成可爱饰品。': 'No modeling needed: a white-background PNG makes a cute accessory.',
   '1 · 进饰品页': '1 · Open accessories',
   '侧栏「饰品」里有四个挂点：头顶、脸部、颈部、尾尖；先选要戴的位置。':
@@ -596,6 +667,9 @@ const EN: Record<string, string> = {
   '自捏饰品会跟着这只猫写进投稿包和 .kspet，可以分享给别人。':
     'Custom stickers are written into the pack and .kspet with this cat, ready to share.',
   '键盘广场': 'Keyboard plaza',
+  '4 · 投稿键鼠': '4 · Publish the keyboard set',
+  '想分享就走键鼠独立投稿：在「自捏键鼠」编辑器点「投稿这套」，下载 zip 并在打开的表单里提交；通过后进键盘广场（与宠物分开审核）。':
+    'To share, use the separate keyboard track: click Submit this set in the Desk craft editor, download the zip and submit it in the form that opens; approved sets land in the Keyboard Plaza (reviewed separately from pets).',
   '键盘广场指南': 'Keyboard plaza guide',
   '挑一套键帽和鼠标配色，猫会在键盘后面一起展示。': 'Pick a keycap and mouse color set — your cat shows up behind the keyboard too.',
   '1 · 逛键盘广场': '1 · Browse the plaza',
@@ -641,6 +715,10 @@ const EN: Record<string, string> = {
   '在「上传自己的图案」里点选或拖进 PNG/JPG/WEBP，会铺满桌垫背景；点「清除图案」还原。':
     'In Upload your own art, pick or drop a PNG/JPG/WEBP to cover the mat; click Clear art to reset.',
   '7 · 保存并换上': '7 · Save & apply',
+  '7 · 保存并投稿': '7 · Save & publish',
+  '去保存 / 投稿': 'Save / publish',
+  '取个方案名点「保存并换上」进本机图库；想上架就点「投稿这套」，走键鼠独立审核、进键盘广场。':
+    'Name the set and click Save & apply to add it to your local library; to publish it, click Submit this set for separate review and listing in the Keyboard Plaza.',
   '取个方案名点「保存并换上」，进本机图库；想分享就走投稿包，键盘主题会一起带上。':
     'Name it and click Save & apply to add it to your library; bundle it to share, the theme travels along.',
 
@@ -703,6 +781,8 @@ const EN: Record<string, string> = {
   '产品介绍与使用手册': 'About & user manual',
   '开源透明的桌面打字伙伴：陪你打字、摸头、敲键盘，也能捏成你喜欢的样子。手册用截图讲解每项功能，并附「从捏猫到投稿」的完整示例。':
     'An open-source, transparent desktop typing companion: it keeps you company while you type, reacts to pets and taps the keyboard, and can be reshaped however you like. The illustrated manual covers every feature with screenshots and a full walkthrough from crafting a cat to publishing it.',
+  '开源透明的桌面打字伙伴：陪你打字、摸头、敲键盘，也能捏成你喜欢的样子。桌面菜单可打开独立工坊窗口，一键上桌会连同键鼠配色同步；手册用截图讲解每项功能，并附从捏猫到投稿的完整示例。':
+    'An open-source, transparent desktop typing companion: it keeps you company while you type, reacts to pets and taps the keyboard, and can be reshaped however you like. The desktop menu opens a standalone studio window, and Apply to desktop syncs keyboard/mouse colors too. The illustrated manual covers every feature with screenshots and a full walkthrough from crafting a cat to publishing it.',
   '中文图文手册': 'Chinese illustrated manual',
   'PDF · 点击下载': 'PDF · click to download',
   'English Manual': 'English Manual',
@@ -788,6 +868,9 @@ const PATTERNS: { re: RegExp; en: string }[] = [
   { re: /^换成「(.+)」了，接着调就行$/, en: 'Now “{0}” — keep tuning' },
   { re: /^已载入「(.+)」$/, en: 'Loaded “{0}”' },
   { re: /^应用「(.+)」$/, en: 'Apply “{0}”' },
+  { re: /^已应用「(.+)」到桌面宠物$/, en: 'Applied “{0}” to the desktop pet' },
+  { re: /^应用失败：(.+)（已复制 JSON 兜底）$/, en: 'Apply failed: {0} (JSON copied as fallback)' },
+  { re: /^应用失败：(.+)$/, en: 'Apply failed: {0}' },
   { re: /^已换成「(.+)」$/, en: 'Switched to “{0}”' },
   { re: /^戴上了「(.+)」$/, en: 'Wearing “{0}”' },
   { re: /^「(.+)」已加入图库并戴上$/, en: '“{0}” saved to the library and worn' },
