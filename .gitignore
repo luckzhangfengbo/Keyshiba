@@ -42,3 +42,6 @@ promo/_*
 .tmp-*/
 
 generated-videos/
+
+# 发布令牌（Gitee / GitHub API access_token），切勿提交
+.release.env

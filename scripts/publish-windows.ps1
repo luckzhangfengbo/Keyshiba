@@ -1,0 +1,229 @@
+﻿<#
+.SYNOPSIS
+    KeyShiba Windows 发行脚本：把 release-v<版本>/ 下的 Windows 三件套同步到
+    GitHub 与 Gitee 的 Release（创建/更新 Release + 上传安装包）。
+
+.DESCRIPTION
+    - 令牌来源：环境变量 GITEE_TOKEN / GITHUB_TOKEN，或项目根目录 .release.env
+      （格式 GITEE_TOKEN=xxx 换行 GITHUB_TOKEN=xxx，已加入 .gitignore）。
+      GitHub 令牌若未配置，会尝试 `gh auth token` 兜底。
+    - 全程用 curl.exe 调 API（兼容 Windows PowerShell 5.1），JSON 用 ConvertFrom-Json
+      解析，和 scripts/publish-release.sh 同一套踩坑经验：
+      * Gitee PATCH Release 必须同时带 tag_name 和 name，只传 body 会 400；
+      * Gitee 同名附件更新走“先删后传”；
+      * GitHub 单附件 DELETE/PATCH 对部分令牌 404，更新 Release 走“删除整个再重建”；
+      * tag 已存在时 GitHub 创建 Release 不能带 target_commitish（422）。
+    - --check 模式只打印两端 Release 附件并对比，不改动任何东西。
+
+.PARAMETER Version
+    版本号，如 1.0.7（对应 release-v1.0.7/ 与 tag v1.0.7）。必填。
+
+.PARAMETER SkipGitee / SkipGithub
+    跳过某一端同步（只发另一端时用）。
+
+.PARAMETER Check
+    只核对两端现状，不上传。
+
+.EXAMPLE
+    .\scripts\publish-windows.ps1 1.0.7
+    .\scripts\publish-windows.ps1 1.0.7 -Check
+    .\scripts\publish-windows.ps1 1.0.7 -SkipGitee
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$Version,
+    [switch]$SkipGitee,
+    [switch]$SkipGithub,
+    [switch]$Check
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Log([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
+function Info([string]$msg) { Write-Host "    $msg" }
+function Fail([string]$msg) { throw "[错误] $msg" }
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Root = Split-Path -Parent $ScriptDir
+Set-Location $Root
+
+$Tag = "v$Version"
+$OutDir = Join-Path $Root "release-$Tag"
+$GITEE_API = 'https://gitee.com/api/v5/repos/zhang_fengbo/keyshiba'
+$GITHUB_API = 'https://api.github.com/repos/luckzhangfengbo/Keyshiba'
+$GITHUB_UPLOADS = 'https://uploads.github.com/repos/luckzhangfengbo/Keyshiba'
+
+# Windows 三件套（与 build-windows.ps1 产物一致）
+$AssetNames = @(
+    "KeyShiba-$Version-x64-setup.exe",
+    "KeyShiba-$Version-windows-x64.msi",
+    "KeyShiba-$Version-win7-x64-portable.zip"
+)
+
+# ---------- 令牌 ----------
+function Load-Token([string]$key) {
+    $v = [Environment]::GetEnvironmentVariable($key)
+    if ($v) { return $v }
+    $envFile = Join-Path $Root '.release.env'
+    if (Test-Path $envFile) {
+        foreach ($line in (Get-Content $envFile)) {
+            if ($line -match "^\s*$key=(.+?)\s*$") { return $Matches[1].Trim('"') }
+        }
+    }
+    return $null
+}
+
+Log "Windows 发行 $Tag"
+$GITEE_TOKEN = Load-Token 'GITEE_TOKEN'
+$GITHUB_TOKEN = Load-Token 'GITHUB_TOKEN'
+if (-not $GITHUB_TOKEN) {
+    $ghToken = (& gh auth token 2>$null | Select-Object -First 1)
+    if ($LASTEXITCODE -eq 0 -and $ghToken) { $GITHUB_TOKEN = $ghToken.Trim() }
+}
+Info "GITEE_TOKEN: $(if ($GITEE_TOKEN) {'set'} else {'MISSING'})"
+Info "GITHUB_TOKEN: $(if ($GITHUB_TOKEN) {'set'} else {'MISSING'})"
+
+$commitSha = (& git rev-parse "$Tag^{commit}" 2>$null).Trim()
+if (-not $commitSha) { Fail "找不到 tag $Tag 对应的 commit" }
+Info "tag $Tag -> $($commitSha.Substring(0, 7))"
+
+# ---------- 通用：curl + JSON 解析 ----------
+function Parse-Json([string]$raw) {
+    if (-not $raw -or -not $raw.Trim()) { return $null }
+    try { return ($raw | ConvertFrom-Json) } catch { return $null }
+}
+function Curl-Get([string]$url) { return [string](& curl.exe -s $url 2>$null) }
+function Curl-GetAuth([string]$url, [string]$token) {
+    return [string](& curl.exe -s -H "Authorization: Bearer $token" -H 'Accept: application/vnd.github+json' $url 2>$null)
+}
+
+# ---------- 前置：产物目录 ----------
+if (-not (Test-Path $OutDir)) { Fail "找不到产物目录 $OutDir，请先运行 build-windows.ps1" }
+foreach ($name in $AssetNames) {
+    if (-not (Test-Path (Join-Path $OutDir $name))) { Fail "缺少安装包: $name" }
+}
+
+function Get-ReleaseNotes {
+    $notesFile = Join-Path $OutDir 'notes.md'
+    if (Test-Path $notesFile) { return (Get-Content $notesFile -Raw) }
+    return "## KeyShiba $Tag`n`nWindows 安装包：setup.exe（安装版）/ msi / portable.zip（便携版）。"
+}
+
+# ---------- Gitee ----------
+function Gitee-ReleaseId {
+    $j = Parse-Json (Curl-Get "$GITEE_API/releases/tags/$Tag")
+    if ($j -and $j.id) { return [string]$j.id }
+    return ''
+}
+function Gitee-Assets([string]$rid) {
+    $j = Parse-Json (Curl-Get "$GITEE_API/releases/$rid/attach_files?access_token=$GITEE_TOKEN")
+    if (-not $j) { return @() }
+    return @($j | ForEach-Object { [pscustomobject]@{ id = [string]$_.id; name = [string]$_.name } })
+}
+function Gitee-Sync {
+    Log "同步 Gitee Release $Tag"
+    $rid = Gitee-ReleaseId
+    $notes = Get-ReleaseNotes
+    if (-not $rid) {
+        Info "Gitee 上无 $Tag Release，创建中"
+        $raw = [string](& curl.exe -s -X POST "$GITEE_API/releases" `
+            --data-urlencode "access_token=$GITEE_TOKEN" --data-urlencode "tag_name=$Tag" `
+            --data-urlencode "name=KeyShiba $Tag" --data-urlencode "body=$notes" `
+            --data-urlencode "target_commitish=$commitSha" 2>$null)
+        $j = Parse-Json $raw
+        $rid = if ($j -and $j.id) { [string]$j.id } else { '' }
+        if (-not $rid) { Fail "Gitee 创建 Release 失败: $($raw.Substring(0, [Math]::Min(200, $raw.Length)))" }
+        Info "已创建 Gitee Release id=$rid"
+    } else {
+        # PATCH 必须同时带 tag_name + name，只传 body 会 400
+        & curl.exe -s -X PATCH "$GITEE_API/releases/$rid" `
+            --data-urlencode "access_token=$GITEE_TOKEN" --data-urlencode "tag_name=$Tag" `
+            --data-urlencode "name=KeyShiba $Tag" --data-urlencode "body=$notes" -o NUL 2>$null
+        Info "已更新 Gitee Release id=$rid 说明"
+    }
+    # 删旧的同名 Windows 附件（幂等）
+    foreach ($a in (Gitee-Assets $rid)) {
+        if ($AssetNames -contains $a.name) {
+            Info "删除旧附件 $($a.name) (id=$($a.id))"
+            & curl.exe -s -X DELETE "$GITEE_API/releases/$rid/attach_files/$($a.id)?access_token=$GITEE_TOKEN" -o NUL 2>$null
+        }
+    }
+    foreach ($name in $AssetNames) {
+        $path = Join-Path $OutDir $name
+        Info "上传 $name"
+        $raw = [string](& curl.exe -s -X POST "$GITEE_API/releases/$rid/attach_files" `
+            -F "access_token=$GITEE_TOKEN" -F "file=@$path" 2>$null)
+        $j = Parse-Json $raw
+        if ($j -and $j.name) { Info "    -> $($j.name) $($j.size) $($j.message)" }
+        else { Info "    -> $($raw.Substring(0, [Math]::Min(120, $raw.Length)))" }
+    }
+}
+
+# ---------- GitHub ----------
+function Github-ReleaseId {
+    $j = Parse-Json (Curl-GetAuth "$GITHUB_API/releases/tags/$Tag" $GITHUB_TOKEN)
+    if ($j -and $j.id) { return [string]$j.id }
+    return ''
+}
+function Github-Sync {
+    Log "同步 GitHub Release $Tag"
+    $notes = Get-ReleaseNotes
+    $rid = Github-ReleaseId
+    if ($rid) {
+        Info "删除旧 Release id=$rid 后重建"
+        & curl.exe -s -X DELETE "$GITHUB_API/releases/$rid" -H "Authorization: Bearer $GITHUB_TOKEN" `
+            -H 'Accept: application/vnd.github+json' -o NUL 2>$null
+    }
+    # tag 已存在时不能带 target_commitish（422）
+    $jsonFile = Join-Path $OutDir "_gh_payload.json"
+    @{ tag_name = $Tag; name = "KeyShiba $Tag"; body = $notes; draft = $false; prerelease = $false } |
+        ConvertTo-Json -Depth 5 | Set-Content $jsonFile -Encoding UTF8 -NoNewline
+    $raw = [string](& curl.exe -s -X POST "$GITHUB_API/releases" -H "Authorization: Bearer $GITHUB_TOKEN" `
+        -H 'Accept: application/vnd.github+json' -H 'Content-Type: application/json' `
+        --data-binary "@$jsonFile" 2>$null)
+    $j = Parse-Json $raw
+    $rid = if ($j -and $j.id) { [string]$j.id } else { '' }
+    if (-not $rid) { Fail "GitHub 创建 Release 失败: $($raw.Substring(0, [Math]::Min(200, $raw.Length)))" }
+    Info "已创建 GitHub Release id=$rid"
+    foreach ($name in $AssetNames) {
+        $path = Join-Path $OutDir $name
+        Info "上传 $name"
+        $raw = [string](& curl.exe -s -X POST "$GITHUB_UPLOADS/releases/$rid/assets?name=$name" `
+            -H "Authorization: Bearer $GITHUB_TOKEN" -H 'Content-Type: application/octet-stream' `
+            --data-binary "@$path" 2>$null)
+        $j = Parse-Json $raw
+        if ($j -and $j.name) { Info "    -> $($j.name) $($j.state) $($j.message)" }
+        else { Info "    -> $($raw.Substring(0, [Math]::Min(120, $raw.Length)))" }
+    }
+}
+
+# ---------- 核对 ----------
+function Compare-Releases {
+    Log "核对两端 Release $Tag"
+    # 核对始终拉两端真实状态，不受 -SkipGitee / -SkipGithub 影响
+    $giteeNames = @(); $githubNames = @()
+    $rid = Gitee-ReleaseId
+    if ($rid) { $giteeNames = @(Gitee-Assets $rid | ForEach-Object { $_.name } | Where-Object { $AssetNames -contains $_ } | Sort-Object) }
+    $j = Parse-Json (Curl-GetAuth "$GITHUB_API/releases/tags/$Tag" $GITHUB_TOKEN)
+    if ($j -and $j.assets) { $githubNames = @($j.assets | ForEach-Object { [string]$_.name } | Where-Object { $AssetNames -contains $_ } | Sort-Object) }
+    Write-Host "--- Gitee ---";  $giteeNames  | ForEach-Object { Info $_ }
+    Write-Host "--- GitHub ---"; $githubNames | ForEach-Object { Info $_ }
+    $diff = Compare-Object $giteeNames $githubNames
+    if ($null -eq $diff -and $giteeNames.Count -gt 0) {
+        Info '✓ 两端 Windows 附件名完全一致'
+    } else {
+        Write-Warning '两端附件有差异或某端为空，请检查上面的输出'
+    }
+}
+
+if ($Check) { Compare-Releases; return }
+if (-not $SkipGitee -and -not $GITEE_TOKEN) { Fail '未配置 GITEE_TOKEN（环境变量或 .release.env）' }
+if (-not $SkipGithub -and -not $GITHUB_TOKEN) { Fail '未配置 GITHUB_TOKEN 且 gh auth 不可用' }
+
+Log "发行 $Tag"
+if (-not $SkipGitee) { Gitee-Sync }
+if (-not $SkipGithub) { Github-Sync }
+Compare-Releases
+Log "发行完成 $Tag"
+Info "GitHub: https://github.com/luckzhangfengbo/Keyshiba/releases/tag/$Tag"
+Info "Gitee:  https://gitee.com/zhang_fengbo/keyshiba/releases/tag/$Tag"
