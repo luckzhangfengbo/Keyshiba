@@ -8994,11 +8994,11 @@ fn reveal_download_file(path: &std::path::Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         let select_arg = format!("/select,{}", path.to_string_lossy());
-        // Explorer sometimes exits with a non-zero code even when the folder opened
-        // correctly; only a launch failure should fall back to opening the parent.
+        // Explorer 即使成功打开也常返回非 0 退出码；而且它可能常驻不退出，
+        // 用 status() 等待会把 Tauri 命令卡住。这里只管 spawn，启动成功即视为已定位。
         let reveal = std::process::Command::new("explorer.exe")
             .arg(select_arg)
-            .status()
+            .spawn()
             .is_ok();
         if reveal {
             return Ok(());
@@ -9006,15 +9006,9 @@ fn reveal_download_file(path: &std::path::Path) -> Result<(), String> {
         let parent = path.parent().unwrap_or(path);
         return std::process::Command::new("explorer.exe")
             .arg(parent)
-            .status()
-            .map_err(|err| format!("打开下载文件夹失败：{err}"))
-            .and_then(|status| {
-                if status.success() {
-                    Ok(())
-                } else {
-                    Err("打开下载文件夹失败".to_string())
-                }
-            });
+            .spawn()
+            .map(|_| ())
+            .map_err(|err| format!("打开下载文件夹失败：{err}"));
     }
 
     #[cfg(target_os = "linux")]
