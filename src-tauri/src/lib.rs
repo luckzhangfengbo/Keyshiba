@@ -2927,7 +2927,7 @@ async fn open_workshop_window(app: AppHandle) -> Result<(), String> {
         )
         .title("KeyShiba - Pet Studio")
         .inner_size(1280.0, 820.0)
-        .min_inner_size(900.0, 600.0)
+        .min_inner_size(760.0, 560.0)
         .decorations(true)
         .resizable(true)
         .transparent(false)

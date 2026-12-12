@@ -216,10 +216,61 @@ body {
 }
 
 .ws-topbar-right {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
+}
+
+/* 窄窗收纳次要工具；宽窗保持单行原样 */
+.ws-topbar-more {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ws-topbar-more:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.ws-topbar-more .ws-ico {
+  color: var(--ink-muted);
+}
+
+.ws-topbar-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ws-extra-title {
+  display: none;
+}
+
+.ws-extra-section {
+  display: contents;
+}
+
+.ws-extra-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .ws-history {
@@ -1989,6 +2040,105 @@ body {
      避免标题与名称行被顶栏盖住 */
   .ws-desk-editor {
     scroll-margin-top: 128px;
+  }
+}
+
+/* 中等及以下宽度就把次要工具收起，桌面工坊窗口不必缩到极小才生效 */
+@media (max-width: 1180px) {
+  .ws-topbar-more {
+    display: inline-flex;
+  }
+  .ws-topbar-more[aria-expanded='true'] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+  .ws-extra-title {
+    display: flex;
+    align-items: center;
+    padding: 0 2px 8px;
+    border-bottom: 1px solid var(--border);
+    color: var(--ink-muted);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+  .ws-topbar-extra {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 50;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: min(300px, calc(100vw - 24px));
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 14px 38px rgba(60, 44, 30, 0.18);
+  }
+  .ws-topbar-extra.is-open {
+    display: flex;
+  }
+  .ws-extra-section {
+    display: block;
+  }
+  .ws-extra-section-ai .ws-ai-tools {
+    display: grid;
+    grid-template-columns: auto repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 6px;
+    border-radius: 10px;
+  }
+  .ws-extra-section-ai .ws-ai-tools-title {
+    padding: 0 2px 0 4px;
+  }
+  .ws-extra-section-ai .ws-ai-tool {
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 4px;
+    font-size: 10.5px;
+  }
+  .ws-extra-quick {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ws-extra-quick .ws-extra-quick-btn {
+    width: 100%;
+    height: 32px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-soft);
+  }
+  .ws-extra-quick .ws-help {
+    display: block;
+    width: 100%;
+  }
+  .ws-extra-quick .ws-help-btn {
+    width: 100%;
+  }
+  .ws-extra-quick .ws-help-pop {
+    top: calc(100% + 8px);
+    right: -12px;
+    width: min(320px, calc(100vw - 36px));
+  }
+  .ws-extra-section-theme .ws-theme {
+    width: 100%;
+    justify-content: center;
+    gap: 10px;
+    padding: 5px;
+  }
+  .ws-extra-section-theme .ws-theme-btn {
+    width: 28px;
+    height: 28px;
   }
 }
 

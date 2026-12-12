@@ -750,6 +750,8 @@ const EN: Record<string, string> = {
   '九宫格': 'Grid view',
   '列表': 'List view',
   '取消': 'Cancel',
+  '更多': 'More',
+  '更多工具': 'More tools',
   '查看审核进度 ↗': 'Check review status ↗',
   '贴回投稿 Issue 链接': 'Paste your Issue link',
   '粘贴 Issue 链接后，这里会显示待审核 / 已通过 / 已上架': 'Paste an Issue link to see Pending / Approved / Published here',

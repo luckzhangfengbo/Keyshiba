@@ -4738,6 +4738,37 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !helpPop.hidden) setHelpOpen(false);
 });
 
+// —— 窄窗顶栏：次要工具收进「更多」下拉 ——
+const topbarMoreBtn = $<HTMLButtonElement>('#btn-topbar-more');
+const topbarExtra = $<HTMLDivElement>('#ws-topbar-extra');
+function setTopbarExtraOpen(open: boolean): void {
+  topbarExtra.classList.toggle('is-open', open);
+  topbarMoreBtn.setAttribute('aria-expanded', String(open));
+}
+topbarMoreBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  setTopbarExtraOpen(!topbarExtra.classList.contains('is-open'));
+});
+topbarExtra.addEventListener('click', (event) => {
+  if ((event.target as Element).closest('.ws-ai-tool, #btn-tour')) {
+    setTopbarExtraOpen(false);
+  }
+});
+document.addEventListener('click', (event) => {
+  if (
+    topbarExtra.classList.contains('is-open') &&
+    !topbarExtra.contains(event.target as Node) &&
+    !topbarMoreBtn.contains(event.target as Node)
+  ) {
+    setTopbarExtraOpen(false);
+  }
+});
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && topbarExtra.classList.contains('is-open')) {
+    setTopbarExtraOpen(false);
+  }
+});
+
 importBtn.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];

@@ -206,79 +206,94 @@
                 </svg>
               </button>
             </div>
-            <div class="ws-ai-tools" role="group" aria-label="AI 协作">
-              <span class="ws-ai-tools-title">AI</span>
-              <button type="button" class="ws-ai-tool" id="btn-copy-json" title="复制 JSON" aria-label="复制 JSON">
-                <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
-                  <rect x="7" y="6" width="9" height="11" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5" />
-                  <path d="M13 6V4.6A1.6 1.6 0 0 0 11.4 3H5.6A1.6 1.6 0 0 0 4 4.6v7.8A1.6 1.6 0 0 0 5.6 14H7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                </svg>
-                <span class="ws-ai-tool-text">JSON</span>
-              </button>
-              <button type="button" class="ws-ai-tool" id="btn-copy-prompt" title="复制 MCP 提示词" aria-label="复制 MCP 提示词">
-                <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
-                  <path d="M4 5.2h12v8.2H9.6L6.4 16v-2.6H4V5.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-                  <path d="M7 8h6M7 10.4h4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-                </svg>
-                <span class="ws-ai-tool-text">提示词</span>
-              </button>
-              <button type="button" class="ws-ai-tool" id="btn-apply-desktop" title="应用到桌宠" aria-label="应用到桌宠">
-                <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
-                  <rect x="3.6" y="4.6" width="12.8" height="9.4" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-                  <path d="M7 17h6M8.6 13.9v3.1M11.4 13.9v3.1M8.4 9.4l2.2 2.2 4-4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-                <span class="ws-ai-tool-text">上桌</span>
-              </button>
-            </div>
-            <button type="button" class="ws-icon-btn" id="btn-tour" title="新手引导" aria-label="新手引导">
-              <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
-                <circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.5" />
-                <path d="M7.7 7.7a2.35 2.35 0 1 1 3.3 2.1c-.7.35-1 .85-1 1.5v.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                <circle cx="10" cy="14.1" r="0.95" fill="currentColor" />
-              </svg>
+            <button type="button" class="ws-topbar-more" id="btn-topbar-more" title="更多工具" aria-label="更多工具" aria-expanded="false" aria-controls="ws-topbar-extra">
+              <span class="ws-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="3.2" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="12.8" cy="8" r=".9" fill="currentColor" stroke="none"/></svg></span>
+              更多
             </button>
-            <div class="ws-help" id="ws-help">
-              <button type="button" class="ws-icon-btn ws-help-btn" id="btn-help" title="产品介绍与使用手册" aria-label="产品介绍与使用手册" aria-expanded="false" aria-haspopup="true">
-                <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
-                  <path d="M3.2 4.4c1.9-.7 3.8-.5 5.4.6l2 1.3c1-.7 2.2-1.1 3.5-1.2.6 0 1.1.5 1.1 1.1v8.9c0 .6-.5 1.1-1.1 1.1-1.3.1-2.5.5-3.5 1.2l-2-1.3c-1.6-1.1-3.5-1.3-5.4-.6V4.4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-                  <path d="M8.6 5v9.3M13.2 5.1v9.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-                </svg>
-              </button>
-              <div class="ws-help-pop" id="ws-help-pop" hidden>
-                <div class="ws-help-brand">KeyShiba</div>
-                <div class="ws-help-title" id="ws-help-title">产品介绍与使用手册</div>
-                <p class="ws-help-intro" id="ws-help-intro">开源透明的桌面打字伙伴：陪你打字、摸头、敲键盘，也能捏成你喜欢的样子。桌面菜单可打开独立工坊窗口，一键上桌会连同键鼠配色同步；手册用截图讲解每项功能，并附从捏猫到投稿的完整示例。</p>
-                <a class="ws-help-doc" href="manual/keyshiba-workshop-zh.pdf" download="KeyShiba宠物工坊手册-中文.pdf">
-                  <span class="ws-help-doc-flag">中</span>
-                  <span class="ws-help-doc-text"><b id="ws-help-zh">中文图文手册</b><small id="ws-help-zh-sub">PDF · 点击下载</small></span>
-                  <span class="ws-help-doc-dl" aria-hidden="true">↓</span>
-                </a>
-                <a class="ws-help-doc" href="manual/keyshiba-workshop-en.pdf" download="KeyShiba-Workshop-Manual-EN.pdf">
-                  <span class="ws-help-doc-flag">EN</span>
-                  <span class="ws-help-doc-text"><b id="ws-help-en">English Manual</b><small id="ws-help-en-sub">PDF · click to download</small></span>
-                  <span class="ws-help-doc-dl" aria-hidden="true">↓</span>
-                </a>
-                <a class="ws-help-group" href="manual/keyshiba-qq-group.jpg" target="_blank" rel="noreferrer" title="扫码加入 QQ 交流群">
-                  <img src="manual/keyshiba-qq-group.jpg" alt="Keyshiba QQ group QR code" />
-                  <span class="ws-help-group-copy">
-                    <b>QQ 交流群</b>
-                    <small>群号：1125459178</small>
-                    <small>扫码或搜群号加入</small>
-                  </span>
-                </a>
+            <div class="ws-topbar-extra" id="ws-topbar-extra">
+              <div class="ws-extra-title">更多工具</div>
+              <div class="ws-extra-section ws-extra-section-ai">
+                <div class="ws-ai-tools" role="group" aria-label="AI 协作">
+                  <span class="ws-ai-tools-title">AI</span>
+                  <button type="button" class="ws-ai-tool" id="btn-copy-json" title="复制 JSON" aria-label="复制 JSON">
+                    <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                      <rect x="7" y="6" width="9" height="11" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5" />
+                      <path d="M13 6V4.6A1.6 1.6 0 0 0 11.4 3H5.6A1.6 1.6 0 0 0 4 4.6v7.8A1.6 1.6 0 0 0 5.6 14H7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                    </svg>
+                    <span class="ws-ai-tool-text">JSON</span>
+                  </button>
+                  <button type="button" class="ws-ai-tool" id="btn-copy-prompt" title="复制 MCP 提示词" aria-label="复制 MCP 提示词">
+                    <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                      <path d="M4 5.2h12v8.2H9.6L6.4 16v-2.6H4V5.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                      <path d="M7 8h6M7 10.4h4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                    </svg>
+                    <span class="ws-ai-tool-text">提示词</span>
+                  </button>
+                  <button type="button" class="ws-ai-tool" id="btn-apply-desktop" title="应用到桌宠" aria-label="应用到桌宠">
+                    <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                      <rect x="3.6" y="4.6" width="12.8" height="9.4" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                      <path d="M7 17h6M8.6 13.9v3.1M11.4 13.9v3.1M8.4 9.4l2.2 2.2 4-4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span class="ws-ai-tool-text">上桌</span>
+                  </button>
+                </div>
               </div>
-            </div>
-            <button type="button" class="ws-icon-btn ws-lang-btn" id="btn-lang" title="切换中英文" aria-label="切换中英文">EN</button>
-            <div class="ws-theme" role="group" aria-label="界面皮肤">
-              <button type="button" class="ws-theme-btn" data-theme-set="cream" title="暖米皮肤" aria-label="暖米皮肤">
-                <span class="ws-theme-dot" style="--dot-a: #f1e9dc; --dot-b: #b45309"></span>
-              </button>
-              <button type="button" class="ws-theme-btn" data-theme-set="night" title="暗夜皮肤" aria-label="暗夜皮肤">
-                <span class="ws-theme-dot" style="--dot-a: #1d2027; --dot-b: #f59e0b"></span>
-              </button>
-              <button type="button" class="ws-theme-btn" data-theme-set="mint" title="薄荷皮肤" aria-label="薄荷皮肤">
-                <span class="ws-theme-dot" style="--dot-a: #e1f0e9; --dot-b: #0f766e"></span>
-              </button>
+              <div class="ws-extra-section ws-extra-section-quick">
+                <div class="ws-extra-quick" role="group" aria-label="更多工具">
+                  <button type="button" class="ws-icon-btn ws-extra-quick-btn" id="btn-tour" title="新手引导" aria-label="新手引导">
+                    <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                      <circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+                      <path d="M7.7 7.7a2.35 2.35 0 1 1 3.3 2.1c-.7.35-1 .85-1 1.5v.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      <circle cx="10" cy="14.1" r="0.95" fill="currentColor" />
+                    </svg>
+                  </button>
+                  <div class="ws-help" id="ws-help">
+                    <button type="button" class="ws-icon-btn ws-help-btn ws-extra-quick-btn" id="btn-help" title="产品介绍与使用手册" aria-label="产品介绍与使用手册" aria-expanded="false" aria-haspopup="true">
+                      <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                        <path d="M3.2 4.4c1.9-.7 3.8-.5 5.4.6l2 1.3c1-.7 2.2-1.1 3.5-1.2.6 0 1.1.5 1.1 1.1v8.9c0 .6-.5 1.1-1.1 1.1-1.3.1-2.5.5-3.5 1.2l-2-1.3c-1.6-1.1-3.5-1.3-5.4-.6V4.4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                        <path d="M8.6 5v9.3M13.2 5.1v9.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                    <div class="ws-help-pop" id="ws-help-pop" hidden>
+                      <div class="ws-help-brand">KeyShiba</div>
+                      <div class="ws-help-title" id="ws-help-title">产品介绍与使用手册</div>
+                      <p class="ws-help-intro" id="ws-help-intro">开源透明的桌面打字伙伴：陪你打字、摸头、敲键盘，也能捏成你喜欢的样子。桌面菜单可打开独立工坊窗口，一键上桌会连同键鼠配色同步；手册用截图讲解每项功能，并附从捏猫到投稿的完整示例。</p>
+                      <a class="ws-help-doc" href="manual/keyshiba-workshop-zh.pdf" download="KeyShiba宠物工坊手册-中文.pdf">
+                        <span class="ws-help-doc-flag">中</span>
+                        <span class="ws-help-doc-text"><b id="ws-help-zh">中文图文手册</b><small id="ws-help-zh-sub">PDF · 点击下载</small></span>
+                        <span class="ws-help-doc-dl" aria-hidden="true">↓</span>
+                      </a>
+                      <a class="ws-help-doc" href="manual/keyshiba-workshop-en.pdf" download="KeyShiba-Workshop-Manual-EN.pdf">
+                        <span class="ws-help-doc-flag">EN</span>
+                        <span class="ws-help-doc-text"><b id="ws-help-en">English Manual</b><small id="ws-help-en-sub">PDF · click to download</small></span>
+                        <span class="ws-help-doc-dl" aria-hidden="true">↓</span>
+                      </a>
+                      <a class="ws-help-group" href="manual/keyshiba-qq-group.jpg" target="_blank" rel="noreferrer" title="扫码加入 QQ 交流群">
+                        <img src="manual/keyshiba-qq-group.jpg" alt="Keyshiba QQ group QR code" />
+                        <span class="ws-help-group-copy">
+                          <b>QQ 交流群</b>
+                          <small>群号：1125459178</small>
+                          <small>扫码或搜群号加入</small>
+                        </span>
+                      </a>
+                    </div>
+                  </div>
+                  <button type="button" class="ws-icon-btn ws-lang-btn ws-extra-quick-btn" id="btn-lang" title="切换中英文" aria-label="切换中英文">EN</button>
+                </div>
+              </div>
+              <div class="ws-extra-section ws-extra-section-theme">
+                <div class="ws-theme" role="group" aria-label="界面皮肤">
+                  <button type="button" class="ws-theme-btn" data-theme-set="cream" title="暖米皮肤" aria-label="暖米皮肤">
+                    <span class="ws-theme-dot" style="--dot-a: #f1e9dc; --dot-b: #b45309"></span>
+                  </button>
+                  <button type="button" class="ws-theme-btn" data-theme-set="night" title="暗夜皮肤" aria-label="暗夜皮肤">
+                    <span class="ws-theme-dot" style="--dot-a: #1d2027; --dot-b: #f59e0b"></span>
+                  </button>
+                  <button type="button" class="ws-theme-btn" data-theme-set="mint" title="薄荷皮肤" aria-label="薄荷皮肤">
+                    <span class="ws-theme-dot" style="--dot-a: #e1f0e9; --dot-b: #0f766e"></span>
+                  </button>
+                </div>
+              </div>
             </div>
             <div class="ws-render-seg" role="group" aria-label="预览引擎">
               <button type="button" class="ws-render-btn active" data-render="2d">2D</button>
