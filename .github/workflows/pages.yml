@@ -1,5 +1,6 @@
 name: Deploy workshop to GitHub Pages
 
+# 部署源为稳定分支 master；改动需先落在 develop，再合并到 master 触发部署。
 on:
   push:
     branches: [master]
