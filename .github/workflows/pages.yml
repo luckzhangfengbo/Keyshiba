@@ -2,7 +2,7 @@ name: Deploy workshop to GitHub Pages
 
 on:
   push:
-    branches: [develop]
+    branches: [master]
     paths:
       - 'workshop.html'
       - 'src/**'
