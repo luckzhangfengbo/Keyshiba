@@ -38,6 +38,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# curl 输出的 JSON 含 UTF-8 中文（Release body），PowerShell 5.1 默认按 GBK 解码会破坏
+# 字节流导致 ConvertFrom-Json 失败；统一用 UTF-8 读取外部命令输出。
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 
 function Log([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Info([string]$msg) { Write-Host "    $msg" }
@@ -111,8 +115,15 @@ function Get-ReleaseNotes {
 
 # ---------- Gitee ----------
 function Gitee-ReleaseId {
+    # 先用按 tag 查询；tags 端点偶发返回 null，再用列表接口兜底，避免误判为“不存在”而重复创建
     $j = Parse-Json (Curl-Get "$GITEE_API/releases/tags/$Tag")
     if ($j -and $j.id) { return [string]$j.id }
+    $list = Parse-Json (Curl-Get "$GITEE_API/releases?per_page=100")
+    if ($list) {
+        foreach ($r in @($list)) {
+            if ($r.tag_name -eq $Tag -and $r.id) { return [string]$r.id }
+        }
+    }
     return ''
 }
 function Gitee-Assets([string]$rid) {
@@ -169,31 +180,28 @@ function Github-Sync {
     Log "同步 GitHub Release $Tag"
     $notes = Get-ReleaseNotes
     $rid = Github-ReleaseId
-    if ($rid) {
-        Info "删除旧 Release id=$rid 后重建"
-        & curl.exe -s -X DELETE "$GITHUB_API/releases/$rid" -H "Authorization: Bearer $GITHUB_TOKEN" `
-            -H 'Accept: application/vnd.github+json' -o NUL 2>$null
+    if (-not $rid) {
+        # tag 已存在时创建 Release 不能带 target_commitish（422）
+        Info "GitHub 上无 $Tag Release，创建中"
+        $jsonFile = Join-Path $OutDir "_gh_payload.json"
+        @{ tag_name = $Tag; name = "KeyShiba $Tag"; body = $notes; draft = $false; prerelease = $false } |
+            ConvertTo-Json -Depth 5 | Set-Content $jsonFile -Encoding UTF8 -NoNewline
+        $raw = [string](& curl.exe -s -X POST "$GITHUB_API/releases" -H "Authorization: Bearer $GITHUB_TOKEN" `
+            -H 'Accept: application/vnd.github+json' -H 'Content-Type: application/json' `
+            --data-binary "@$jsonFile" 2>$null)
+        $j = Parse-Json $raw
+        $rid = if ($j -and $j.id) { [string]$j.id } else { '' }
+        if (-not $rid) { Fail "GitHub 创建 Release 失败: $($raw.Substring(0, [Math]::Min(200, $raw.Length)))" }
+        Info "已创建 GitHub Release id=$rid"
+    } else {
+        Info "复用 GitHub Release id=$rid（保留其他平台附件）"
     }
-    # tag 已存在时不能带 target_commitish（422）
-    $jsonFile = Join-Path $OutDir "_gh_payload.json"
-    @{ tag_name = $Tag; name = "KeyShiba $Tag"; body = $notes; draft = $false; prerelease = $false } |
-        ConvertTo-Json -Depth 5 | Set-Content $jsonFile -Encoding UTF8 -NoNewline
-    $raw = [string](& curl.exe -s -X POST "$GITHUB_API/releases" -H "Authorization: Bearer $GITHUB_TOKEN" `
-        -H 'Accept: application/vnd.github+json' -H 'Content-Type: application/json' `
-        --data-binary "@$jsonFile" 2>$null)
-    $j = Parse-Json $raw
-    $rid = if ($j -and $j.id) { [string]$j.id } else { '' }
-    if (-not $rid) { Fail "GitHub 创建 Release 失败: $($raw.Substring(0, [Math]::Min(200, $raw.Length)))" }
-    Info "已创建 GitHub Release id=$rid"
+    # 追加式上传：--clobber 覆盖同名附件，不删除 Release，macOS 包得以保留
     foreach ($name in $AssetNames) {
         $path = Join-Path $OutDir $name
         Info "上传 $name"
-        $raw = [string](& curl.exe -s -X POST "$GITHUB_UPLOADS/releases/$rid/assets?name=$name" `
-            -H "Authorization: Bearer $GITHUB_TOKEN" -H 'Content-Type: application/octet-stream' `
-            --data-binary "@$path" 2>$null)
-        $j = Parse-Json $raw
-        if ($j -and $j.name) { Info "    -> $($j.name) $($j.state) $($j.message)" }
-        else { Info "    -> $($raw.Substring(0, [Math]::Min(120, $raw.Length)))" }
+        & gh release upload $Tag $path --clobber --repo luckzhangfengbo/Keyshiba 2>&1 | ForEach-Object { Info $_ }
+        if ($LASTEXITCODE -ne 0) { Fail "上传失败: $name" }
     }
 }
 
