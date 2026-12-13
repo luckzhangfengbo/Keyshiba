@@ -2908,8 +2908,10 @@ async fn open_tail_picker_from_menu(app: AppHandle) {
     .await;
 }
 
-/// 从桌面菜单打开宠物工坊。工坊页运行在 Tauri WebView 里，
-/// 这样「上桌」按钮才能直接 invoke apply_workshop_cat。
+/// 从桌面菜单打开宠物工坊。发布构建加载线上网页版（与 GitHub Pages 同一份源码），
+/// 这样网页版一发布桌面端就同步，不用每次重发安装包；开发构建仍走本地 Vite 服务，
+/// 保证本地改动即时可见。页面在 Tauri WebView 里，「上桌」按钮照常 invoke
+/// apply_workshop_cat（靠 workshop-remote capability 放行远程源 / 本地源）。
 #[tauri::command]
 async fn open_workshop_window(app: AppHandle) -> Result<(), String> {
     let _ = tauri::async_runtime::spawn_blocking(move || {
@@ -2920,10 +2922,23 @@ async fn open_workshop_window(app: AppHandle) -> Result<(), String> {
             let _ = existing.set_focus();
             return;
         }
+        // 发布构建走线上（随网页版更新）；dev 构建走打包内的本地页，保持调试行为不变。
+        #[cfg(debug_assertions)]
+        let workshop_webview_url = tauri::WebviewUrl::App("workshop.html".into());
+        #[cfg(not(debug_assertions))]
+        let workshop_webview_url = match tauri::Url::parse(
+            "https://luckzhangfengbo.github.io/Keyshiba/workshop/",
+        ) {
+            Ok(url) => tauri::WebviewUrl::External(url),
+            Err(err) => {
+                eprintln!("[keyshiba] open_workshop_window: invalid workshop url: {err}");
+                return;
+            }
+        };
         if let Err(err) = tauri::WebviewWindowBuilder::new(
             &app,
             "workshop",
-            tauri::WebviewUrl::App("workshop.html".into()),
+            workshop_webview_url,
         )
         .title("KeyShiba - Pet Studio")
         .inner_size(1280.0, 820.0)

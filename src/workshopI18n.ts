@@ -238,6 +238,7 @@ const EN: Record<string, string> = {
   '制作人：': 'By: ',
   '没有找到匹配的键帽配色，试试清空搜索或切换标签。': 'No matching keycap set. Try clearing the search or switching tags.',
   '删除': 'Delete',
+  '请确认': 'Please confirm',
   '还没戴': 'Not worn',
 
   // —— 猫照 ——
@@ -878,6 +879,9 @@ const PATTERNS: { re: RegExp; en: string }[] = [
   { re: /^「(.+)」已加入图库并戴上$/, en: '“{0}” saved to the library and worn' },
   { re: /^已从图库删除「(.+)」$/, en: 'Removed “{0}” from the library' },
   { re: /^删除投稿「(.+)」？$/, en: 'Delete submission “{0}”?' },
+  { re: /^删除键鼠配色「(.+)」？$/, en: 'Delete keyboard & mouse set “{0}”?' },
+  { re: /^从图库删除「(.+)」？$/, en: 'Delete “{0}” from the library?' },
+  { re: /^删除图层「(.+)」？$/, en: 'Delete layer “{0}”?' },
   { re: /^(\d+) \/ (\d+) 款$/, en: '{0} / {1} cats' },
   { re: /^(\d+) \/ (\d+) 套$/, en: '{0} / {1} sets' },
   { re: /^(\d+) 个（自制 (\d+) 个）$/, en: '{0} ({1} custom)' },

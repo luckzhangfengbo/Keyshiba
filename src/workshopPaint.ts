@@ -7,6 +7,7 @@ import {
 import type { BrushToolId, PartTexKey, PixelBlendMode } from './pixelLayers.ts';
 import { PART_TEXTURE_SPECS } from './kurocatSpec.ts';
 import type { CatSkinConfig } from './catSkins.ts';
+import { confirmAction } from './workshopConfirm.ts';
 
 /**
  * 拆件画板：左侧部位总览、中间单部位画布、右侧图层抽屉。
@@ -377,7 +378,10 @@ export function createPaintStudio(opts: PaintStudioOptions): PaintStudio {
   });
   delBtn.addEventListener('click', () => {
     const layer = engine.getActiveLayer(activePart);
-    if (layer) engine.deleteLayer(activePart, layer.id);
+    if (!layer) return;
+    void confirmAction(`删除图层「${layer.name}」？`).then((ok) => {
+      if (ok) engine.deleteLayer(activePart, layer.id);
+    });
   });
 
   const layerList = el('div', 'wp-layer-list');

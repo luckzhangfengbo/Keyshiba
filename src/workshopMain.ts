@@ -44,6 +44,7 @@ import {
   type CustomDeskRecord,
   type DeskLook,
 } from './customDeskSkins';
+import { confirmAction } from './workshopConfirm';
 import { createPaintStudio } from './workshopPaint';
 import { createPhotoStudio } from './workshopPhoto';
 import { createExplodeStudio } from './workshopExplode';
@@ -2082,13 +2083,16 @@ function createCustomDeskCard(record: CustomDeskRecord): HTMLElement {
   });
   remove.addEventListener('click', (event) => {
     event.stopPropagation();
-    unregisterCustomDesk(record.id);
-    customDeskRecords = customDeskRecords.filter((item) => item.id !== record.id);
-    saveCustomDeskList();
-    if (keyboardSkin === record.id) applyKeyboardSkin('classic', false);
-    syncCounts();
-    renderPanel();
-    toast(`已删除「${record.name}」`);
+    void confirmAction(`删除键鼠配色「${record.name}」？`).then((ok) => {
+      if (!ok) return;
+      unregisterCustomDesk(record.id);
+      customDeskRecords = customDeskRecords.filter((item) => item.id !== record.id);
+      saveCustomDeskList();
+      if (keyboardSkin === record.id) applyKeyboardSkin('classic', false);
+      syncCounts();
+      renderPanel();
+      toast(`已删除「${record.name}」`);
+    });
   });
   card.addEventListener('click', applySkin);
   card.addEventListener('keydown', (event) => {
@@ -3589,8 +3593,10 @@ function buildMineCard(record: SubmissionRecord, host: HTMLElement): HTMLElement
   actions.className = 'ws-mine-actions';
   const remove = mineIconButton('删除', 'trash', 'ws-mine-ico-btn is-danger');
   remove.addEventListener('click', () => {
-    if (!window.confirm(`删除投稿「${record.title}」？`)) return;
-    void deleteSubmission(record.id).then(() => refreshMineSubmissions(host));
+    void confirmAction(`删除投稿「${record.title}」？`).then((ok) => {
+      if (!ok) return;
+      void deleteSubmission(record.id).then(() => refreshMineSubmissions(host));
+    });
   });
   if (record.trackingOnly) {
     // 只贴了链接、本机没有作品数据，不显示会点出空数据的「换上/下载」。
@@ -3955,7 +3961,9 @@ function renderCustomAccessoryCard(entry: AccessoryEntry): HTMLButtonElement {
   remove.tabIndex = 0;
   const drop = (event: Event): void => {
     event.stopPropagation();
-    void removeCustomAccessory(entry);
+    void confirmAction(`从图库删除「${entry.title}」？`).then((ok) => {
+      if (ok) void removeCustomAccessory(entry);
+    });
   };
   remove.addEventListener('click', drop);
   remove.addEventListener('keydown', (event) => {
