@@ -111,7 +111,9 @@ function Get-ReleaseNotes {
     $notesFile = Join-Path $OutDir 'notes.md'
     # notes.md 是无 BOM 的 UTF-8；PowerShell 5.1 的 Get-Content 默认按系统 ANSI(GBK)
     # 解码，会把中文读成乱码，再发给 Gitee 就变成 U+FFFD。必须显式指定 UTF8。
-    if (Test-Path $notesFile) { return (Get-Content $notesFile -Raw -Encoding UTF8) }
+    # 用 -Raw -Encoding UTF8 得到字符串后强制 [string]，避免 ConvertTo-Json 把结果当作
+    # PSObject 深度展开成 MB 级的 JSON（GitHub 创建 Release 报 400 Problems parsing JSON）。
+    if (Test-Path $notesFile) { return [string](Get-Content $notesFile -Raw -Encoding UTF8) }
     return "## KeyShiba $Tag`n`nWindows 安装包：setup.exe（安装版）/ msi / portable.zip（便携版）。"
 }
 
@@ -196,8 +198,12 @@ function Github-Sync {
         # tag 已存在时创建 Release 不能带 target_commitish（422）
         Info "GitHub 上无 $Tag Release，创建中"
         $jsonFile = Join-Path $OutDir "_gh_payload.json"
-        @{ tag_name = $Tag; name = "KeyShiba $Tag"; body = $notes; draft = $false; prerelease = $false } |
-            ConvertTo-Json -Depth 5 | Set-Content $jsonFile -Encoding UTF8 -NoNewline
+        $payload = @{ tag_name = $Tag; name = "KeyShiba $Tag"; body = $notes; draft = $false; prerelease = $false } |
+            ConvertTo-Json -Depth 5
+        # PowerShell 5.1 的 Set-Content -Encoding UTF8 会写入 BOM，curl --data-binary 原样发送后
+        # GitHub 返回 400 Problems parsing JSON。显式用无 BOM UTF-8 写文件，和 Gitee body 一致。
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllText($jsonFile, $payload, $utf8NoBom)
         $raw = [string](& curl.exe -s -X POST "$GITHUB_API/releases" -H "Authorization: Bearer $GITHUB_TOKEN" `
             -H 'Accept: application/vnd.github+json' -H 'Content-Type: application/json' `
             --data-binary "@$jsonFile" 2>$null)
