@@ -2949,6 +2949,11 @@ async fn open_workshop_window(app: AppHandle) -> Result<(), String> {
         .shadow(true)
         .always_on_top(false)
         .skip_taskbar(false)
+        // 必须与 tauri.conf.json 主窗口的 additionalBrowserArgs 完全一致：Windows WebView2
+        // 不允许同一个 userDataFolder 里的第二个窗口使用不同的启动参数，否则创建窗口会
+        // 以 HRESULT 0x8007139F (ERROR_INVALID_STATE) 失败。发布构建下工坊加载的是外部
+        // 源，更容易触发该校验；1.0.7 打开工坊闪退即缺了这一行。
+        .additional_browser_args(WEBVIEW_BROWSER_ARGS)
         .build()
         {
             eprintln!("[keyshiba] open_workshop_window: failed to build window: {err}");

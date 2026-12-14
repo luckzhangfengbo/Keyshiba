@@ -50,6 +50,9 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    // Windows 上 Node 解析 localhost 优先得到 ::1，默认只监听 IPv6；而 WebView2 走 IPv4
+    // 127.0.0.1，导致 app 加载 devUrl 时显示“无法访问此页面”。显式绑定 IPv4 回环地址。
+    host: '127.0.0.1',
     watch: {
       ignored: [
         '**/src-tauri/**',
