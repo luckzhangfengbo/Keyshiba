@@ -35,7 +35,10 @@ pub use win_autostart::{parse_admin_autostart_cli_action, run_admin_autostart_cl
 #[cfg(windows)]
 const WIN7_OFFSCREEN_PARK_POS: i32 = -16000;
 
-use cats::{all_cats, cat_exists, cats_path, delete_custom_cat, sanitize_cat_id, CatSkinConfig};
+use cats::{
+    all_cats, builtin_cats, cat_exists, cats_path, delete_custom_cat, sanitize_cat_id,
+    CatSkinConfig,
+};
 use config::{
     config_path, load_settings, normalize_keyboard_layout, normalize_keyboard_orientation,
     normalize_tail_key_ids, normalize_tail_key_mode, save_settings, set_windows_autostart,
@@ -1577,6 +1580,10 @@ fn apply_workshop_cat(
     {
         let state = app.state::<AppState>();
         let mut s = state.settings.lock().unwrap();
+        // 上桌前的原版套装先暂存，切回原版宠物时才有得恢复。
+        let prev = s.clone();
+        s.cat_breed = saved.id.clone();
+        carry_skin_set_across_breed_switch(&prev, &mut s);
         s.keyboard_skin = desk_skin.clone();
         s.mouse_skin = desk_skin;
         s.charm = config::default_charm();
@@ -1605,7 +1612,9 @@ fn delete_cat(app: AppHandle, id: String) -> Result<bool, String> {
             let state = app.state::<AppState>();
             let mut s = state.settings.lock().unwrap();
             if s.cat_breed == clean && !cat_exists(&clean) {
+                let prev = s.clone();
                 s.cat_breed = "black".to_string();
+                carry_skin_set_across_breed_switch(&prev, &mut s);
                 save_settings(&s);
             }
         }
@@ -1898,7 +1907,7 @@ fn should_cancel_handover_stage_on_settings_change(
 
 /// 非原版宠物（工坊上桌 / .kspet 导入）不能穿菜单套装：清掉套装键鼠皮肤和整套装扮，
 /// 但保留这只宠物自己的 custom-* 键鼠配色。
-fn strip_skin_set_for_custom_cat(settings: &mut AppSettings) {
+pub(crate) fn strip_skin_set_for_custom_cat(settings: &mut AppSettings) {
     let is_custom = all_cats()
         .iter()
         .any(|cat| cat.id == settings.cat_breed && !cat.builtin);
@@ -1914,6 +1923,197 @@ fn strip_skin_set_for_custom_cat(settings: &mut AppSettings) {
     settings.charm = config::default_charm();
     settings.collar_color = config::default_collar_color();
     settings.pet_outfit = config::default_pet_outfit();
+}
+
+/// 原版宠物穿着的菜单套装快照：切到上桌/导入宠物前暂存，切回原版宠物时写回。
+/// 只能放在 Rust 侧：托盘菜单、菜单窗口、MCP 改 `cat_breed` 的路径各不相同，
+/// 前端点击分支的暂存逻辑覆盖不到托盘切换。
+const SKINSET_SUSPENDED_FILE: &str = "skinset-suspended.json";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SkinSetLookSnapshot {
+    keyboard_skin: String,
+    mouse_skin: String,
+    charm: String,
+    collar_color: String,
+    pet_outfit: String,
+}
+
+fn skinset_suspended_path() -> std::path::PathBuf {
+    config_path().with_file_name(SKINSET_SUSPENDED_FILE)
+}
+
+fn load_suspended_skinsets() -> std::collections::BTreeMap<String, SkinSetLookSnapshot> {
+    std::fs::read_to_string(skinset_suspended_path())
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save_suspended_skinsets(map: &std::collections::BTreeMap<String, SkinSetLookSnapshot>) {
+    let path = skinset_suspended_path();
+    if map.is_empty() {
+        let _ = std::fs::remove_file(&path);
+        return;
+    }
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(text) = serde_json::to_string_pretty(map) {
+        let _ = std::fs::write(&path, text);
+    }
+}
+
+/// 上桌 / .kspet 导入的宠物：只要不是内置宠物就算，不查磁盘（也便于单测）。
+fn is_custom_cat(id: &str) -> bool {
+    !builtin_cats().iter().any(|cat| cat.id == id)
+}
+
+/// 菜单套装专用键鼠皮肤才算穿着套装；classic 与自捏 custom-* 配色都不算。
+fn is_skin_set_look(settings: &AppSettings) -> bool {
+    config::is_skin_set_desk_skin(&settings.keyboard_skin)
+        || config::is_skin_set_desk_skin(&settings.mouse_skin)
+}
+
+fn look_snapshot(settings: &AppSettings) -> SkinSetLookSnapshot {
+    SkinSetLookSnapshot {
+        keyboard_skin: settings.keyboard_skin.clone(),
+        mouse_skin: settings.mouse_skin.clone(),
+        charm: settings.charm.clone(),
+        collar_color: settings.collar_color.clone(),
+        pet_outfit: settings.pet_outfit.clone(),
+    }
+}
+
+/// 快照的核心规则（不碰磁盘）：原版 -> 上桌/导入时暂存，回到原版时把暂存的套装写回。
+/// 返回 true 表示快照表有变化，需要落盘。
+fn carry_skin_set_in_map(
+    prev: &AppSettings,
+    next: &mut AppSettings,
+    map: &mut std::collections::BTreeMap<String, SkinSetLookSnapshot>,
+) -> bool {
+    if prev.cat_breed == next.cat_breed {
+        return false;
+    }
+    let mut dirty = false;
+    if !is_custom_cat(&prev.cat_breed) && is_custom_cat(&next.cat_breed) && is_skin_set_look(prev) {
+        map.insert(prev.cat_breed.clone(), look_snapshot(prev));
+        dirty = true;
+    }
+    if !is_custom_cat(&next.cat_breed) {
+        if let Some(look) = map.remove(&next.cat_breed) {
+            next.keyboard_skin = look.keyboard_skin;
+            next.mouse_skin = look.mouse_skin;
+            next.charm = look.charm;
+            next.collar_color = look.collar_color;
+            next.pet_outfit = look.pet_outfit;
+            dirty = true;
+        }
+    }
+    dirty
+}
+
+/// 换宠物时维护套装快照：原版 -> 上桌/导入时暂存，回到原版时把暂存的套装写回。
+pub(crate) fn carry_skin_set_across_breed_switch(prev: &AppSettings, next: &mut AppSettings) {
+    if prev.cat_breed == next.cat_breed {
+        return;
+    }
+    let mut map = load_suspended_skinsets();
+    if carry_skin_set_in_map(prev, next, &mut map) {
+        save_suspended_skinsets(&map);
+    }
+}
+
+#[cfg(test)]
+mod skinset_carry_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn wearing_abyss(breed: &str) -> AppSettings {
+        let mut s = AppSettings::default();
+        s.cat_breed = breed.to_string();
+        s.keyboard_skin = "abyss".to_string();
+        s.mouse_skin = "abyss".to_string();
+        s.charm = "none".to_string();
+        s.collar_color = "blue".to_string();
+        s.pet_outfit = "abyss".to_string();
+        s
+    }
+
+    fn bare(breed: &str) -> AppSettings {
+        let mut s = AppSettings::default();
+        s.cat_breed = breed.to_string();
+        s.keyboard_skin = "classic".to_string();
+        s.mouse_skin = "classic".to_string();
+        s.charm = "none".to_string();
+        s.collar_color = "none".to_string();
+        s.pet_outfit = "none".to_string();
+        s
+    }
+
+    #[test]
+    fn keeps_set_after_round_trip_through_imported_pet() {
+        let mut map = BTreeMap::new();
+        let prev = wearing_abyss("black");
+        let mut next = bare("custom-mxirn58b");
+        assert!(carry_skin_set_in_map(&prev, &mut next, &mut map));
+        assert_eq!(
+            map.get("black").map(|look| look.keyboard_skin.as_str()),
+            Some("abyss")
+        );
+
+        let prev = next.clone();
+        let mut back = bare("black");
+        assert!(carry_skin_set_in_map(&prev, &mut back, &mut map));
+        assert_eq!(back.keyboard_skin, "abyss");
+        assert_eq!(back.mouse_skin, "abyss");
+        assert_eq!(back.collar_color, "blue");
+        assert_eq!(back.pet_outfit, "abyss");
+        assert!(map.is_empty(), "取回后不应残留快照");
+    }
+
+    #[test]
+    fn ignores_plain_look_and_original_to_original_switch() {
+        let mut map = BTreeMap::new();
+        // 原版之间切换不产生快照。
+        let prev = wearing_abyss("black");
+        let mut next = bare("ragdoll");
+        assert!(!carry_skin_set_in_map(&prev, &mut next, &mut map));
+        assert!(map.is_empty());
+        // 没穿套装离开原版时不留快照。
+        let prev = bare("black");
+        let mut next = bare("custom-mxirn58b");
+        assert!(!carry_skin_set_in_map(&prev, &mut next, &mut map));
+        assert!(map.is_empty());
+        // 自捏 custom-* 配色也不算套装。
+        let mut custom_look = wearing_abyss("black");
+        custom_look.keyboard_skin = "custom-mxirn58b".to_string();
+        custom_look.mouse_skin = "custom-mxirn58b".to_string();
+        let mut next = bare("custom-mxirn58b");
+        assert!(!carry_skin_set_in_map(&custom_look, &mut next, &mut map));
+        assert!(map.is_empty());
+    }
+
+    #[test]
+    fn keeps_snapshot_across_multiple_imported_pets() {
+        let mut map = BTreeMap::new();
+        let prev = wearing_abyss("black");
+        let mut next = bare("custom-a");
+        assert!(carry_skin_set_in_map(&prev, &mut next, &mut map));
+
+        // 导入宠物之间互切不应清掉原版快照。
+        let prev = next.clone();
+        let mut next2 = bare("custom-b");
+        assert!(!carry_skin_set_in_map(&prev, &mut next2, &mut map));
+        assert!(map.contains_key("black"));
+
+        let prev = next2.clone();
+        let mut back = bare("black");
+        assert!(carry_skin_set_in_map(&prev, &mut back, &mut map));
+        assert_eq!(back.keyboard_skin, "abyss");
+        assert!(map.is_empty());
+    }
 }
 
 #[tauri::command]
@@ -1963,6 +2163,10 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         patch.language = config::normalize_language(&patch.language);
         patch.pause_hotkey = config::normalize_pause_hotkey(&patch.pause_hotkey);
         patch.treat_flavor = config::normalize_treat_flavor(&patch.treat_flavor);
+        {
+            let prev = state.settings.lock().unwrap().clone();
+            carry_skin_set_across_breed_switch(&prev, &mut patch);
+        }
         strip_skin_set_for_custom_cat(&mut patch);
 
         let should_cancel_stage = {
@@ -4981,7 +5185,11 @@ pub fn apply_breed_and_save(app: &AppHandle, breed: &str) {
     let state = app.state::<AppState>();
     let updated = {
         let mut s = state.settings.lock().unwrap();
+        let prev = s.clone();
         s.cat_breed = normalized;
+        carry_skin_set_across_breed_switch(&prev, &mut s);
+        // 托盘直接切到上桌/导入宠物时同样不能带着套装皮肤。
+        strip_skin_set_for_custom_cat(&mut s);
         save_settings(&s);
         s.clone()
     };

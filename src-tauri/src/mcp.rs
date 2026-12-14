@@ -2208,7 +2208,10 @@ fn execute_tool(
                 ));
             }
             let mut s = load_settings();
+            let prev = s.clone();
             s.cat_breed = id.clone();
+            crate::carry_skin_set_across_breed_switch(&prev, &mut s);
+            crate::strip_skin_set_for_custom_cat(&mut s);
             save_settings(&s);
             on_change();
             ok_text(json!({
@@ -2226,7 +2229,9 @@ fn execute_tool(
                     if removed {
                         let mut s = load_settings();
                         if s.cat_breed == id && !cat_exists(&id) {
+                            let prev = s.clone();
                             s.cat_breed = "black".to_string();
+                            crate::carry_skin_set_across_breed_switch(&prev, &mut s);
                             save_settings(&s);
                         }
                         on_change();
@@ -2265,6 +2270,7 @@ fn execute_tool(
                 ));
             }
             let mut s = load_settings();
+            let prev = s.clone();
             if let Some(breed) = args.get("catBreed").and_then(|v| v.as_str()) {
                 let clean = sanitize_cat_id(breed);
                 if cat_exists(&clean) {
@@ -2273,6 +2279,8 @@ fn execute_tool(
                     return err_text(&format!("Unknown catBreed '{}'.", clean));
                 }
             }
+            crate::carry_skin_set_across_breed_switch(&prev, &mut s);
+            crate::strip_skin_set_for_custom_cat(&mut s);
             if let Some(b) = args.get("laoWuHandover").and_then(|v| v.as_bool()) {
                 s.lao_wu_handover = b;
             }
