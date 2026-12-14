@@ -1569,15 +1569,20 @@ fn apply_workshop_cat(
     desk_skin_id: Option<String>,
 ) -> Result<CatSkinConfig, String> {
     let saved = cats::upsert_custom_cat(cat)?;
-    if let Some(id) = desk_skin_id {
-        let normalized = config::normalize_desk_skin(&id);
-        {
-            let state = app.state::<AppState>();
-            let mut s = state.settings.lock().unwrap();
-            s.keyboard_skin = normalized.clone();
-            s.mouse_skin = normalized;
-            save_settings(&s);
-        }
+    // 工坊上桌的一定是非原版宠物：套装键鼠皮肤会被清掉，只保留随包/自捏的 custom-* 配色。
+    let desk_skin = desk_skin_id
+        .map(|id| config::normalize_desk_skin(&id))
+        .filter(|id| !config::is_skin_set_desk_skin(id))
+        .unwrap_or_else(config::default_keyboard_skin);
+    {
+        let state = app.state::<AppState>();
+        let mut s = state.settings.lock().unwrap();
+        s.keyboard_skin = desk_skin.clone();
+        s.mouse_skin = desk_skin;
+        s.charm = config::default_charm();
+        s.collar_color = config::default_collar_color();
+        s.pet_outfit = config::default_pet_outfit();
+        save_settings(&s);
     }
     // apply_breed_and_save 会基于更新后的 settings 广播 keyshiba-settings，
     // 主窗口收到后同步引擎的键鼠皮肤。
@@ -1891,6 +1896,26 @@ fn should_cancel_handover_stage_on_settings_change(
     true
 }
 
+/// 非原版宠物（工坊上桌 / .kspet 导入）不能穿菜单套装：清掉套装键鼠皮肤和整套装扮，
+/// 但保留这只宠物自己的 custom-* 键鼠配色。
+fn strip_skin_set_for_custom_cat(settings: &mut AppSettings) {
+    let is_custom = all_cats()
+        .iter()
+        .any(|cat| cat.id == settings.cat_breed && !cat.builtin);
+    if !is_custom {
+        return;
+    }
+    if config::is_skin_set_desk_skin(&settings.keyboard_skin) {
+        settings.keyboard_skin = config::default_keyboard_skin();
+    }
+    if config::is_skin_set_desk_skin(&settings.mouse_skin) {
+        settings.mouse_skin = config::default_mouse_skin();
+    }
+    settings.charm = config::default_charm();
+    settings.collar_color = config::default_collar_color();
+    settings.pet_outfit = config::default_pet_outfit();
+}
+
 #[tauri::command]
 async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSettings, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1938,6 +1963,7 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         patch.language = config::normalize_language(&patch.language);
         patch.pause_hotkey = config::normalize_pause_hotkey(&patch.pause_hotkey);
         patch.treat_flavor = config::normalize_treat_flavor(&patch.treat_flavor);
+        strip_skin_set_for_custom_cat(&mut patch);
 
         let should_cancel_stage = {
             let s = state.settings.lock().unwrap();
@@ -4976,7 +5002,12 @@ pub fn reload_and_emit_all(app: &AppHandle) {
         lang_changed,
     ) = {
         let mut s = state.settings.lock().unwrap();
-        let disk_settings = load_settings();
+        let mut disk_settings = load_settings();
+        let before_suit_cleanup = disk_settings.clone();
+        strip_skin_set_for_custom_cat(&mut disk_settings);
+        if disk_settings != before_suit_cleanup {
+            save_settings(&disk_settings);
+        }
         let sc = (s.scale - disk_settings.scale).abs() > 0.01
             || s.keyboard_layout != disk_settings.keyboard_layout;
         let tc = s.always_on_top != disk_settings.always_on_top
@@ -9733,6 +9764,12 @@ pub fn run() {
     let is_first_run = !config::config_path().exists();
     updater::init_first_run_flag(is_first_run);
     let mut initial_settings = load_settings();
+    // 老版本可能把套装皮肤留在非原版宠物身上，启动时先脱掉并落盘，避免升级后仍卡住。
+    let settings_before_suit_cleanup = initial_settings.clone();
+    strip_skin_set_for_custom_cat(&mut initial_settings);
+    if initial_settings != settings_before_suit_cleanup {
+        save_settings(&initial_settings);
+    }
     if is_first_run && initial_settings.autostart {
         // Fresh install: enable standard (non-admin, zero-UAC) OS autostart by default and
         // persist settings.json immediately so turning it off later is always remembered.

@@ -3,6 +3,7 @@ import { drawSkinThumbs, syncDeskOptions, syncDeskSkinOptions } from './deskOpti
 import { normalizeDeskSkinId } from './deskSkins';
 import {
   adoptImportedDeskSkin,
+  getCatDeskSkin,
   isCatDeskSkinLinked,
   loadCustomDesks,
   registerCustomDesk,
@@ -19,6 +20,7 @@ import {
   SKIN_SET_BASE_STORAGE_KEY,
   clearSkinSetBaseLook,
   getSkinSet,
+  nonOriginalPetLookPatch,
   normalizePetOutfit,
   type SkinSetDef,
 } from './petOutfits';
@@ -921,14 +923,11 @@ async function importKspetFile(file: File): Promise<void> {
       ? catList.map((entry) => (entry.id === cat.id ? cat : entry))
       : [...catList, cat];
     renderBreedPills();
-    // .kspet 不带套装字段；导入的是这只猫本身，不该继承菜单里正在穿的整套装扮。
-    clearSkinSetBaseLook();
+    // .kspet 不带套装字段；导入的是非原版宠物，绝不继承菜单里正在穿的整套装扮。
+    const deskPatch = importedDeskSkinPatch(cat.id, result.deskSkin);
     await applySettingsPatch({
       catBreed: cat.id,
-      charm: 'none',
-      collarColor: 'none',
-      petOutfit: 'none',
-      ...importedDeskSkinPatch(cat.id, result.deskSkin),
+      ...nonOriginalPetLookPatch(deskPatch.keyboardSkin ?? getCatDeskSkin(cat.id)),
     });
     setImportStatus(`已导入「${cat.name || cat.id}」`, 'ok');
   } catch (err) {
@@ -1374,6 +1373,8 @@ function syncSkinsCollapseUI(): void {
 
 /** 当前设置是否与套装定义完全一致（含宠物装扮），用于「已穿戴」态。 */
 function isSkinSetApplied(def: SkinSetDef): boolean {
+  // 非原版宠物不允许穿套装，避免旧设置残留时被误判为「已穿戴」而脱不下来。
+  if (isImportedPetActive()) return false;
   const charmOk = def.charm
     ? normalizeCharmId(settings.charm) === def.charm
     : normalizeCharmId(settings.charm) === 'none';
@@ -2567,7 +2568,13 @@ async function bootstrap(): Promise<void> {
           nameTagDebounceTimer = null;
         }
         nameTagComposing = false;
-        void applySettingsPatch({ catBreed: breedAttr });
+        const patch: Partial<AppSettings> = { catBreed: breedAttr };
+        const target = catList.find((cat) => cat.id === breedAttr);
+        // 切到上桌/导入的宠物时立即脱掉套装；它自己的 custom-* 键鼠配色保留。
+        if (target?.builtin === false) {
+          Object.assign(patch, nonOriginalPetLookPatch(getCatDeskSkin(breedAttr)));
+        }
+        void applySettingsPatch(patch);
         return;
       }
 

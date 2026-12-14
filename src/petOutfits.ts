@@ -282,6 +282,29 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
 ];
 
+/** 是否为菜单套装使用的键鼠皮肤（含经典默认，避免非原版宠物误穿套装）。 */
+export function isSkinSetDeskSkinId(id: string | undefined | null): boolean {
+  const clean = (id ?? '').trim();
+  if (!clean) return false;
+  return SKIN_SETS.some((set) => set.keyboardSkin === clean || set.mouseSkin === clean);
+}
+
+/**
+ * 非原版宠物（工坊上桌 / .kspet 导入）的外观补丁：
+ * 只保留它自己的 custom-* 键鼠配色，清掉套装皮肤与整套装扮，并清掉套装快照。
+ */
+export function nonOriginalPetLookPatch(deskSkinId?: string | null) {
+  clearSkinSetBaseLook();
+  const safeSkin = isSkinSetDeskSkinId(deskSkinId) ? 'classic' : (deskSkinId?.trim() || 'classic');
+  return {
+    keyboardSkin: safeSkin,
+    mouseSkin: safeSkin,
+    charm: 'none' as const,
+    collarColor: 'none' as const,
+    petOutfit: 'none' as const,
+  };
+}
+
 /** 设置白名单：非法值归为 'none'。 */
 export function normalizePetOutfit(raw: string | undefined | null): PetOutfitId {
   const v = (raw ?? '').trim();

@@ -5,6 +5,7 @@ import { isDeskSkinId, normalizeDeskSkinId, resolveDeskSkin, type DeskSkinId } f
 import { primeDeskArt } from './deskMatMotifs';
 import {
   adoptImportedDeskSkin,
+  getCatDeskSkin,
   loadCustomDesks,
   registerCustomDesk,
   setCatDeskSkin,
@@ -34,7 +35,12 @@ import { createTypingPerformance } from './typingPerformance';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
 import { DEFAULT_BUILTIN_CATS, PLUSH_CHARM_CATS, type CatSkinConfig } from './catSkins';
 import { normalizeCharmId } from './charmSkins';
-import { clearSkinSetBaseLook, normalizePetOutfit, type PetOutfitId } from './petOutfits';
+import {
+  clearSkinSetBaseLook,
+  nonOriginalPetLookPatch,
+  normalizePetOutfit,
+  type PetOutfitId,
+} from './petOutfits';
 import {
   buildNameTagConfigForCat,
   resolveCatNameTagEntry,
@@ -2643,14 +2649,11 @@ async function importKspetFromPath(path: string): Promise<void> {
     catList = catList.some((entry) => entry.id === cat.id)
       ? catList.map((entry) => (entry.id === cat.id ? cat : entry))
       : [...catList, cat];
-    // .kspet 不带套装字段；拖入宠物窗口时只认这只猫和随包键鼠主题，别继承旧套装。
-    clearSkinSetBaseLook();
+    // .kspet 不带套装字段；拖入的是非原版宠物，只认这只猫和随包/自捏键鼠主题。
+    const deskPatch = importedDeskSkinPatch(cat.id, result.deskSkin);
     await applySettingsPatch({
       catBreed: cat.id,
-      charm: 'none',
-      collarColor: 'none',
-      petOutfit: 'none',
-      ...importedDeskSkinPatch(cat.id, result.deskSkin),
+      ...nonOriginalPetLookPatch(deskPatch.keyboardSkin ?? getCatDeskSkin(cat.id)),
     });
     showUpdateToast(`🧩 已导入「${cat.name || cat.id}」`, { autoHideMs: 2600, kind: 'transient' });
   } catch (err) {

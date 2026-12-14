@@ -577,6 +577,24 @@ pub fn normalize_desk_skin(raw: &str) -> String {
     }
 }
 
+/// 菜单套装占用的内置键鼠皮肤（与 src/petOutfits.ts 的 SKIN_SETS 对齐）。
+/// 工坊上桌/导入的宠物不能穿这些；`custom-*` 自捏配色不受影响。
+pub fn is_skin_set_desk_skin(raw: &str) -> bool {
+    matches!(
+        normalize_desk_skin(raw).as_str(),
+        "christmas"
+            | "cny"
+            | "olivia"
+            | "striker"
+            | "retro"
+            | "bento"
+            | "analog"
+            | "abyss"
+            | "grape"
+            | "halloween"
+    )
+}
+
 pub fn default_pet_outfit() -> String {
     "none".to_string()
 }
