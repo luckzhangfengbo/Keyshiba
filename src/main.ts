@@ -39,6 +39,7 @@ import {
   clearSkinSetBaseLook,
   nonOriginalPetLookPatch,
   normalizePetOutfit,
+  purgeLegacySkinStorage,
   type PetOutfitId,
 } from './petOutfits';
 import {
@@ -2994,6 +2995,8 @@ async function bootstrap(): Promise<void> {
       })),
     ]);
     settings = loadedSettings;
+    // 旧版本菜单皮肤 UI 的 localStorage 残留，启动时清掉（设置值由后端 load 时清理）。
+    purgeLegacySkinStorage();
     rememberCompanionSettings(true);
     adminStatus = loadedAdmin;
     lastKnownLockState = settings.clickThroughLocked;

@@ -1,6 +1,5 @@
 import './style.css';
-import { drawSkinThumbs, syncDeskOptions, syncDeskSkinOptions } from './deskOptions';
-import { normalizeDeskSkinId } from './deskSkins';
+import { syncDeskOptions } from './deskOptions';
 import {
   adoptImportedDeskSkin,
   getCatDeskSkin,
@@ -12,18 +11,7 @@ import {
   setCatDeskSkin,
   unregisterCustomDesk,
 } from './customDeskSkins';
-import { drawSkinSetThumb } from './skinSetThumb';
-import { getCollectionCards, seasonLabel, seedCollection, SEASON_ORDER } from './seasonCollection';
-import { CHARM_ORDER, normalizeCharmId, resolveCharm, type CharmSkin } from './charmSkins';
-import {
-  SKIN_SETS,
-  SKIN_SET_BASE_STORAGE_KEY,
-  clearSkinSetBaseLook,
-  getSkinSet,
-  nonOriginalPetLookPatch,
-  normalizePetOutfit,
-  type SkinSetDef,
-} from './petOutfits';
+import { nonOriginalPetLookPatch, purgeLegacySkinStorage } from './petOutfits';
 import type { CollarColorId } from './catEngine3d';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -69,7 +57,7 @@ import {
 } from './companionMemory';
 
 // 自捏键鼠记录只存在 localStorage：设置窗口启动时先注册，
-// 否则设置里的 `custom-*` id 会被 normalizeDeskSkinId 当成 classic（高亮错卡、套装误判）。
+// 否则导入包带有的 `custom-*` 键鼠 id 无法被正确识别与沿用。
 for (const record of loadCustomDesks()) registerCustomDesk(record);
 
 interface AppSettings {
@@ -101,8 +89,6 @@ interface AppSettings {
   whiteKeyboard?: boolean;
   keyboardSkin?: string;
   mouseSkin?: string;
-  charm?: string;
-  petOutfit?: string;
   keyboardOrientation: KeyboardOrientation;
   privacyPasswordGuard: boolean;
   tailKeyMode: TailKeyMode;
@@ -172,7 +158,7 @@ interface DisplaySelectorState {
   displays: DisplayOption[];
 }
 
-type MenuTabId = 'appearance' | 'interact' | 'skins' | 'system';
+type MenuTabId = 'appearance' | 'interact' | 'system';
 type InteractSectionId = 'style' | 'keyboard' | 'peripherals' | 'emotions' | 'memories' | 'audio' | 'companion' | 'startup';
 
 const BREED_COLLAPSED_STORAGE_KEY = 'keyshiba_breed_collapsed';
@@ -230,77 +216,9 @@ function saveInteractCollapsed(state: Record<InteractSectionId, boolean>): void 
   }
 }
 
-type SkinsSectionId = 'sets' | 'seasons' | 'charms';
-const SKINS_COLLAPSED_STORAGE_KEY = 'keyshiba_skins_collapsed_v1';
-const DEFAULT_SKINS_COLLAPSED: Record<SkinsSectionId, boolean> = {
-  sets: false,
-  seasons: true,
-  charms: true,
-};
-
-function loadSkinsCollapsed(): Record<SkinsSectionId, boolean> {
-  const out: Record<SkinsSectionId, boolean> = { ...DEFAULT_SKINS_COLLAPSED };
-  try {
-    const raw = window.localStorage.getItem(SKINS_COLLAPSED_STORAGE_KEY);
-    if (!raw) return out;
-    const parsed = JSON.parse(raw) as Partial<Record<SkinsSectionId, unknown>>;
-    (Object.keys(out) as SkinsSectionId[]).forEach((k) => {
-      if (typeof parsed[k] === 'boolean') {
-        out[k] = parsed[k] as boolean;
-      }
-    });
-  } catch {
-    // ignore storage errors
-  }
-  return out;
-}
-
-function saveSkinsCollapsed(state: Record<SkinsSectionId, boolean>): void {
-  try {
-    window.localStorage.setItem(SKINS_COLLAPSED_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-let skinsCollapsed = loadSkinsCollapsed();
-
-// 内置皮肤菜单默认开启，但只对原始宠物可见；自捏/导入的宠物有自己的外观，不受菜单皮肤影响。
-// localStorage 只记录用户主动关闭的状态；旧值 '1' 也按开启处理。
-const MENU_SKINS_STORAGE_KEY = 'keyshiba_show_menu_skins_v1';
-
-function isMenuSkinsEnabled(): boolean {
-  try {
-    return window.localStorage.getItem(MENU_SKINS_STORAGE_KEY) !== '0';
-  } catch {
-    return true;
-  }
-}
-
-function setMenuSkinsEnabled(on: boolean): void {
-  try {
-    if (on) window.localStorage.removeItem(MENU_SKINS_STORAGE_KEY);
-    else window.localStorage.setItem(MENU_SKINS_STORAGE_KEY, '0');
-  } catch {
-    /* 隐私模式忽略 */
-  }
-}
-
 /** 当前宠物是否是用户自己捏的（导入包 builtin=false）。 */
 function isImportedPetActive(): boolean {
   return (catList.find((cat) => cat.id === settings.catBreed) ?? catList[0])?.builtin === false;
-}
-
-/** 皮肤 Tab 仅在开关打开且当前不是自捏宠物时出现。 */
-function syncMenuSkinsVisibility(): void {
-  const showTab = isMenuSkinsEnabled() && !isImportedPetActive();
-  document.querySelector<HTMLElement>('[data-tab="skins"]')?.classList.toggle('hidden', !showTab);
-  document.querySelector<HTMLElement>('[data-tab-panel="skins"]')?.classList.toggle(
-    'hidden',
-    !showTab || activeTab !== 'skins',
-  );
-  if (!showTab && activeTab === 'skins') switchTab('appearance');
-  setToggleSwitch('sw-menu-skins', isMenuSkinsEnabled());
 }
 
 let settings: AppSettings = {
@@ -1348,82 +1266,6 @@ function syncInteractCollapseUI(): void {
   });
 }
 
-/** 皮肤 Tab 分区（套装/挂饰）折叠同步 + 折叠时显示当前选择摘要。 */
-function syncSkinsCollapseUI(): void {
-  (Object.keys(skinsCollapsed) as SkinsSectionId[]).forEach((sectionId) => {
-    const collapsed = skinsCollapsed[sectionId];
-    const card = document.querySelector<HTMLElement>(`[data-collapse-card="${sectionId}"]`);
-    const btn = document.querySelector<HTMLButtonElement>(`[data-collapse-toggle="${sectionId}"]`);
-    if (card) card.classList.toggle('is-collapsed', collapsed);
-    if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-  });
-  const setsPill = document.getElementById('sets-summary-pill');
-  const charmPill = document.getElementById('charms-summary-pill');
-  if (setsPill) {
-    const appliedSet = SKIN_SETS.find((s) => isSkinSetApplied(s));
-    setsPill.textContent = appliedSet ? t(appliedSet.nameKey) : '';
-    setsPill.classList.toggle('hidden', !skinsCollapsed.sets || !appliedSet);
-  }
-  if (charmPill) {
-    const charm = resolveCharm(settings.charm);
-    charmPill.textContent = charm.id === 'none' ? '' : t(charm.nameKey);
-    charmPill.classList.toggle('hidden', !skinsCollapsed.charms || charm.id === 'none');
-  }
-}
-
-/** 当前设置是否与套装定义完全一致（含宠物装扮），用于「已穿戴」态。 */
-function isSkinSetApplied(def: SkinSetDef): boolean {
-  // 非原版宠物不允许穿套装，避免旧设置残留时被误判为「已穿戴」而脱不下来。
-  if (isImportedPetActive()) return false;
-  const charmOk = def.charm
-    ? normalizeCharmId(settings.charm) === def.charm
-    : normalizeCharmId(settings.charm) === 'none';
-  const collarOk = (settings.collarColor ?? 'none') === (def.collar ?? 'none');
-  const outfitOk = def.outfit
-    ? normalizePetOutfit(settings.petOutfit) === def.id
-    : normalizePetOutfit(settings.petOutfit) === 'none';
-  return (
-    normalizeDeskSkinId(settings.keyboardSkin) === def.keyboardSkin &&
-    normalizeDeskSkinId(settings.mouseSkin) === def.mouseSkin &&
-    charmOk &&
-    collarOk &&
-    outfitOk
-  );
-}
-
-/** 当前是否正穿着任意一款套装（用于判断用户自己的键鼠/装扮是否被套装临时覆盖）。 */
-function isAnySkinSetApplied(): boolean {
-  return SKIN_SETS.some((s) => isSkinSetApplied(s));
-}
-
-/** 穿上套装前记下用户自己的键鼠与装扮，脱下时还原，避免冲掉自捏的搭配。 */
-interface SkinSetBaseLook {
-  keyboardSkin: string;
-  mouseSkin: string;
-  charm: string;
-  collarColor: CollarColorId;
-  petOutfit: string;
-}
-
-function loadSkinSetBaseLook(): SkinSetBaseLook | null {
-  try {
-    const raw = window.localStorage.getItem(SKIN_SET_BASE_STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as SkinSetBaseLook;
-  } catch {
-    return null;
-  }
-}
-
-function saveSkinSetBaseLook(look: SkinSetBaseLook | null): void {
-  try {
-    if (look) window.localStorage.setItem(SKIN_SET_BASE_STORAGE_KEY, JSON.stringify(look));
-    else window.localStorage.removeItem(SKIN_SET_BASE_STORAGE_KEY);
-  } catch {
-    /* 隐私模式忽略 */
-  }
-}
-
 function formatMemoryDate(at: number): string {
   try {
     return new Intl.DateTimeFormat(getActiveLocale(), { month: 'short', day: 'numeric' }).format(new Date(at));
@@ -1479,216 +1321,6 @@ function renderMemoryCards(): void {
   }
   const pill = document.getElementById('memory-summary-pill');
   if (pill) pill.textContent = `${unlocked.length}/${cards.length}`;
-}
-
-function renderSeasonGallery(): void {
-  const grid = document.getElementById('season-gallery');
-  if (!grid) return;
-  const cards = getCollectionCards();
-  grid.innerHTML = '';
-  for (const season of SEASON_ORDER) {
-    for (const card of cards.filter((entry) => entry.season === season)) {
-      const item = document.createElement('article');
-      item.className = `season-gallery-item ${card.lit ? '' : 'is-unlit'}`;
-      const head = document.createElement('div');
-      head.className = 'season-gallery-head';
-      const label = document.createElement('span');
-      label.className = 'season-gallery-label';
-      label.textContent = t(card.def.nameKey);
-      const tag = document.createElement('span');
-      tag.className = 'season-gallery-tag';
-      tag.textContent = `${seasonLabel(season)} · ${card.lit ? '已点亮' : '未点亮'}`;
-      head.appendChild(label);
-      head.appendChild(tag);
-      item.appendChild(head);
-      const thumb = document.createElement('canvas');
-      thumb.width = 150;
-      thumb.height = 58;
-      thumb.setAttribute('aria-hidden', 'true');
-      drawSkinSetThumb(thumb, card.def);
-      item.appendChild(thumb);
-      const apply = document.createElement('button');
-      apply.type = 'button';
-      apply.className = 'set-apply-btn';
-      apply.dataset.set = card.def.id;
-      apply.textContent = t('menu.set_apply');
-      item.appendChild(apply);
-      grid.appendChild(item);
-    }
-  }
-  const pill = document.getElementById('seasons-summary-pill');
-  if (pill) pill.textContent = `${cards.filter((card) => card.lit).length}/${cards.length}`;
-}
-
-/** 渲染「套装」折叠区的卡片列表（语言切换或首次进入时重建）。 */
-function renderSkinSetCards(): void {
-  const grid = document.getElementById('sets-grid');
-  if (!grid) return;
-  const lang = getActiveLocale();
-  if (grid.childElementCount === SKIN_SETS.length && grid.dataset.lang === lang) return;
-  grid.dataset.lang = lang;
-  grid.innerHTML = '';
-  for (const def of SKIN_SETS) {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'set-card';
-    card.dataset.set = def.id;
-    const thumb = document.createElement('canvas');
-    thumb.className = 'set-thumb';
-    thumb.width = 150;
-    thumb.height = 58;
-    thumb.setAttribute('aria-hidden', 'true');
-    drawSkinSetThumb(thumb, def);
-    const body = document.createElement('span');
-    body.className = 'set-card-body';
-    const name = document.createElement('span');
-    name.className = 'set-card-name';
-    name.dataset.i18n = def.nameKey;
-    name.textContent = t(def.nameKey);
-    const desc = document.createElement('span');
-    desc.className = 'set-card-desc';
-    desc.dataset.i18n = def.descKey;
-    desc.textContent = t(def.descKey);
-    body.appendChild(name);
-    body.appendChild(desc);
-    const applyBtn = document.createElement('span');
-    applyBtn.className = 'set-apply-btn';
-    applyBtn.dataset.i18n = 'menu.set_apply';
-    applyBtn.textContent = t('menu.set_apply');
-    card.appendChild(thumb);
-    card.appendChild(body);
-    card.appendChild(applyBtn);
-    grid.appendChild(card);
-  }
-}
-
-/** 挂饰缩略图：挂绳 + 登山扣 + 头饰（装饰本身，可叠加到任意伙伴）。 */
-function drawCharmThumb(canvas: HTMLCanvasElement, charm: CharmSkin): void {
-  const g = canvas.getContext('2d');
-  if (!g) return;
-  const w = canvas.width;
-  const h = canvas.height;
-  g.clearRect(0, 0, w, h);
-  g.fillStyle = 'rgba(140, 140, 150, 0.10)';
-  g.beginPath();
-  g.ellipse(w / 2, h - 7, w * 0.42, 9, 0, 0, Math.PI * 2);
-  g.fill();
-  if (charm.id === 'none') {
-    g.strokeStyle = 'rgba(140, 140, 150, 0.55)';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.arc(w / 2, h / 2 - 4, 14, 0, Math.PI * 2);
-    g.moveTo(w / 2 - 10, h / 2 + 6);
-    g.lineTo(w / 2 + 10, h / 2 - 14);
-    g.stroke();
-    return;
-  }
-  const [hat, cord, accent] = charm.preview;
-  const cx = w / 2;
-  const cy = h / 2 + 4;
-  const id = charm.skinId;
-  // 头饰主体（居中，对应叠加到伙伴头上的效果）
-  if (id.includes('toy')) {
-    // TOY 礼帽
-    g.fillStyle = hat;
-    g.fillRect(cx - 13, cy - 24, 26, 20);
-    g.fillRect(cx - 20, cy - 6, 40, 5.5);
-    g.fillStyle = accent;
-    g.fillRect(cx - 13, cy - 9, 26, 4.5);
-  } else {
-    // 连帽（独角兽 / 粉帽 / 青蛙）
-    g.fillStyle = hat;
-    g.beginPath();
-    g.ellipse(cx, cy - 2, 26, 17, 0, Math.PI, Math.PI * 2);
-    g.fill();
-    g.fillRect(cx - 26, cy - 2, 52, 6);
-    g.fillStyle = accent;
-    if (id.includes('unicorn')) {
-      g.beginPath();
-      g.moveTo(cx, cy - 30);
-      g.lineTo(cx - 5, cy - 19);
-      g.lineTo(cx + 5, cy - 19);
-      g.closePath();
-      g.fill();
-    } else if (id.includes('frog')) {
-      for (const ex of [cx - 11, cx + 11]) {
-        g.beginPath();
-        g.arc(ex, cy - 20, 5, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.fillStyle = '#2c2f33';
-      for (const ex of [cx - 11, cx + 11]) {
-        g.beginPath();
-        g.arc(ex, cy - 20, 1.8, 0, Math.PI * 2);
-        g.fill();
-      }
-    } else {
-      g.beginPath();
-      g.arc(cx + 15, cy - 21, 4.5, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
-  // 挂绳：从头顶向上垂挂
-  g.strokeStyle = cord;
-  g.lineWidth = 3.5;
-  g.lineCap = 'round';
-  g.beginPath();
-  g.moveTo(cx + 6, cy - 22);
-  g.quadraticCurveTo(cx + 16, 18, cx + 20, 9);
-  g.stroke();
-  g.strokeStyle = 'rgba(255, 255, 255, 0.30)';
-  g.lineWidth = 1.2;
-  g.beginPath();
-  g.moveTo(cx + 6, cy - 22);
-  g.quadraticCurveTo(cx + 16, 18, cx + 20, 9);
-  g.stroke();
-  // 金属登山扣
-  g.strokeStyle = accent;
-  g.lineWidth = 2.4;
-  g.beginPath();
-  g.ellipse(cx + 20, 7, 4.5, 6, 0.2, 0, Math.PI * 2);
-  g.stroke();
-}
-
-/** 渲染挂饰网格（一次性），并同步选中态。 */
-function renderCharmGrid(): void {
-  const grid = document.getElementById('charm-grid');
-  if (!grid) return;
-  if (grid.childElementCount === 0) {
-    const current = normalizeCharmId(settings.charm);
-    for (const id of CHARM_ORDER) {
-      const charm = resolveCharm(id);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'skin-card charm-card' + (id === current ? ' active' : '');
-      btn.dataset.charm = id;
-      btn.setAttribute('aria-pressed', id === current ? 'true' : 'false');
-      const canvas = document.createElement('canvas');
-      canvas.className = 'skin-thumb';
-      canvas.width = 150;
-      canvas.height = 58;
-      canvas.setAttribute('aria-hidden', 'true');
-      drawCharmThumb(canvas, charm);
-      const label = document.createElement('span');
-      label.className = 'skin-card-name';
-      label.dataset.i18n = charm.nameKey;
-      label.textContent = t(charm.nameKey);
-      btn.title = t(charm.nameKey);
-      btn.append(canvas, label);
-      grid.appendChild(btn);
-    }
-  }
-  syncCharmSelection();
-}
-
-/** 同步挂饰选中态与摘要。 */
-function syncCharmSelection(): void {
-  const current = normalizeCharmId(settings.charm);
-  document.querySelectorAll<HTMLButtonElement>('#charm-grid [data-charm]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.charm === current);
-    btn.setAttribute('aria-pressed', btn.dataset.charm === current ? 'true' : 'false');
-  });
-  syncSkinsCollapseUI();
 }
 
 function normalizeTreatFlavor(raw: string | undefined): FishingTreatFlavor {
@@ -1921,9 +1553,6 @@ function syncUI(): void {
   const kbLayout: KeyboardLayoutId = normalizeKeyboardLayout(settings.keyboardLayout);
   const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
   syncDeskOptions(settings, isMacPlatform(), padUnavailable);
-  syncDeskSkinOptions(settings);
-  drawSkinThumbs();
-  renderCharmGrid();
   document.querySelectorAll<HTMLButtonElement>('[data-kblayout]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.kblayout === kbLayout);
   });
@@ -1985,7 +1614,6 @@ function syncUI(): void {
   }
 
   syncInteractCollapseUI();
-  syncSkinsCollapseUI();
 
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
   renderBreedPills();
@@ -2008,21 +1636,7 @@ function syncUI(): void {
     btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
   });
 
-  // 套装卡片：一键后按钮变为「已穿戴」态；再次点击脱下并还原穿上前的自捏搭配
-  renderSkinSetCards();
-  renderSeasonGallery();
   renderMemoryCards();
-  document.querySelectorAll<HTMLButtonElement>('[data-set]').forEach((btn) => {
-    const def = getSkinSet(btn.dataset.set ?? '');
-    if (!def) return;
-    const applied = isSkinSetApplied(def);
-    btn.classList.toggle('active', applied);
-    const actionBtn = btn.querySelector<HTMLButtonElement>('.set-apply-btn');
-    if (actionBtn) {
-      actionBtn.textContent = applied ? t('menu.set_active') : t('menu.set_apply');
-      actionBtn.classList.toggle('active', applied);
-    }
-  });
 
   const isDafeiyu = settings.catBreed === 'dafeiyu';
   const curBreedId = (settings.catBreed || 'black').trim();
@@ -2116,7 +1730,6 @@ function syncUI(): void {
     headerEl.style.color = activeCat.accentColor || '#F59E42';
   }
 
-  syncMenuSkinsVisibility();
 
   if (!updateBusy) {
     renderFooterUpdateState();
@@ -2323,7 +1936,7 @@ async function bootstrap(): Promise<void> {
     const tabBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
     if (tabBtn) {
       const next = tabBtn.dataset.tab;
-      if (next === 'appearance' || next === 'interact' || next === 'skins' || next === 'system') {
+      if (next === 'appearance' || next === 'interact' || next === 'system') {
         switchTab(next);
       }
       return;
@@ -2336,17 +1949,12 @@ async function bootstrap(): Promise<void> {
         interactCollapsed[section as InteractSectionId] = !interactCollapsed[section as InteractSectionId];
         saveInteractCollapsed(interactCollapsed);
         syncInteractCollapseUI();
-      } else if (section && section in skinsCollapsed) {
-        const skinSection = section as SkinsSectionId;
-        skinsCollapsed[skinSection] = !skinsCollapsed[skinSection];
-        saveSkinsCollapsed(skinsCollapsed);
-        syncSkinsCollapseUI();
       }
       return;
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-delbreed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-set], [data-charm], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-delbreed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
@@ -2457,57 +2065,6 @@ async function bootstrap(): Promise<void> {
         return;
       }
 
-      const setAttr = target.dataset.set;
-      if (setAttr && importedPetActive) return;
-      if (setAttr) {
-        // 套装一键开关：穿戴 = 键鼠皮肤 + 挂饰/围巾 + 宠物装扮五件一并写入；
-        // 脱下 = 还原穿上套装前用户自己的键鼠与装扮（首次没有快照才回退经典默认）。
-        const def = getSkinSet(setAttr);
-        if (def) {
-          if (isSkinSetApplied(def)) {
-            const base = loadSkinSetBaseLook();
-            saveSkinSetBaseLook(null);
-            if (base) {
-              void applySettingsPatch({
-                keyboardSkin: base.keyboardSkin,
-                mouseSkin: base.mouseSkin,
-                charm: base.charm,
-                collarColor: base.collarColor,
-                petOutfit: base.petOutfit,
-              });
-            } else {
-              void applySettingsPatch({
-                keyboardSkin: 'classic',
-                mouseSkin: 'classic',
-                charm: 'none',
-                collarColor: 'none',
-                petOutfit: 'none',
-              });
-            }
-          } else {
-            // 从「没穿任何套装」的状态穿上时，用当前真实搭配刷新快照；
-            // 套装之间直接互切（isAnySkinSetApplied 为真）时不覆盖，保证最终脱下仍回到自捏/自选的那套。
-            if (!isAnySkinSetApplied()) {
-              saveSkinSetBaseLook({
-                keyboardSkin: settings.keyboardSkin ?? 'classic',
-                mouseSkin: settings.mouseSkin ?? 'classic',
-                charm: settings.charm ?? 'none',
-                collarColor: (settings.collarColor ?? 'none') as CollarColorId,
-                petOutfit: settings.petOutfit ?? 'none',
-              });
-            }
-            void applySettingsPatch({
-              keyboardSkin: def.keyboardSkin,
-              mouseSkin: def.mouseSkin,
-              charm: def.charm ?? 'none',
-              collarColor: def.collar ?? 'none',
-              petOutfit: def.outfit ? def.id : 'none',
-            });
-          }
-        }
-        return;
-      }
-
       const pointer = target.dataset.pointer;
       if (pointer === 'mouse' || pointer === 'trackpad') {
         void applySettingsPatch({ trackpadEnabled: pointer === 'trackpad' });
@@ -2517,13 +2074,6 @@ async function bootstrap(): Promise<void> {
       const finish = target.dataset.finish;
       if (finish === 'black' || finish === 'white') {
         void applySettingsPatch({ whiteKeyboard: finish === 'white' });
-        return;
-      }
-
-      const charmAttr = target.dataset.charm;
-      if (charmAttr && importedPetActive) return;
-      if (charmAttr) {
-        void applySettingsPatch({ charm: normalizeCharmId(charmAttr) });
         return;
       }
 
@@ -2647,10 +2197,6 @@ async function bootstrap(): Promise<void> {
           break;
         case 'toggle-yield-fullscreen':
           void applySettingsPatch({ yieldOnFullscreen: !settings.yieldOnFullscreen });
-          break;
-        case 'toggle-menu-skins':
-          setMenuSkinsEnabled(!isMenuSkinsEnabled());
-          syncMenuSkinsVisibility();
           break;
         case 'toggle-autostart':
           void applyAutostartMode(!settings.autostart, false);
@@ -3050,6 +2596,8 @@ async function bootstrap(): Promise<void> {
       invoke<FishingSnapshot | null>('get_fishing_state').catch(() => null),
     ]);
     settings = loadedSettings;
+    // 旧版本菜单皮肤 UI 的 localStorage 残留，启动时清掉（设置值由后端 load 时清理）。
+    purgeLegacySkinStorage();
     adminStatus = loadedAdmin;
     petRuntimeStatus = loadedRuntime;
     displaySelectorState = loadedDisplays;
@@ -3112,7 +2660,7 @@ async function bootstrap(): Promise<void> {
       }
     }
     const qTab = params.get('tab');
-    if (qTab === 'appearance' || qTab === 'interact' || qTab === 'skins' || qTab === 'system') {
+    if (qTab === 'appearance' || qTab === 'interact' || qTab === 'system') {
       activeTab = qTab;
     } else if (qTab === 'fishing') {
       activeTab = 'interact';
@@ -3127,10 +2675,6 @@ async function bootstrap(): Promise<void> {
     if (params.get('demo') === 'memories') {
       seedMemory('all');
       interactCollapsed.memories = false;
-    }
-    if (params.get('demo') === 'seasons') {
-      seedCollection('partial');
-      skinsCollapsed.seasons = false;
     }
     if (params.get('admin') === '1') adminStatus = { supported: true, elevated: false };
     const qFed = params.get('fed');

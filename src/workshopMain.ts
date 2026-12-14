@@ -44,7 +44,7 @@ import {
   type CustomDeskRecord,
   type DeskLook,
 } from './customDeskSkins';
-import { clearSkinSetBaseLook, isSkinSetDeskSkinId } from './petOutfits';
+import { clearSkinSetBaseLook } from './petOutfits';
 import { confirmAction } from './workshopConfirm';
 import { createPaintStudio } from './workshopPaint';
 import { createPhotoStudio } from './workshopPhoto';
@@ -4465,16 +4465,12 @@ async function applyCurrentCatToDesktop(): Promise<void> {
       partTextureOptions: pet.partTextureOptions,
     };
     const { invoke } = await import('@tauri-apps/api/core');
-    // 上桌的是非原版宠物；菜单套装键鼠皮肤不能带过去，只保留 custom-* 自捏配色。
-    const deskSkin = isSkinSetDeskSkinId(keyboardSkin) ? 'classic' : keyboardSkin;
+    // 上桌的是非原版宠物：套装装扮不跟过去，但工坊里选的键鼠效果要一起带上。
+    const deskSkin = keyboardSkin;
     await invoke('apply_workshop_cat', { cat, deskSkinId: deskSkin });
     setCatDeskSkin(cat.id, deskSkin);
     clearSkinSetBaseLook();
-    toast(
-      deskSkin === keyboardSkin
-        ? `已应用「${cat.name}」到桌面宠物（含键鼠配色）`
-        : `已应用「${cat.name}」到桌面宠物（套装皮肤不会带到非原版宠物）`,
-    );
+    toast(`已应用「${cat.name}」到桌面宠物（含键鼠配色）`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const ok = await copyText(JSON.stringify(cat ?? currentMcpCat(), null, 2));

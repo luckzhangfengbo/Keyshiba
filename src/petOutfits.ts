@@ -3,6 +3,25 @@ import type { DeskSkinId } from './deskSkins';
 /** 菜单套装在穿上前保存的用户原搭配；两个窗口共用同一份 localStorage。 */
 export const SKIN_SET_BASE_STORAGE_KEY = 'keyshiba_skinset_base_v1';
 
+/** 菜单皮肤/套装 UI 移除后不再使用的旧 localStorage key（折叠状态、显隐开关）。 */
+const LEGACY_SKIN_STORAGE_KEYS = [
+  SKIN_SET_BASE_STORAGE_KEY,
+  'keyshiba_skins_collapsed_v1',
+  'keyshiba_show_menu_skins_v1',
+];
+
+/** 清掉旧版本菜单皮肤 UI 留下的 localStorage 残留（幂等，两个窗口启动时各调一次）。 */
+export function purgeLegacySkinStorage(): void {
+  if (typeof window === 'undefined') return;
+  for (const key of LEGACY_SKIN_STORAGE_KEYS) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // localStorage 不可用时没有残留可清。
+    }
+  }
+}
+
 /** 导入宠物会退出套装态，两个窗口都要清掉这份快照，避免下次脱套装还原旧搭配。 */
 export function clearSkinSetBaseLook(): void {
   if (typeof window === 'undefined') return;
@@ -282,7 +301,7 @@ export const SKIN_SETS: SkinSetDef[] = [  {
   },
 ];
 
-/** 是否为菜单套装使用的键鼠皮肤（含经典默认，避免非原版宠物误穿套装）。 */
+/** 是否为菜单套装使用的键鼠皮肤。 */
 export function isSkinSetDeskSkinId(id: string | undefined | null): boolean {
   const clean = (id ?? '').trim();
   if (!clean) return false;
@@ -291,11 +310,11 @@ export function isSkinSetDeskSkinId(id: string | undefined | null): boolean {
 
 /**
  * 非原版宠物（工坊上桌 / .kspet 导入）的外观补丁：
- * 只保留它自己的 custom-* 键鼠配色，清掉套装皮肤与整套装扮，并清掉套装快照。
+ * 保留它自己的键鼠配色（工坊里选的效果、随包配色都算），只清掉套装装扮。
  */
 export function nonOriginalPetLookPatch(deskSkinId?: string | null) {
   clearSkinSetBaseLook();
-  const safeSkin = isSkinSetDeskSkinId(deskSkinId) ? 'classic' : (deskSkinId?.trim() || 'classic');
+  const safeSkin = deskSkinId?.trim() || 'classic';
   return {
     keyboardSkin: safeSkin,
     mouseSkin: safeSkin,

@@ -177,6 +177,906 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the append_debug_log command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-append-debug-log",
+          "markdownDescription": "Enables the append_debug_log command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the apply_workshop_cat command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-apply-workshop-cat",
+          "markdownDescription": "Enables the apply_workshop_cat command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the begin_handover_stage command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-begin-handover-stage",
+          "markdownDescription": "Enables the begin_handover_stage command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the broadcast_pet_interaction command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-broadcast-pet-interaction",
+          "markdownDescription": "Enables the broadcast_pet_interaction command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the check_for_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-for-update",
+          "markdownDescription": "Enables the check_for_update command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the close_context_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-context-menu",
+          "markdownDescription": "Enables the close_context_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the close_live_capture_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-live-capture-window",
+          "markdownDescription": "Enables the close_live_capture_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_desktop_shortcut command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-desktop-shortcut",
+          "markdownDescription": "Enables the create_desktop_shortcut command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_log_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-log-active",
+          "markdownDescription": "Enables the debug_log_active command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the delete_cat command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-cat",
+          "markdownDescription": "Enables the delete_cat command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the diagnose_macos_input command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-diagnose-macos-input",
+          "markdownDescription": "Enables the diagnose_macos_input command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the end_handover_stage command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-end-handover-stage",
+          "markdownDescription": "Enables the end_handover_stage command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the fishing_command_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-fishing-command-from-menu",
+          "markdownDescription": "Enables the fishing_command_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_admin_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-admin-status",
+          "markdownDescription": "Enables the get_admin_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_agent_hooks_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-agent-hooks-config",
+          "markdownDescription": "Enables the get_agent_hooks_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_app_version command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-app-version",
+          "markdownDescription": "Enables the get_app_version command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_cached_update_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-cached-update-info",
+          "markdownDescription": "Enables the get_cached_update_info command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_cats command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-cats",
+          "markdownDescription": "Enables the get_cats command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_debug_log_path command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-debug-log-path",
+          "markdownDescription": "Enables the get_debug_log_path command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_display_selector_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-display-selector-state",
+          "markdownDescription": "Enables the get_display_selector_state command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_fishing_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-fishing-state",
+          "markdownDescription": "Enables the get_fishing_state command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_game_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-game-active",
+          "markdownDescription": "Enables the get_game_active command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_gamepad_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-gamepad-active",
+          "markdownDescription": "Enables the get_gamepad_active command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_gpu_eco_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-gpu-eco-active",
+          "markdownDescription": "Enables the get_gpu_eco_active command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_mcp_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-mcp-config",
+          "markdownDescription": "Enables the get_mcp_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_obs_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-obs-url",
+          "markdownDescription": "Enables the get_obs_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_pause_hotkey_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-pause-hotkey-status",
+          "markdownDescription": "Enables the get_pause_hotkey_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_pet_runtime_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-pet-runtime-status",
+          "markdownDescription": "Enables the get_pet_runtime_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_resolved_locale command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-resolved-locale",
+          "markdownDescription": "Enables the get_resolved_locale command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-settings",
+          "markdownDescription": "Enables the get_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_tablet_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-tablet-active",
+          "markdownDescription": "Enables the get_tablet_active command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the import_kspet command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-kspet",
+          "markdownDescription": "Enables the import_kspet command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the import_kspet_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-kspet-file",
+          "markdownDescription": "Enables the import_kspet_file command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the install_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-install-update",
+          "markdownDescription": "Enables the install_update command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the is_win7_ulw_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-is-win7-ulw-mode",
+          "markdownDescription": "Enables the is_win7_ulw_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the load_accessory_png command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-load-accessory-png",
+          "markdownDescription": "Enables the load_accessory_png command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the load_local_whale_avatar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-load-local-whale-avatar",
+          "markdownDescription": "Enables the load_local_whale_avatar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_context_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-context-menu",
+          "markdownDescription": "Enables the open_context_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_release_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-release-page",
+          "markdownDescription": "Enables the open_release_page command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_tail_picker_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-tail-picker-from-menu",
+          "markdownDescription": "Enables the open_tail_picker_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_workshop_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-workshop-window",
+          "markdownDescription": "Enables the open_workshop_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_opacity command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-opacity",
+          "markdownDescription": "Enables the preview_opacity command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_scale command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-scale",
+          "markdownDescription": "Enables the preview_scale command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_sound_volume command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-sound-volume",
+          "markdownDescription": "Enables the preview_sound_volume command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the quit_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-quit-app",
+          "markdownDescription": "Enables the quit_app command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the record_treat_fed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-record-treat-fed",
+          "markdownDescription": "Enables the record_treat_fed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reset_position command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reset-position",
+          "markdownDescription": "Enables the reset_position command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the restart_as_admin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restart-as-admin",
+          "markdownDescription": "Enables the restart_as_admin command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_accessory_png command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-accessory-png",
+          "markdownDescription": "Enables the save_accessory_png command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_tail_picker_selection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-tail-picker-selection",
+          "markdownDescription": "Enables the save_tail_picker_selection command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_window_pos command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-window-pos",
+          "markdownDescription": "Enables the save_window_pos command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_workshop_download command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-workshop-download",
+          "markdownDescription": "Enables the save_workshop_download command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the select_display_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-select-display-from-menu",
+          "markdownDescription": "Enables the select_display_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_agent_bubble_headroom command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-agent-bubble-headroom",
+          "markdownDescription": "Enables the set_agent_bubble_headroom command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_autostart_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-autostart-mode",
+          "markdownDescription": "Enables the set_autostart_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_dragging command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-dragging",
+          "markdownDescription": "Enables the set_dragging command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_fishing_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-fishing-active",
+          "markdownDescription": "Enables the set_fishing_active command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_menu_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-menu-open",
+          "markdownDescription": "Enables the set_menu_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_peek_edge command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-peek-edge",
+          "markdownDescription": "Enables the set_peek_edge command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_pet_visible_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-pet-visible-from-menu",
+          "markdownDescription": "Enables the set_pet_visible_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_tail_picker_bounds command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-tail-picker-bounds",
+          "markdownDescription": "Enables the set_tail_picker_bounds command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_treat_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-treat-active",
+          "markdownDescription": "Enables the set_treat_active command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_update_banner_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-update-banner-open",
+          "markdownDescription": "Enables the set_update_banner_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_pet_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-pet-drag",
+          "markdownDescription": "Enables the start_pet_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_treat_feed_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-treat-feed-from-menu",
+          "markdownDescription": "Enables the start_treat_feed_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_fishing_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-fishing-state",
+          "markdownDescription": "Enables the sync_fishing_state command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_peek_edge_after_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-peek-edge-after-drag",
+          "markdownDescription": "Enables the sync_peek_edge_after_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the toggle_pause_guard_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-toggle-pause-guard-from-menu",
+          "markdownDescription": "Enables the toggle_pause_guard_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the trackpad_unavailable command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-trackpad-unavailable",
+          "markdownDescription": "Enables the trackpad_unavailable command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the trigger_pet_emotion command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-trigger-pet-emotion",
+          "markdownDescription": "Enables the trigger_pet_emotion command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the trim_idle_memory command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-trim-idle-memory",
+          "markdownDescription": "Enables the trim_idle_memory command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-settings",
+          "markdownDescription": "Enables the update_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the wait_linux_drag_end command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-wait-linux-drag-end",
+          "markdownDescription": "Enables the wait_linux_drag_end command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the win7_present_frame command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-win7-present-frame",
+          "markdownDescription": "Enables the win7_present_frame command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the win7_sync_overlay command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-win7-sync-overlay",
+          "markdownDescription": "Enables the win7_sync_overlay command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the append_debug_log command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-append-debug-log",
+          "markdownDescription": "Denies the append_debug_log command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the apply_workshop_cat command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-apply-workshop-cat",
+          "markdownDescription": "Denies the apply_workshop_cat command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the begin_handover_stage command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-begin-handover-stage",
+          "markdownDescription": "Denies the begin_handover_stage command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the broadcast_pet_interaction command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-broadcast-pet-interaction",
+          "markdownDescription": "Denies the broadcast_pet_interaction command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the check_for_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-for-update",
+          "markdownDescription": "Denies the check_for_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the close_context_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-context-menu",
+          "markdownDescription": "Denies the close_context_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the close_live_capture_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-live-capture-window",
+          "markdownDescription": "Denies the close_live_capture_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_desktop_shortcut command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-desktop-shortcut",
+          "markdownDescription": "Denies the create_desktop_shortcut command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_log_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-log-active",
+          "markdownDescription": "Denies the debug_log_active command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_cat command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-cat",
+          "markdownDescription": "Denies the delete_cat command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the diagnose_macos_input command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-diagnose-macos-input",
+          "markdownDescription": "Denies the diagnose_macos_input command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the end_handover_stage command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-end-handover-stage",
+          "markdownDescription": "Denies the end_handover_stage command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the fishing_command_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-fishing-command-from-menu",
+          "markdownDescription": "Denies the fishing_command_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_admin_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-admin-status",
+          "markdownDescription": "Denies the get_admin_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_agent_hooks_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-agent-hooks-config",
+          "markdownDescription": "Denies the get_agent_hooks_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_app_version command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-app-version",
+          "markdownDescription": "Denies the get_app_version command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_cached_update_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-cached-update-info",
+          "markdownDescription": "Denies the get_cached_update_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_cats command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-cats",
+          "markdownDescription": "Denies the get_cats command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_debug_log_path command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-debug-log-path",
+          "markdownDescription": "Denies the get_debug_log_path command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_display_selector_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-display-selector-state",
+          "markdownDescription": "Denies the get_display_selector_state command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_fishing_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-fishing-state",
+          "markdownDescription": "Denies the get_fishing_state command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_game_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-game-active",
+          "markdownDescription": "Denies the get_game_active command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_gamepad_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-gamepad-active",
+          "markdownDescription": "Denies the get_gamepad_active command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_gpu_eco_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-gpu-eco-active",
+          "markdownDescription": "Denies the get_gpu_eco_active command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_mcp_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-mcp-config",
+          "markdownDescription": "Denies the get_mcp_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_obs_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-obs-url",
+          "markdownDescription": "Denies the get_obs_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_pause_hotkey_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-pause-hotkey-status",
+          "markdownDescription": "Denies the get_pause_hotkey_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_pet_runtime_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-pet-runtime-status",
+          "markdownDescription": "Denies the get_pet_runtime_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_resolved_locale command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-resolved-locale",
+          "markdownDescription": "Denies the get_resolved_locale command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-settings",
+          "markdownDescription": "Denies the get_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_tablet_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-tablet-active",
+          "markdownDescription": "Denies the get_tablet_active command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the import_kspet command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-kspet",
+          "markdownDescription": "Denies the import_kspet command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the import_kspet_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-kspet-file",
+          "markdownDescription": "Denies the import_kspet_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the install_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-install-update",
+          "markdownDescription": "Denies the install_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the is_win7_ulw_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-is-win7-ulw-mode",
+          "markdownDescription": "Denies the is_win7_ulw_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the load_accessory_png command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-load-accessory-png",
+          "markdownDescription": "Denies the load_accessory_png command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the load_local_whale_avatar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-load-local-whale-avatar",
+          "markdownDescription": "Denies the load_local_whale_avatar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_context_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-context-menu",
+          "markdownDescription": "Denies the open_context_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_release_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-release-page",
+          "markdownDescription": "Denies the open_release_page command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_tail_picker_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-tail-picker-from-menu",
+          "markdownDescription": "Denies the open_tail_picker_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_workshop_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-workshop-window",
+          "markdownDescription": "Denies the open_workshop_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_opacity command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-opacity",
+          "markdownDescription": "Denies the preview_opacity command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_scale command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-scale",
+          "markdownDescription": "Denies the preview_scale command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_sound_volume command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-sound-volume",
+          "markdownDescription": "Denies the preview_sound_volume command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the quit_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-quit-app",
+          "markdownDescription": "Denies the quit_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the record_treat_fed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-record-treat-fed",
+          "markdownDescription": "Denies the record_treat_fed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reset_position command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reset-position",
+          "markdownDescription": "Denies the reset_position command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restart_as_admin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restart-as-admin",
+          "markdownDescription": "Denies the restart_as_admin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_accessory_png command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-accessory-png",
+          "markdownDescription": "Denies the save_accessory_png command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_tail_picker_selection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-tail-picker-selection",
+          "markdownDescription": "Denies the save_tail_picker_selection command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_window_pos command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-window-pos",
+          "markdownDescription": "Denies the save_window_pos command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_workshop_download command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-workshop-download",
+          "markdownDescription": "Denies the save_workshop_download command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the select_display_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-select-display-from-menu",
+          "markdownDescription": "Denies the select_display_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_agent_bubble_headroom command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-agent-bubble-headroom",
+          "markdownDescription": "Denies the set_agent_bubble_headroom command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_autostart_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-autostart-mode",
+          "markdownDescription": "Denies the set_autostart_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_dragging command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-dragging",
+          "markdownDescription": "Denies the set_dragging command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_fishing_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-fishing-active",
+          "markdownDescription": "Denies the set_fishing_active command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_menu_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-menu-open",
+          "markdownDescription": "Denies the set_menu_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_peek_edge command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-peek-edge",
+          "markdownDescription": "Denies the set_peek_edge command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_pet_visible_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-pet-visible-from-menu",
+          "markdownDescription": "Denies the set_pet_visible_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_tail_picker_bounds command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-tail-picker-bounds",
+          "markdownDescription": "Denies the set_tail_picker_bounds command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_treat_active command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-treat-active",
+          "markdownDescription": "Denies the set_treat_active command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_update_banner_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-update-banner-open",
+          "markdownDescription": "Denies the set_update_banner_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_pet_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-pet-drag",
+          "markdownDescription": "Denies the start_pet_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_treat_feed_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-treat-feed-from-menu",
+          "markdownDescription": "Denies the start_treat_feed_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_fishing_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-fishing-state",
+          "markdownDescription": "Denies the sync_fishing_state command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_peek_edge_after_drag command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-peek-edge-after-drag",
+          "markdownDescription": "Denies the sync_peek_edge_after_drag command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the toggle_pause_guard_from_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-toggle-pause-guard-from-menu",
+          "markdownDescription": "Denies the toggle_pause_guard_from_menu command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the trackpad_unavailable command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-trackpad-unavailable",
+          "markdownDescription": "Denies the trackpad_unavailable command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the trigger_pet_emotion command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-trigger-pet-emotion",
+          "markdownDescription": "Denies the trigger_pet_emotion command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the trim_idle_memory command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-trim-idle-memory",
+          "markdownDescription": "Denies the trim_idle_memory command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-settings",
+          "markdownDescription": "Denies the update_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the wait_linux_drag_end command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-wait-linux-drag-end",
+          "markdownDescription": "Denies the wait_linux_drag_end command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the win7_present_frame command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-win7-present-frame",
+          "markdownDescription": "Denies the win7_present_frame command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the win7_sync_overlay command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-win7-sync-overlay",
+          "markdownDescription": "Denies the win7_sync_overlay command without any pre-configured scope."
+        },
+        {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
           "type": "string",
           "const": "core:default",
