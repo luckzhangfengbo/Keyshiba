@@ -109,8 +109,20 @@ foreach ($name in $AssetNames) {
 
 function Get-ReleaseNotes {
     $notesFile = Join-Path $OutDir 'notes.md'
-    if (Test-Path $notesFile) { return (Get-Content $notesFile -Raw) }
+    # notes.md 是无 BOM 的 UTF-8；PowerShell 5.1 的 Get-Content 默认按系统 ANSI(GBK)
+    # 解码，会把中文读成乱码，再发给 Gitee 就变成 U+FFFD。必须显式指定 UTF8。
+    if (Test-Path $notesFile) { return (Get-Content $notesFile -Raw -Encoding UTF8) }
     return "## KeyShiba $Tag`n`nWindows 安装包：setup.exe（安装版）/ msi / portable.zip（便携版）。"
+}
+
+function Get-GiteeBodyFile {
+    # 让 curl 自己从 UTF-8（无 BOM）文件读取并做 URL 编码，彻底绕开 PowerShell 5.1
+    # 把字符串参数交给原生 curl.exe 时的代码页转换，避免中文再次被改成 GBK 字节。
+    $notes = Get-ReleaseNotes
+    $path = Join-Path $OutDir '_gitee_body.txt'
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($path, $notes, $utf8NoBom)
+    return $path
 }
 
 # ---------- Gitee ----------
@@ -134,12 +146,12 @@ function Gitee-Assets([string]$rid) {
 function Gitee-Sync {
     Log "同步 Gitee Release $Tag"
     $rid = Gitee-ReleaseId
-    $notes = Get-ReleaseNotes
+    $bodyFile = Get-GiteeBodyFile
     if (-not $rid) {
         Info "Gitee 上无 $Tag Release，创建中"
         $raw = [string](& curl.exe -s -X POST "$GITEE_API/releases" `
             --data-urlencode "access_token=$GITEE_TOKEN" --data-urlencode "tag_name=$Tag" `
-            --data-urlencode "name=KeyShiba $Tag" --data-urlencode "body=$notes" `
+            --data-urlencode "name=KeyShiba $Tag" --data-urlencode "body@$bodyFile" `
             --data-urlencode "target_commitish=$commitSha" 2>$null)
         $j = Parse-Json $raw
         $rid = if ($j -and $j.id) { [string]$j.id } else { '' }
@@ -149,7 +161,7 @@ function Gitee-Sync {
         # PATCH 必须同时带 tag_name + name，只传 body 会 400
         & curl.exe -s -X PATCH "$GITEE_API/releases/$rid" `
             --data-urlencode "access_token=$GITEE_TOKEN" --data-urlencode "tag_name=$Tag" `
-            --data-urlencode "name=KeyShiba $Tag" --data-urlencode "body=$notes" -o NUL 2>$null
+            --data-urlencode "name=KeyShiba $Tag" --data-urlencode "body@$bodyFile" -o NUL 2>$null
         Info "已更新 Gitee Release id=$rid 说明"
     }
     # 删旧的同名 Windows 附件（幂等）
