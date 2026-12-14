@@ -35,10 +35,9 @@ fn main() {
             .compile("keyshiba_trackpad");
         println!("cargo:rustc-link-lib=framework=CoreFoundation");
     }
-    // 发布版工坊窗口加载线上页（远程源）。Tauri 2 规定远程源调用自定义命令必须有
-    // 针对该远程 URL 的显式 ACL 放行，而放行所需的 allow-* 权限只有在此处用
-    // AppManifest::commands 声明命令后才会生成。声明全部命令并在 default.json 放行
-    // 本地上下文，避免 filter_unused_commands 把未声明的本地命令从 handler 中裁掉。
+    // 工坊页随应用一起打包，所有自定义命令都从本地上下文调用。这里声明全部命令，
+    // 确保 allow-* 权限可用，并避免 filter_unused_commands 把未声明的本地命令从
+    // handler 中裁掉。
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(
             tauri_build::AppManifest::new().commands(&[

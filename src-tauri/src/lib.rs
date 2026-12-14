@@ -2908,10 +2908,10 @@ async fn open_tail_picker_from_menu(app: AppHandle) {
     .await;
 }
 
-/// 从桌面菜单打开宠物工坊。发布构建加载线上网页版（与 GitHub Pages 同一份源码），
-/// 这样网页版一发布桌面端就同步，不用每次重发安装包；开发构建仍走本地 Vite 服务，
-/// 保证本地改动即时可见。页面在 Tauri WebView 里，「上桌」按钮照常 invoke
-/// apply_workshop_cat（靠 workshop-remote capability 放行远程源 / 本地源）。
+/// 从桌面菜单打开宠物工坊。工坊页随应用一起打包，发布版和 dev 版都走本地页面。
+/// Tauri 2 对远程页调用 app 命令会单独做 remote ACL 判定，线上 URL 的细微差异会直接
+/// 导致 apply_workshop_cat / save_workshop_download 被拒绝；本地页使用默认 capability，
+/// 「上桌」和下载定位文件都能稳定走 Tauri native 路径。
 #[tauri::command]
 async fn open_workshop_window(app: AppHandle) -> Result<(), String> {
     let _ = tauri::async_runtime::spawn_blocking(move || {
@@ -2922,19 +2922,7 @@ async fn open_workshop_window(app: AppHandle) -> Result<(), String> {
             let _ = existing.set_focus();
             return;
         }
-        // 发布构建走线上（随网页版更新）；dev 构建走打包内的本地页，保持调试行为不变。
-        #[cfg(debug_assertions)]
         let workshop_webview_url = tauri::WebviewUrl::App("workshop.html".into());
-        #[cfg(not(debug_assertions))]
-        let workshop_webview_url = match tauri::Url::parse(
-            "https://luckzhangfengbo.github.io/Keyshiba/workshop/",
-        ) {
-            Ok(url) => tauri::WebviewUrl::External(url),
-            Err(err) => {
-                eprintln!("[keyshiba] open_workshop_window: invalid workshop url: {err}");
-                return;
-            }
-        };
         if let Err(err) = tauri::WebviewWindowBuilder::new(
             &app,
             "workshop",
@@ -2951,8 +2939,7 @@ async fn open_workshop_window(app: AppHandle) -> Result<(), String> {
         .skip_taskbar(false)
         // 必须与 tauri.conf.json 主窗口的 additionalBrowserArgs 完全一致：Windows WebView2
         // 不允许同一个 userDataFolder 里的第二个窗口使用不同的启动参数，否则创建窗口会
-        // 以 HRESULT 0x8007139F (ERROR_INVALID_STATE) 失败。发布构建下工坊加载的是外部
-        // 源，更容易触发该校验；1.0.7 打开工坊闪退即缺了这一行。
+        // 以 HRESULT 0x8007139F (ERROR_INVALID_STATE) 失败。1.0.7 打开工坊闪退即缺了这一行。
         .additional_browser_args(WEBVIEW_BROWSER_ARGS)
         .build()
         {
