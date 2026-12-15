@@ -1417,7 +1417,7 @@ function openSubmissionIssue(info: SubmissionIssueInfo): string {
     body: buildIssueBody(info),
   });
   const url = `${SUBMISSION_ISSUE_URL}&${params.toString()}`;
-  window.open(url, '_blank', 'noopener,noreferrer');
+  openExternalUrl(url);
   return url;
 }
 
@@ -1428,7 +1428,7 @@ function openTypedSubmissionIssue(baseUrl: string, prefix: string, info: Submiss
     body: buildIssueBody(info),
   });
   const url = `${baseUrl}&${params.toString()}`;
-  window.open(url, '_blank', 'noopener,noreferrer');
+  openExternalUrl(url);
   return url;
 }
 
@@ -1672,7 +1672,7 @@ async function downloadAccessoryPng(entry: AccessoryEntry): Promise<void> {
     await saveWorkshopBlob(blob, `${entry.slug || entry.id}.png`);
     toast(`「${entry.title}」PNG 已下载`);
   } catch {
-    window.open(entry.sourceUrl, '_blank', 'noopener,noreferrer');
+    openExternalUrl(entry.sourceUrl);
     toast('已在新标签打开 PNG，可手动保存');
   }
 }
@@ -2946,6 +2946,20 @@ function isTauriWorkshop(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+/**
+ * 打开外部链接：桌面端走 `open_release_page`（Rust ShellExecute 调系统浏览器），
+ * Web 端新标签。Tauri WebView 里 window.open 不会弹浏览器，投稿 Issue 等外链必须走这里。
+ */
+function openExternalUrl(url: string): void {
+  if (isTauriWorkshop()) {
+    void import('@tauri-apps/api/core')
+      .then(({ invoke }) => invoke('open_release_page', { url }))
+      .catch(() => window.open(url, '_blank', 'noopener,noreferrer'));
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 function triggerBrowserDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -3003,7 +3017,7 @@ async function downloadLinkedFile(link: HTMLAnchorElement): Promise<void> {
     await saveWorkshopBlob(await response.blob(), filename);
   } catch (error) {
     console.warn('[workshop] link download failed; opening in new tab', error);
-    window.open(link.href, '_blank', 'noopener,noreferrer');
+    openExternalUrl(link.href);
   }
 }
 
