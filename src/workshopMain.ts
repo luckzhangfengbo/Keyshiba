@@ -46,6 +46,7 @@ import {
 } from './customDeskSkins';
 import { clearSkinSetBaseLook } from './petOutfits';
 import { confirmAction } from './workshopConfirm';
+import { askSubmissionInfo } from './workshopSubmissionForm';
 import { createPaintStudio } from './workshopPaint';
 import { createPhotoStudio, type PhotoApplyPayload } from './workshopPhoto';
 import { buildSkinFromDetection } from './catDetect/toSkin';
@@ -3946,7 +3947,8 @@ function buildAccessoryPanel(): HTMLElement {
     cats.appendChild(btn);
   }
 
-  wrap.append(subbar, search, wornBox, editor, cats, grid, customSection);
+  // 自制饰品区放主体最上面：上传和投稿是高频动作，不该埋在社区广场下面
+  wrap.append(subbar, customSection, search, wornBox, editor, cats, grid);
   refreshWornChips(wornChips);
   refreshAccessoryEditor();
   applyCategory();
@@ -4572,7 +4574,7 @@ async function publishPet(): Promise<void> {
   }
 }
 
-/** 投稿一件自制配饰：PNG + 当前摆位，独立走配饰审核。 */
+/** 投稿一件自制配饰：PNG + 当前摆位，独立走配饰审核。投稿前先填作品名与简介。 */
 async function publishAccessory(entry: AccessoryEntry): Promise<void> {
   try {
     const dataUrl = entry.sourceUrl;
@@ -4580,6 +4582,11 @@ async function publishAccessory(entry: AccessoryEntry): Promise<void> {
       toast('只有你自己上传的配饰可以投稿（内置/社区配饰归原作者）');
       return;
     }
+    const form = await askSubmissionInfo({ title: entry.title, description: submissionDescription });
+    if (!form) return;
+    const title = form.title;
+    const submissionText = form.description;
+    submissionDescription = submissionText;
     const png = dataUrl.slice(dataUrl.indexOf(',') + 1);
     const wornItem = accessoriesLayer?.get(entry.id);
     const anchor = (wornItem?.anchor ?? entry.anchor) as CatStickerAnchor;
@@ -4590,9 +4597,9 @@ async function publishAccessory(entry: AccessoryEntry): Promise<void> {
     const tags = ['配饰', ANCHOR_LABELS[anchor] ?? anchor];
     const pack = buildAccessorySubmissionPack(
       {
-        title: entry.title,
+        title,
         author,
-        description: submissionDescription,
+        description: submissionText,
         tags,
         anchor,
         ...transform,
@@ -4604,9 +4611,9 @@ async function publishAccessory(entry: AccessoryEntry): Promise<void> {
     const record: SubmissionRecord = {
       id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       kind: 'accessory',
-      title: entry.title,
+      title,
       author,
-      description: submissionDescription,
+      description: submissionText,
       tags,
       createdAt: new Date().toISOString(),
       kspet: '',
@@ -4616,7 +4623,7 @@ async function publishAccessory(entry: AccessoryEntry): Promise<void> {
       accessoryAnchor: anchor,
     };
     await addSubmission(record);
-    openAccessorySubmissionIssue({ title: entry.title, author, description: submissionDescription, tags, packFile: pack.fileName });
+    openAccessorySubmissionIssue({ title, author, description: submissionText, tags, packFile: pack.fileName });
     toast('配饰投稿包已下载，表单已打开：把 zip 拖进附件提交即可');
     if (currentTab === 'mine') renderPanel();
   } catch (error) {
@@ -4624,14 +4631,18 @@ async function publishAccessory(entry: AccessoryEntry): Promise<void> {
   }
 }
 
-/** 投稿一套键鼠配色：纯 JSON，独立走键鼠审核。 */
+/** 投稿一套键鼠配色：纯 JSON，独立走键鼠审核。投稿前先填作品名与简介。 */
 async function publishDesk(look: DeskLook, name: string): Promise<void> {
   try {
+    const form = await askSubmissionInfo({ title: name, description: submissionDescription });
+    if (!form) return;
     const author = authorInput.value.trim() || tr('匿名铲屎官');
-    const title = name.trim() || '我的键鼠配色';
+    const title = form.title;
+    const submissionText = form.description;
+    submissionDescription = submissionText;
     const tags = ['键鼠'];
     const pack = buildDeskSubmissionPack(
-      { title, author, description: submissionDescription, tags, look },
+      { title, author, description: submissionText, tags, look },
       getLang(),
     );
     await downloadBlob(new Blob([pack.zip as BlobPart], { type: 'application/zip' }), pack.fileName);
@@ -4640,7 +4651,7 @@ async function publishDesk(look: DeskLook, name: string): Promise<void> {
       kind: 'desk',
       title,
       author,
-      description: submissionDescription,
+      description: submissionText,
       tags,
       createdAt: new Date().toISOString(),
       kspet: '',
@@ -4649,7 +4660,7 @@ async function publishDesk(look: DeskLook, name: string): Promise<void> {
       deskLook: look,
     };
     await addSubmission(record);
-    openDeskSubmissionIssue({ title, author, description: submissionDescription, tags, packFile: pack.fileName });
+    openDeskSubmissionIssue({ title, author, description: submissionText, tags, packFile: pack.fileName });
     toast('键鼠投稿包已下载，表单已打开：把 zip 拖进附件提交即可');
     if (currentTab === 'mine') renderPanel();
   } catch (error) {

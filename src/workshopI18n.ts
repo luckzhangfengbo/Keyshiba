@@ -33,6 +33,12 @@ const EN: Record<string, string> = {
   '模板': 'Templates',
   '键盘': 'Keyboards',
   '投稿': 'Publish',
+  '投稿信息': 'Submission info',
+  '作品名和简介会显示在广场卡片上，确认后下载投稿包并打开 GitHub 表单。':
+    'Name and intro show on the plaza card. Confirm to download the pack and open the GitHub form.',
+  '作品名': 'Title',
+  '例如：墨镜柴犬': 'e.g. Sunglass Shiba',
+  '手绘墨镜，白底自动去掉，适合头顶挂点': 'Hand-drawn sunglasses, white background removed, fits the head-top slot',
   '导入': 'Import',
   '重置': 'Reset',
   '保存': 'Save',
