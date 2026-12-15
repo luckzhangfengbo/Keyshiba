@@ -19,7 +19,7 @@
     "guide_quick_title": "1 · Schnellstart",
     "guide_quick_body": "Aussehen: Charakter wählen, 2D/3D umschalten und Outfits ändern. Interaktion: Streicheln, Emotions-Hotkeys und Mini-Spiele. System: Sprache, OBS und Shortcuts.",
     "guide_studio_title": "2 · Pet-Studio",
-    "guide_studio_body": "Im Pet-Studio eine Katze gestalten, Teile malen, Accessoires basteln und Tastatur-/Maus-Sets entwerfen. „Auf den Desktop“ überträgt Katze, Teil-Texturen und Farbschemas zusammen zurück auf den Desktop.",
+    "guide_studio_body": "„Pet-Studio öffnen“ öffnet die Web-Version des Studios im Browser: dort eine Katze gestalten, Teile malen, Accessoires basteln und Tastatur-/Maus-Sets entwerfen. Danach „Speichern“ klicken, die .kspet-Datei herunterladen und auf das Desktop-Haustier ziehen, um sie zu übernehmen.",
     "guide_share_title": "3 · Teilen & Sync",
     "guide_share_body": "JSON oder den MCP-Prompt kopieren, um mit KI weiterzuarbeiten; als .kspet speichern und später wieder importieren. Beim Löschen einer Katze wird ihr eigenes Tastatur-/Maus-Design mitentfernt, sobald keine andere sie nutzt.",
     "guide_live_title": "4 · Streaming & Hotkeys",

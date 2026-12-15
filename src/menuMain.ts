@@ -2257,7 +2257,7 @@ async function bootstrap(): Promise<void> {
           void invoke('open_tail_picker_from_menu');
           break;
         case 'open-workshop':
-          void invoke('open_workshop_window');
+          void invoke('open_workshop_site');
           closeMenu();
           break;
         case 'toggle-fishing':

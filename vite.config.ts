@@ -2,15 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
-/** 桌面端同样展示社区投稿，构建时把宠物预览、配饰 PNG、键鼠预览一起带进 dist/。 */
+/**
+ * 桌面宠物会用到社区配饰的图片（accessoryArt 按 slug 解析），构建时带进 dist/。
+ * 宠物 / 键鼠预览图只服务于工坊页面；工坊已改为网页版，桌面端不再打包。
+ */
 function copyCommunityAssets(): Plugin {
   return {
     name: 'copy-community-assets',
     closeBundle() {
       const groups = [
-        { from: 'community', to: 'dist/community', file: 'preview.png' },
         { from: 'community-accessories', to: 'dist/community-accessories', file: 'accessory.png' },
-        { from: 'community-desks', to: 'dist/community-desks', file: 'preview.png' },
       ];
       for (const group of groups) {
         const srcDir = path.resolve(__dirname, group.from);
@@ -53,7 +54,6 @@ export default defineConfig({
         main: path.resolve(__dirname, 'index.html'),
         menu: path.resolve(__dirname, 'menu.html'),
         obs: path.resolve(__dirname, 'obs.html'),
-        workshop: path.resolve(__dirname, 'workshop.html'),
       },
     },
   },

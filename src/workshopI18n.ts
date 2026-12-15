@@ -821,8 +821,8 @@ const EN: Record<string, string> = {
   '产品介绍与使用手册': 'About & user manual',
   '开源透明的桌面打字伙伴：陪你打字、摸头、敲键盘，也能捏成你喜欢的样子。手册用截图讲解每项功能，并附「从捏猫到投稿」的完整示例。':
     'An open-source, transparent desktop typing companion: it keeps you company while you type, reacts to pets and taps the keyboard, and can be reshaped however you like. The illustrated manual covers every feature with screenshots and a full walkthrough from crafting a cat to publishing it.',
-  '开源透明的桌面打字伙伴：陪你打字、摸头、敲键盘，也能捏成你喜欢的样子。桌面菜单可打开独立工坊窗口，一键上桌会连同键鼠配色同步；手册用截图讲解每项功能，并附从捏猫到投稿的完整示例。':
-    'An open-source, transparent desktop typing companion: it keeps you company while you type, reacts to pets and taps the keyboard, and can be reshaped however you like. The desktop menu opens a standalone studio window, and Apply to desktop syncs keyboard/mouse colors too. The illustrated manual covers every feature with screenshots and a full walkthrough from crafting a cat to publishing it.',
+  '开源透明的桌面打字伙伴：陪你打字、摸头、敲键盘，也能捏成你喜欢的样子。桌面菜单的「打开宠物工坊」会在浏览器里打开本工坊；捏好后点「保存」下载 .kspet，拖到桌面宠物身上即可使用；手册用截图讲解每项功能，并附从捏猫到投稿的完整示例。':
+    'An open-source, transparent desktop typing companion: it keeps you company while you type, reacts to pets and taps the keyboard, and can be reshaped however you like. "Open Pet Studio" in the desktop menu opens this studio in your browser; click Save to download a .kspet file and drop it onto the desktop pet to use it. The illustrated manual covers every feature with screenshots and a full walkthrough from crafting a cat to publishing it.',
   '中文图文手册': 'Chinese illustrated manual',
   'PDF · 点击下载': 'PDF · click to download',
   'English Manual': 'English Manual',

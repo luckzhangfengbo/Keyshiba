@@ -5,8 +5,7 @@
   "windows": [
     "main",
     "menu",
-    "live",
-    "workshop"
+    "live"
   ],
   "permissions": [
     "core:default",
@@ -60,7 +59,7 @@
     "allow-select-display-from-menu",
     "allow-close-live-capture-window",
     "allow-open-tail-picker-from-menu",
-    "allow-open-workshop-window",
+    "allow-open-workshop-site",
     "allow-start-treat-feed-from-menu",
     "allow-set-treat-active",
     "allow-set-fishing-active",

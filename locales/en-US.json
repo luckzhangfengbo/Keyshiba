@@ -23,7 +23,7 @@
     "guide_quick_title": "1 · Quick start",
     "guide_quick_body": "Looks: pick a character, switch 2D/3D and change outfits. Interact: petting, expression hotkeys and mini games. System: language, OBS and shortcuts.",
     "guide_studio_title": "2 · Pet Studio",
-    "guide_studio_body": "Open Pet Studio from this menu to craft a cat, paint parts, make accessories and design keyboard/mouse sets. Apply to desktop sends the cat, part textures and keyboard/mouse colors together.",
+    "guide_studio_body": "Open Pet Studio from this menu to open the web version in your browser: craft a cat, paint parts, make accessories and design keyboard/mouse sets. Click Save to download a .kspet file, then drop it onto the desktop pet to use it.",
     "guide_share_title": "3 · Sharing & sync",
     "guide_share_body": "Copy JSON or the MCP prompt to keep editing with AI; save a .kspet to import it later. Deleting a pet also clears its custom keyboard/mouse theme once no other pet uses it.",
     "guide_live_title": "4 · Streaming & hotkeys",

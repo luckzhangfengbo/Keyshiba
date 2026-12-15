@@ -3063,46 +3063,15 @@ async fn open_tail_picker_from_menu(app: AppHandle) {
     .await;
 }
 
-/// 从桌面菜单打开宠物工坊。工坊页随应用一起打包，发布版和 dev 版都走本地页面。
-/// Tauri 2 对远程页调用 app 命令会单独做 remote ACL 判定，线上 URL 的细微差异会直接
-/// 导致 apply_workshop_cat / save_workshop_download 被拒绝；本地页使用默认 capability，
-/// 「上桌」和下载定位文件都能稳定走 Tauri native 路径。
+/// 宠物工坊网页版。桌面端不再内置工坊页面，统一打开线上版本：
+/// 广场投稿随网站部署更新，桌面端无需为此发新版，也不用再做窗口适配。
+const WORKSHOP_SITE_URL: &str = "https://luckzhangfengbo.github.io/Keyshiba/workshop/";
+
+/// 从桌面菜单打开宠物工坊网页版（系统默认浏览器）。
 #[tauri::command]
-async fn open_workshop_window(app: AppHandle) -> Result<(), String> {
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        close_context_menu_inner(&app);
-        if let Some(existing) = app.get_webview_window("workshop") {
-            let _ = existing.unminimize();
-            let _ = existing.show();
-            let _ = existing.set_focus();
-            return;
-        }
-        let workshop_webview_url = tauri::WebviewUrl::App("workshop.html".into());
-        if let Err(err) = tauri::WebviewWindowBuilder::new(
-            &app,
-            "workshop",
-            workshop_webview_url,
-        )
-        .title("KeyShiba - Pet Studio")
-        .inner_size(1280.0, 820.0)
-        .min_inner_size(760.0, 560.0)
-        .decorations(true)
-        .resizable(true)
-        .transparent(false)
-        .shadow(true)
-        .always_on_top(false)
-        .skip_taskbar(false)
-        // 必须与 tauri.conf.json 主窗口的 additionalBrowserArgs 完全一致：Windows WebView2
-        // 不允许同一个 userDataFolder 里的第二个窗口使用不同的启动参数，否则创建窗口会
-        // 以 HRESULT 0x8007139F (ERROR_INVALID_STATE) 失败。1.0.7 打开工坊闪退即缺了这一行。
-        .additional_browser_args(WEBVIEW_BROWSER_ARGS)
-        .build()
-        {
-            eprintln!("[keyshiba] open_workshop_window: failed to build window: {err}");
-        }
-    })
-    .await;
-    Ok(())
+fn open_workshop_site(app: AppHandle) {
+    close_context_menu_inner(&app);
+    updater::open_url_in_browser(WORKSHOP_SITE_URL);
 }
 
 pub(crate) fn trigger_treat_feed_internal(app: &AppHandle, flavor: Option<String>) {
@@ -10468,7 +10437,7 @@ pub fn run() {
             select_display_from_menu,
             close_live_capture_window,
             open_tail_picker_from_menu,
-            open_workshop_window,
+            open_workshop_site,
             start_treat_feed_from_menu,
             set_treat_active,
             set_fishing_active,

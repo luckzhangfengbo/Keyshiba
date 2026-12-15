@@ -19,7 +19,7 @@
     "guide_quick_title": "1 · Inicio rápido",
     "guide_quick_body": "Apariencia: elige un personaje, cambia entre 2D/3D y ajusta los disfraces. Interacción: caricias, atajos de expresiones y minijuegos. Sistema: idioma, OBS y atajos.",
     "guide_studio_title": "2 · Estudio de mascotas",
-    "guide_studio_body": "Abre el estudio de mascotas para dar forma a un gato, pintar piezas, crear accesorios y diseñar temas de teclado/ratón. «Aplicar al escritorio» devuelve el gato, las texturas de las piezas y los colores del teclado juntos.",
+    "guide_studio_body": "Abre el estudio de mascotas para abrir la versión web en el navegador: da forma a un gato, pinta piezas, crea accesorios y diseña temas de teclado/ratón. Pulsa «Guardar» para descargar un archivo .kspet y arrástralo sobre la mascota del escritorio para usarlo.",
     "guide_share_title": "3 · Compartir y sincronizar",
     "guide_share_body": "Copia el JSON o el prompt de MCP para seguir editando con IA; guarda un .kspet para importarlo más tarde. Al borrar una mascota, su tema personalizado de teclado/ratón se limpia cuando ninguna otra lo usa.",
     "guide_live_title": "4 · Streaming y atajos",

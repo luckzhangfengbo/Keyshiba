@@ -35,7 +35,7 @@ fn main() {
             .compile("keyshiba_trackpad");
         println!("cargo:rustc-link-lib=framework=CoreFoundation");
     }
-    // 工坊页随应用一起打包，所有自定义命令都从本地上下文调用。这里声明全部命令，
+    // 所有自定义命令都从本地上下文调用（工坊已改为网页版，不再随应用打包）。这里声明全部命令，
     // 确保 allow-* 权限可用，并避免 filter_unused_commands 把未声明的本地命令从
     // handler 中裁掉。
     tauri_build::try_build(
@@ -81,7 +81,7 @@ fn main() {
                 "select_display_from_menu",
                 "close_live_capture_window",
                 "open_tail_picker_from_menu",
-                "open_workshop_window",
+                "open_workshop_site",
                 "start_treat_feed_from_menu",
                 "set_treat_active",
                 "set_fishing_active",
