@@ -19,6 +19,36 @@ export interface CommunityDesk {
   previewUrl?: string;
 }
 
-export const COMMUNITY_DESKS_GENERATED_AT = "2026-12-11T12:14:51.110Z";
+export const COMMUNITY_DESKS_GENERATED_AT = "2026-12-15T11:35:38.957Z";
 
-export const COMMUNITY_DESKS: CommunityDesk[] = [];
+export const COMMUNITY_DESKS: CommunityDesk[] = [
+  {
+    "id": "community-issue-2",
+    "slug": "issue-2",
+    "name": "蓝色系列",
+    "author": "橙虚的猿",
+    "authorUrl": "https://github.com/luckzhangfengbo",
+    "description": "蓝色键盘系列  特殊效果",
+    "tags": [
+      "蓝色"
+    ],
+    "createdAt": "2026-12-15",
+    "look": {
+      "base": "#232371",
+      "deck": "#27278b",
+      "key": "#F7F6F0",
+      "accent": "#e0a01f",
+      "mouseBody": "#F4F2EC",
+      "mouseBorder": "#242429",
+      "wheel": "#F5B029",
+      "darkText": true,
+      "mouseShape": "cassette",
+      "keyboardShape": "rounded",
+      "matMotif": "snow",
+      "matBase": "#988b3a",
+      "split": true,
+      "wristRest": true
+    },
+    "issueUrl": "https://github.com/luckzhangfengbo/Keyshiba/issues/2"
+  }
+];

@@ -1,0 +1,16 @@
+{
+  "base": "#232371",
+  "deck": "#27278b",
+  "key": "#F7F6F0",
+  "accent": "#e0a01f",
+  "mouseBody": "#F4F2EC",
+  "mouseBorder": "#242429",
+  "wheel": "#F5B029",
+  "darkText": true,
+  "mouseShape": "cassette",
+  "keyboardShape": "rounded",
+  "matMotif": "snow",
+  "matBase": "#988b3a",
+  "split": true,
+  "wristRest": true
+}
