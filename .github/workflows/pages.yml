@@ -11,6 +11,7 @@ on:
       - 'community-accessories/**'
       - 'community-desks/**'
       - 'vite.config.web.ts'
+      - 'scripts/copy-onnx-wasm.mjs'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/pages.yml'
@@ -36,6 +37,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: node scripts/copy-onnx-wasm.mjs
       - run: npx vite build --config vite.config.web.ts
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

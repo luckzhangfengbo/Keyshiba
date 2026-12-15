@@ -33,6 +33,16 @@ export default defineConfig({
   clearScreen: false,
   assetsInclude: ['**/*.glb'],
   plugins: [copyCommunityAssets()],
+  // 猫照识别 Worker 内动态 import transformers.js，会拆出多 chunk；iife 不支持拆包，
+  // 内联动态导入保持单文件 classic Worker（兼容 Safari 13 与 Win7 WebView2 109）。
+  worker: {
+    format: 'iife',
+    rollupOptions: {
+      output: {
+        inlineDynamicImports: true,
+      },
+    },
+  },
   build: {
     // Ensure compatibility with macOS 10.15 Catalina WKWebView (Safari 13-15) and Win7 WebView2 109
     target: ['safari13', 'chrome90'],

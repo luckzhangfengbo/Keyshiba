@@ -3934,10 +3934,65 @@ body {
   cursor: pointer;
 }
 
-.wf-eye-rows {
+.wf-result {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.wf-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+
+.wf-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.wf-chip:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.wf-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.wf-chip.static {
+  cursor: default;
+  border-style: dashed;
+}
+
+.wf-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wf-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.wf-swatch.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .wf-actions {

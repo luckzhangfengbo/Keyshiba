@@ -79,6 +79,8 @@ export interface CatSkinConfig {
   name: string;
   emoji?: string;
   builtin?: boolean;
+  /** 猫照识别 / 模板来源的品种 key（catBreeds.ts），仅作展示与元数据。 */
+  breed?: string;
 
   furColor: string;
   furSecondaryColor?: string;
@@ -374,6 +376,18 @@ export function isLightColor(hex: string): boolean {
   return parseHexLuminance(hex) > 0.48;
 }
 
+/** 把 #rrggbb 颜色向黑色混合 amount（0-1），用于虎斑条纹等派生色。 */
+export function darkenHex(hex: string, amount: number): string {
+  const m = hex.trim().match(/^#([0-9a-f]{6})$/i);
+  if (!m) return hex;
+  const k = 1 - Math.max(0, Math.min(1, amount));
+  const ch = (i: number): string => {
+    const v = Math.round(parseInt(m[1].slice(i, i + 2), 16) * k);
+    return v.toString(16).padStart(2, '0');
+  };
+  return `#${ch(0)}${ch(2)}${ch(4)}`;
+}
+
 export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
   const fur = raw.furColor || '#f2a452';
   const darkBase = !isLightColor(fur);
@@ -383,6 +397,7 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
   const pawColor = raw.pawColor || (pattern === 'tuxedo' ? '#faf9f5' : fur);
   const armColor = raw.armColor || fur;
   const pawIsLight = isLightColor(pawColor);
+  const contour = resolveCatContour(raw);
 
   return {
     id: raw.id,
@@ -438,7 +453,7 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     eyebrowDotColor:
       raw.eyebrowDotColor || (raw.eyebrowDots ? raw.bellyBibColor || '#f2e3c4' : null),
     muzzleTuftColor:
-      raw.muzzleTuftColor || (raw.muzzleTuft ? raw.bellyBibColor || '#faf9f5' : null),
+      raw.muzzleTuftColor || (contour.muzzleTuft ? raw.bellyBibColor || '#faf9f5' : null),
     armColor,
     pawColor,
     pawOutlineColor:
@@ -463,7 +478,7 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     headwearAccent2Color: raw.headwearAccent2Color || null,
     lanyard: Boolean(raw.lanyard),
     lanyardColor: raw.lanyardColor || '#4a5568',
-    contour: resolveCatContour(raw),
+    contour,
     spots: Array.isArray(raw.spots) ? raw.spots : [],
     accessories: Array.isArray(raw.accessories) ? raw.accessories : [],
   };

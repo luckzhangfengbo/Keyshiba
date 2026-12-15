@@ -44,5 +44,8 @@ promo/_*
 
 generated-videos/
 
+# ONNX 运行时 wasm（构建期由 scripts/copy-onnx-wasm.mjs 从 node_modules 拷贝）
+public/onnx/
+
 # 发布令牌（Gitee / GitHub API access_token），切勿提交
 .release.env

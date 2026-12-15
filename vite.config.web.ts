@@ -50,6 +50,16 @@ export default defineConfig({
   base: '/Keyshiba/workshop/',
   clearScreen: false,
   plugins: [directoryIndex(), copyCommunityAssets()],
+  // 猫照识别 Worker 内动态 import transformers.js，会拆出多 chunk；iife 不支持拆包，
+  // 内联动态导入保持单文件 classic Worker（兼容 Safari 13 与旧浏览器）。
+  worker: {
+    format: 'iife',
+    rollupOptions: {
+      output: {
+        inlineDynamicImports: true,
+      },
+    },
+  },
   build: {
     target: ['safari13', 'chrome90'],
     assetsInlineLimit: 0,

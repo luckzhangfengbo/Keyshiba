@@ -6,11 +6,12 @@
   "description": "KeyShiba 码字柴 - open-source transparent desktop typing pet with 2D vector and 3D rendering",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
+    "dev": "node scripts/copy-onnx-wasm.mjs && vite",
+    "build": "node scripts/copy-onnx-wasm.mjs && tsc && vite build",
     "push:all": "node scripts/push-all.mjs",
-    "build:linux": "tsc && vite build --config src-kylin/vite.linux.config.ts",
-    "build:workshop": "vite build --config vite.config.web.ts",
+    "build:linux": "node scripts/copy-onnx-wasm.mjs && tsc && vite build --config src-kylin/vite.linux.config.ts",
+    "build:workshop": "node scripts/copy-onnx-wasm.mjs && vite build --config vite.config.web.ts",
+    "cat-detect:embeddings": "node scripts/build-cat-clip-labels.mjs",
     "validate:community": "node scripts/validate-community.mjs",
     "build:community": "node scripts/build-community-index.mjs",
     "publish:issue": "node scripts/publish-from-issue.mjs",
@@ -18,7 +19,7 @@
     "publish:desk": "node scripts/publish-desk-from-issue.mjs",
     "build:android-web": "vite build --config android/vite.android.config.ts",
     "preview": "vite preview",
-    "test": "node --test scripts/kspet.test.mjs scripts/accessory-catalog.test.mjs scripts/tail-geometry.test.mjs scripts/kurocat-spec.test.mjs scripts/pixel-layers.test.mjs scripts/rig-handles.test.mjs scripts/image-cutout.test.mjs scripts/zip-writer.test.mjs",
+    "test": "node --test scripts/kspet.test.mjs scripts/accessory-catalog.test.mjs scripts/tail-geometry.test.mjs scripts/kurocat-spec.test.mjs scripts/pixel-layers.test.mjs scripts/rig-handles.test.mjs scripts/image-cutout.test.mjs scripts/zip-writer.test.mjs scripts/cat-detect.test.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
@@ -26,6 +27,7 @@
     "tauri:build:fast": "tauri build --bundles app -- --profile release-fast"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@tauri-apps/api": "^2.2.0",
     "three": "^0.187.0"
   },

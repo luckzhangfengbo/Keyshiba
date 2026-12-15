@@ -1803,6 +1803,7 @@ fn cat_skin_properties_schema() -> Value {
         "id": { "type": "string", "description": "Unique lowercase slug ID, e.g. 'bengal-tiger', 'tibetan-fox', 'my-calico'" },
         "name": { "type": "string", "description": "Display name shown in menu, e.g. '霸气小老虎', '藏狐', '我的三花'" },
         "emoji": { "type": "string", "description": "Optional emoji badge, e.g. '🐱', '🐯', '🦊'" },
+        "breed": { "type": "string", "description": "Optional breed key (lowercase letters/digits/hyphens, display metadata only), e.g. 'domestic-shorthair', 'british-shorthair'" },
         "furColor": { "type": "string", "description": "Base coat hex color, e.g. '#f2a452'" },
         "furSecondaryColor": { "type": "string" },
         "outlineColor": { "type": "string", "description": "Outer stroke hex color for light coats, e.g. '#5d5148'" },

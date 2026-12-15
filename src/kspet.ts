@@ -99,6 +99,13 @@ const EYEBROW_STYLES: CatEyebrowStyle[] = ['none', 'soft', 'thick', 'angry', 'wo
 const HEADWEAR_KINDS: CatHeadwear[] = ['hoodie', 'toy-hat', 'heart-glasses', 'santa-set'];
 const ANCHORS: AccessoryAnchor[] = ['headTop', 'face', 'neck', 'tailTip'];
 
+/** 品种 key 只允许小写字母/数字/连字符（与 src/catBreeds.ts 的 key 约定一致）。 */
+function sanitizeBreedKey(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const norm = value.trim().toLowerCase();
+  return /^[a-z0-9-]{1,40}$/.test(norm) ? norm : undefined;
+}
+
 /** Range table mirrored from `sanitize_and_validate_cat` in src-tauri/src/cats.rs, plus the
  *  fields Rust leaves unclamped (body/tail/leg/snout) so imported files can never produce
  *  degenerate geometry. */
@@ -272,6 +279,8 @@ export function sanitizeSkin(raw: unknown): CatSkinConfig {
   if (tailShape) skin.tailShape = tailShape;
   const eyebrowStyle = pickEnum(input.eyebrowStyle, EYEBROW_STYLES);
   if (eyebrowStyle) skin.eyebrowStyle = eyebrowStyle;
+  const breed = sanitizeBreedKey(input.breed);
+  if (breed) skin.breed = breed;
   // 狗形态与头饰都是「有就换皮、没有就按猫」的开关，别在导出/导入时静默丢掉。
   if (input.morphology === 'dog') skin.morphology = 'dog';
   const headwear = pickEnum(input.headwear, HEADWEAR_KINDS);

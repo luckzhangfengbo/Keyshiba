@@ -69,6 +69,9 @@ pub struct CatSkinConfig {
     pub emoji: Option<String>,
     #[serde(default)]
     pub builtin: bool,
+    // Breed key from cat photo detection / template metadata (lowercase [a-z0-9-], display only)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breed: Option<String>,
 
     // Core fur & outline
     pub fur_color: String,
@@ -1110,6 +1113,26 @@ pub fn sanitize_and_validate_cat(cat: &mut CatSkinConfig) -> Result<(), String> 
         }
     }
 
+    if let Some(breed_raw) = cat.breed.as_deref() {
+        if breed_raw.trim().is_empty() {
+            cat.breed = None;
+        } else {
+            let clean = breed_raw.trim().to_ascii_lowercase();
+            let ok = clean.len() <= 40
+                && clean
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+            if ok {
+                cat.breed = Some(clean);
+            } else {
+                return Err(format!(
+                    "Invalid breed '{}'. Expected a lowercase key of letters, digits and hyphens.",
+                    breed_raw
+                ));
+            }
+        }
+    }
+
     cat.head_width = cat.head_width.map(|v| v.clamp(0.78, 1.32));
     cat.jaw_squareness = cat.jaw_squareness.map(|v| v.clamp(0.0, 1.0));
     cat.ear_scale = cat.ear_scale.map(|v| v.clamp(0.55, 1.55));
@@ -1712,6 +1735,20 @@ mod tests {
 
         cat.fur_color = "not-a-color".to_string();
         assert!(sanitize_and_validate_cat(&mut cat).is_err());
+    }
+
+    #[test]
+    fn validates_breed() {
+        let mut cat = builtin_cats().remove(0);
+        cat.breed = Some("Domestic-Shorthair".to_string());
+        sanitize_and_validate_cat(&mut cat).expect("breed should sanitize");
+        assert_eq!(cat.breed.as_deref(), Some("domestic-shorthair"));
+
+        cat.breed = Some("Not A Breed!".to_string());
+        assert!(sanitize_and_validate_cat(&mut cat).is_err());
+        cat.breed = Some(String::new());
+        sanitize_and_validate_cat(&mut cat).expect("empty breed is dropped");
+        assert!(cat.breed.is_none());
     }
 
     #[test]

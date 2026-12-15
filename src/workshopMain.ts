@@ -47,7 +47,8 @@ import {
 import { clearSkinSetBaseLook } from './petOutfits';
 import { confirmAction } from './workshopConfirm';
 import { createPaintStudio } from './workshopPaint';
-import { createPhotoStudio } from './workshopPhoto';
+import { createPhotoStudio, type PhotoApplyPayload } from './workshopPhoto';
+import { buildSkinFromDetection } from './catDetect/toSkin';
 import { createExplodeStudio } from './workshopExplode';
 import { lookSignature } from './partLook';
 import {
@@ -554,18 +555,39 @@ const explodeStudio = createExplodeStudio({
 explodeHost.appendChild(explodeStudio.root);
 
 const photoStudio = createPhotoStudio({
-  engine: paintStudio.engine,
   toast: (message) => toast(message),
-  ensureEngine: async () => {
-    ensurePaintStarted();
-    await paintStartPromise;
-  },
-  onApplied: (part) => {
-    paintStudio.selectPart(part);
-    // 统一走 switchView，保持 hash / 导航高亮 / 撤销栈一致（问题 18）。
-    switchView('paint');
-  },
+  onApplyResult: (payload) => applyDetectionToSkin(payload),
+  onRevert: revertPhotoApply,
 });
+
+/** 最近一次猫照应用在撤销栈中的位置（pushHistory 后的 cursor）；-1 表示没有或已被清除。 */
+let photoApplyCursor = -1;
+
+/**
+ * 「清除」猫照面板：撤回本面板最近一次应用的皮肤。
+ * 仅当应用之后用户没有做过其他修改（cursor 仍停在该次应用上）才自动撤回，
+ * 否则不动预览、由面板提示「预览已被后续修改覆盖」。
+ */
+function revertPhotoApply(): boolean {
+  if (photoApplyCursor <= 0 || cursor !== photoApplyCursor) return false;
+  photoApplyCursor = -1;
+  step(-1);
+  return true;
+}
+
+/** 猫照检测结果 → 新皮肤：品种底板重建 + 叠加照片颜色，swapPet 清旧画板工程，一步可撤销。 */
+function applyDetectionToSkin(payload: PhotoApplyPayload): void {
+  const next = buildSkinFromDetection(payload.result, {
+    name: skin.name,
+    breedKey: payload.breedKey,
+    roleOverride: payload.roleOverride,
+  });
+  swapPet(next, { keepName: true, keepKeyboard: true, keepBg: true });
+  pushHistory();
+  photoApplyCursor = cursor;
+  applySkin();
+  renderPanel();
+}
 
 /** 把当前猫（皮肤 + 饰品，不含手绘贴图）编成紧凑深链，别人打开看到的就是这只（问题 10）。 */
 function encodePetParam(): string {
@@ -755,7 +777,7 @@ const TAB_SUBS: Record<string, string> = {
   eyes: '瞳色 · 瞳孔 · 大小',
   tail: '尾型 · 尾色 · 长度',
   paint: '逐块上色 · 图层 · 对称',
-  photo: '照片铺到画板 · 去白底',
+  photo: '本地 AI 识图 · 照片生成皮肤',
   explode: '拆成 12 块 · 点哪改哪',
   rig: '拖点调比例 · 转头三视图',
   gallery: '社区作品 · 点开即用',
