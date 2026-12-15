@@ -21,9 +21,7 @@ import { kurocatToSkin, resolveKurocat, validateKurocat, type KurocatRaw } from 
 import { WORKSHOP_PRESETS } from './workshopPresets';
 import { COMMUNITY_PRESETS } from './communityIndex';
 import { AccessoryLayer, type AccessoryScreenAdapter } from './workshopAccessories';
-import { createActionTrial, hasLocalLike } from './workshopActions';
-// 广场卡片与试玩弹窗共用同一份「本地是否点过赞」判断，避免弹窗 +1、卡片不变。
-export { hasLocalLike };
+import { createActionTrial } from './workshopActions';
 import { DESK_SKIN_ORDER, deskSkins, normalizeDeskSkinId, type DeskKeyboardShape, type DeskMatMotif, type DeskMouseShape, type DeskSkinId } from './deskSkins';
 import { primeDeskArt } from './deskMatMotifs';
 import { disposeCatThumbs, observeCatThumb, requestCatThumb, waitStickerImages } from './workshopCards';
@@ -631,14 +629,7 @@ const actionTrial = createActionTrial({
     else if (activePresetSlug) url.searchParams.set('preset', activePresetSlug);
     return url.toString();
   },
-  // 广场卡片的点赞用 preset.id 做种子，试玩也要用同一个 id 才算得一致（问题 11）
-  getLikeSeed: () => {
-    const preset = [...COMMUNITY_PRESETS, ...WORKSHOP_PRESETS].find(
-      (item) => item.slug === activePresetSlug || item.id === activePresetSlug,
-    );
-    return preset ? preset.id : null;
-  },
-  getBaseLikes: (seed) => plazaLikes(seed),
+  // 广场卡片不再展示点赞数（之前是哈希生成的假数字），试玩弹窗同步移除点赞按钮
   toast: (message) => toast(message),
 });
 $<HTMLButtonElement>('#btn-trial')?.addEventListener('click', () => actionTrial.open());
@@ -1645,12 +1636,6 @@ function plazaDate(iso?: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-function plazaLikes(seed: string): number {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  return 8 + (hash % 260);
-}
-
 async function downloadPresetKspet(preset: (typeof WORKSHOP_PRESETS)[number]): Promise<void> {
   try {
     const pet = buildKspet({
@@ -1824,9 +1809,7 @@ function buildGalleryPanel(): HTMLElement {
     byline.className = 'ws-card-byline';
     const author = document.createElement('span');
     author.textContent = `制作人：${preset.author}`;
-    const likes = document.createElement('span');
-    likes.textContent = `♥ ${plazaLikes(preset.id) + (hasLocalLike(preset.id) ? 1 : 0)}`;
-    byline.append(author, likes);
+    byline.append(author);
     const desc = document.createElement('p');
     desc.className = 'ws-card-desc';
     desc.textContent = preset.description || preset.title;
@@ -3772,10 +3755,7 @@ function buildAccessoryPanel(): HTMLElement {
     const anchorBadge = document.createElement('span');
     anchorBadge.className = 'ws-acc-badge ws-acc-badge-left';
     anchorBadge.textContent = ANCHOR_LABELS[entry.anchor] ?? entry.anchor;
-    const likeBadge = document.createElement('span');
-    likeBadge.className = 'ws-acc-badge ws-acc-badge-right';
-    likeBadge.textContent = `♥ ${plazaLikes(entry.id) + (hasLocalLike(entry.id) ? 1 : 0)}`;
-    media.append(img, anchorBadge, likeBadge);
+    media.append(img, anchorBadge);
 
     const body = document.createElement('div');
     body.className = 'ws-acc-body';
@@ -3784,10 +3764,7 @@ function buildAccessoryPanel(): HTMLElement {
     const title = document.createElement('span');
     title.className = 'ws-acc-title';
     title.textContent = entry.title;
-    const likes = document.createElement('span');
-    likes.className = 'ws-acc-likes';
-    likes.textContent = `♥ ${plazaLikes(entry.id) + (hasLocalLike(entry.id) ? 1 : 0)}`;
-    head.append(title, likes);
+    head.append(title);
     const byline = document.createElement('div');
     byline.className = 'ws-card-byline';
     byline.textContent = isCommunity ? `制作人：${entry.author} · 社区投稿` : `制作人：${entry.author}`;

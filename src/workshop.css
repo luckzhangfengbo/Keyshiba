@@ -4293,8 +4293,7 @@ body {
   left: 7px;
 }
 
-.ws-card-badge-right,
-.ws-acc-badge-right {
+.ws-card-badge-right {
   top: 7px;
   right: 7px;
   left: auto;
@@ -4412,11 +4411,6 @@ body {
   color: #fff;
   font-size: 10px;
   font-weight: 700;
-}
-
-.ws-acc-likes {
-  color: var(--ink-muted);
-  font-size: 10.5px;
 }
 
 .ws-acc-search {

@@ -9,7 +9,7 @@ import { translateDom } from './workshopI18n';
  * 动作试玩弹窗：用一台独立的小号 2D 引擎实时演动作。
  *
  * 9 个动作全部走引擎已有的 `trigger*Demo`，不另写动画；关掉弹窗就 `stop()`，
- * 不在后台常驻一台引擎。点赞只记本机（没有后端），复制链接给的是可分享的工坊地址。
+ * 不在后台常驻一台引擎。复制链接给的是可分享的工坊地址。
  */
 
 export interface ActionTrialOptions {
@@ -21,18 +21,12 @@ export interface ActionTrialOptions {
   getAuthor: () => string;
   /** 有模板 slug 时给带参数的深链，否则给当前工坊地址。 */
   getShareUrl: () => string;
-  /** 广场卡片的点赞种子（preset/entry id）；自捏猫返回 null，回退到按名字记。 */
-  getLikeSeed?: () => string | null;
-  /** 与广场卡片一致的基准点赞数。 */
-  getBaseLikes?: (seed: string) => number;
   toast: (message: string) => void;
 }
 
 export interface ActionTrial {
   open: () => void;
 }
-
-const LIKES_KEY = 'keyshiba.workshop.likes';
 
 const ACTIONS: { id: string; label: string; run: (engine: KeyShibaEngine) => void }[] = [
   { id: 'happy', label: '摸摸头', run: (engine) => engine.triggerHappyDemo(2600) },
@@ -45,29 +39,6 @@ const ACTIONS: { id: string; label: string; run: (engine: KeyShibaEngine) => voi
   { id: 'knead', label: '踩奶', run: (engine) => engine.triggerKneadDemo() },
   { id: 'boop', label: '戳鼻子', run: (engine) => engine.triggerBoopDemo() },
 ];
-
-function readLikes(): string[] {
-  try {
-    const raw = localStorage.getItem(LIKES_KEY);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLikes(list: string[]): void {
-  try {
-    localStorage.setItem(LIKES_KEY, JSON.stringify(list));
-  } catch {
-    // 隐私模式写不了，点赞只在本次弹窗里生效
-  }
-}
-
-/** 本地是否点过这个 key 的赞；广场卡片与试玩弹窗共用同一口径。 */
-export function hasLocalLike(key: string): boolean {
-  return readLikes().includes(key);
-}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -121,38 +92,14 @@ export function createActionTrial(opts: ActionTrialOptions): ActionTrial {
 
   const foot = el('div', 'wa-foot');
   const author = el('span', 'wa-author');
-  const like = el('button', 'ws-btn ws-btn-ghost');
-  like.type = 'button';
   const copy = el('button', 'ws-btn ws-btn-ghost');
   copy.type = 'button';
   copy.textContent = '复制链接';
   copy.style.marginLeft = 'auto';
-  foot.append(author, like, copy);
+  foot.append(author, copy);
 
   dialog.append(head, preview, grid, foot);
   backdrop.appendChild(dialog);
-
-  function likeKey(): string {
-    return opts.getLikeSeed?.() ?? `${opts.getAuthor() || '匿名铲屎官'} / ${title.dataset.name ?? ''}`;
-  }
-
-  function syncLike(): void {
-    const seed = opts.getLikeSeed?.() ?? null;
-    const base = seed ? (opts.getBaseLikes?.(seed) ?? 0) : 0;
-    const liked = hasLocalLike(likeKey());
-    const count = base + (liked ? 1 : 0);
-    like.textContent = liked ? `♥ 已点赞 ${count}` : `♡ 点赞 ${count}`;
-    like.setAttribute('aria-pressed', liked ? 'true' : 'false');
-  }
-
-  like.addEventListener('click', () => {
-    const key = likeKey();
-    const list = readLikes();
-    const next = list.includes(key) ? list.filter((item) => item !== key) : [...list, key];
-    writeLikes(next);
-    syncLike();
-    translateDom(foot);
-  });
 
   copy.addEventListener('click', () => {
     const url = opts.getShareUrl();
@@ -204,7 +151,6 @@ export function createActionTrial(opts: ActionTrialOptions): ActionTrial {
     dialog.scrollTop = 0;
     title.dataset.name = opts.getSkin().name || '我的小猫';
     author.textContent = opts.getAuthor() ? `by ${opts.getAuthor()}` : 'by 匿名铲屎官';
-    syncLike();
     applyCurrent();
     engine?.resize();
     engine?.start();
