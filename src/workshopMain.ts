@@ -4582,19 +4582,24 @@ async function publishAccessory(entry: AccessoryEntry): Promise<void> {
       toast('只有你自己上传的配饰可以投稿（内置/社区配饰归原作者）');
       return;
     }
-    const form = await askSubmissionInfo({ title: entry.title, description: submissionDescription });
-    if (!form) return;
-    const title = form.title;
-    const submissionText = form.description;
-    submissionDescription = submissionText;
     const png = dataUrl.slice(dataUrl.indexOf(',') + 1);
     const wornItem = accessoriesLayer?.get(entry.id);
     const anchor = (wornItem?.anchor ?? entry.anchor) as CatStickerAnchor;
+    const form = await askSubmissionInfo({
+      title: entry.title,
+      author: authorInput.value.trim() || tr('匿名铲屎官'),
+      description: submissionDescription,
+      tags: ['配饰', ANCHOR_LABELS[anchor] ?? anchor],
+    });
+    if (!form) return;
+    const title = form.title;
+    const author = form.author;
+    const submissionText = form.description;
+    const tags = form.tags;
+    submissionDescription = submissionText;
     const transform = wornItem
       ? { offsetX: wornItem.offsetX, offsetY: wornItem.offsetY, scale: wornItem.scale, rotation: wornItem.rotation }
       : { offsetX: entry.offsetX, offsetY: entry.offsetY, scale: entry.scale, rotation: entry.rotation };
-    const author = authorInput.value.trim() || tr('匿名铲屎官');
-    const tags = ['配饰', ANCHOR_LABELS[anchor] ?? anchor];
     const pack = buildAccessorySubmissionPack(
       {
         title,
@@ -4631,16 +4636,21 @@ async function publishAccessory(entry: AccessoryEntry): Promise<void> {
   }
 }
 
-/** 投稿一套键鼠配色：纯 JSON，独立走键鼠审核。投稿前先填作品名与简介。 */
+/** 投稿一套键鼠配色：纯 JSON，独立走键鼠审核。投稿前先填作品名/作者/简介/标签。 */
 async function publishDesk(look: DeskLook, name: string): Promise<void> {
   try {
-    const form = await askSubmissionInfo({ title: name, description: submissionDescription });
+    const form = await askSubmissionInfo({
+      title: name,
+      author: authorInput.value.trim() || tr('匿名铲屎官'),
+      description: submissionDescription,
+      tags: ['键鼠'],
+    });
     if (!form) return;
-    const author = authorInput.value.trim() || tr('匿名铲屎官');
+    const author = form.author;
     const title = form.title;
     const submissionText = form.description;
+    const tags = form.tags;
     submissionDescription = submissionText;
-    const tags = ['键鼠'];
     const pack = buildDeskSubmissionPack(
       { title, author, description: submissionText, tags, look },
       getLang(),

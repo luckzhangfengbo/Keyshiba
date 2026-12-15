@@ -5705,11 +5705,12 @@ img.ws-brand-mark {
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
 }
 
-/* 投稿信息小表单：作品名 + 一句话简介 */
+/* 投稿信息小表单：作品名 / 作者 / 简介 / 标签 */
 .ws-submission-form {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: min(440px, 100%);
 }
 
 .ws-submission-form .ws-confirm-text {

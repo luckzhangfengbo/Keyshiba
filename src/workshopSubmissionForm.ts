@@ -1,8 +1,9 @@
 import { translateDom } from './workshopI18n';
 
 /**
- * 投稿信息小表单：作品名 + 一句话简介。
+ * 投稿信息小表单：作品名 + 作者昵称 + 一句话简介 + 标签。
  *
+ * 字段与 GitHub 投稿表单（submit-*.yml）一一对应，确认后预填进 Issue。
  * 不用 window.prompt：Tauri 桌面 WebView 不弹原生 JS 对话框（见 workshopConfirm.ts）。
  * DOM 弹窗，桌面 / 浏览器行为一致；文案走中文原文 + translateDom。
  */
@@ -11,12 +12,17 @@ let activeForm: (() => void) | null = null;
 
 export interface SubmissionFormDefaults {
   title: string;
+  author: string;
   description: string;
+  /** 默认标签（逗号分隔展示，可改）。 */
+  tags: string[];
 }
 
 export interface SubmissionFormResult {
   title: string;
+  author: string;
   description: string;
+  tags: string[];
 }
 
 /** 弹出投稿信息表单；确认返回填写结果，取消返回 null。 */
@@ -38,29 +44,43 @@ export function askSubmissionInfo(defaults: SubmissionFormDefaults): Promise<Sub
 
     const hint = document.createElement('p');
     hint.className = 'ws-confirm-text';
-    hint.textContent = '作品名和简介会显示在广场卡片上，确认后下载投稿包并打开 GitHub 表单。';
+    hint.textContent = '这些信息会显示在广场卡片上，确认后下载投稿包并打开 GitHub 表单。';
 
-    const nameLabel = document.createElement('label');
-    nameLabel.className = 'ws-pack-field';
-    const nameTitle = document.createElement('span');
-    nameTitle.textContent = '作品名';
-    const nameInput = document.createElement('input');
-    nameInput.type = 'text';
-    nameInput.maxLength = 24;
-    nameInput.value = defaults.title;
-    nameInput.placeholder = '例如：墨镜柴犬';
-    nameLabel.append(nameTitle, nameInput);
+    const makeField = (
+      label: string,
+      placeholder: string,
+      value: string,
+      multiline = false,
+    ): { label: HTMLLabelElement; input: HTMLInputElement | HTMLTextAreaElement } => {
+      const wrap = document.createElement('label');
+      wrap.className = 'ws-pack-field';
+      const cap = document.createElement('span');
+      cap.textContent = label;
+      let input: HTMLInputElement | HTMLTextAreaElement;
+      if (multiline) {
+        const area = document.createElement('textarea');
+        area.rows = 2;
+        area.maxLength = 180;
+        area.value = value;
+        input = area;
+      } else {
+        const single = document.createElement('input');
+        single.type = 'text';
+        single.value = value;
+        input = single;
+      }
+      input.placeholder = placeholder;
+      wrap.append(cap, input);
+      return { label: wrap, input };
+    };
 
-    const descLabel = document.createElement('label');
-    descLabel.className = 'ws-pack-field';
-    const descTitle = document.createElement('span');
-    descTitle.textContent = '一句话简介（投稿卡片上显示）';
-    const descInput = document.createElement('textarea');
-    descInput.rows = 2;
-    descInput.maxLength = 180;
-    descInput.value = defaults.description;
-    descInput.placeholder = '例如：手绘墨镜，白底自动去掉，适合头顶挂点';
-    descLabel.append(descTitle, descInput);
+    const nameField = makeField('作品名', '例如：墨镜柴犬', defaults.title);
+    (nameField.input as HTMLInputElement).maxLength = 24;
+    const authorField = makeField('作者昵称', '例如：小柴', defaults.author);
+    (authorField.input as HTMLInputElement).maxLength = 24;
+    const descField = makeField('一句话简介（投稿卡片上显示）', '例如：手绘墨镜，白底自动去掉，适合头顶挂点', defaults.description, true);
+    const tagsField = makeField('标签（逗号分隔，1–6 个）', '例如：深色, 手绘', defaults.tags.join(', '));
+    (tagsField.input as HTMLInputElement).maxLength = 60;
 
     const actions = document.createElement('div');
     actions.className = 'ws-confirm-actions';
@@ -76,7 +96,7 @@ export function askSubmissionInfo(defaults: SubmissionFormDefaults): Promise<Sub
     ok.textContent = '投稿';
 
     actions.append(cancel, ok);
-    dialog.append(title, hint, nameLabel, descLabel, actions);
+    dialog.append(title, hint, nameField.label, authorField.label, descField.label, tagsField.label, actions);
     backdrop.appendChild(dialog);
     document.body.appendChild(backdrop);
     translateDom(dialog);
@@ -92,16 +112,24 @@ export function askSubmissionInfo(defaults: SubmissionFormDefaults): Promise<Sub
     };
 
     const close = (): void => finish(null);
-    const confirm = (): void =>
+    const confirm = (): void => {
+      const tags = tagsField.input.value
+        .split(/[,，]/)
+        .map((tag) => tag.trim())
+        .filter(Boolean)
+        .slice(0, 6);
       finish({
-        title: nameInput.value.trim().slice(0, 24) || defaults.title,
-        description: descInput.value.trim().slice(0, 180),
+        title: nameField.input.value.trim().slice(0, 24) || defaults.title,
+        author: authorField.input.value.trim().slice(0, 24) || defaults.author,
+        description: descField.input.value.trim().slice(0, 180),
+        tags: tags.length ? tags : defaults.tags,
       });
+    };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault();
         finish(null);
-      } else if (event.key === 'Enter' && event.target !== descInput) {
+      } else if (event.key === 'Enter' && event.target !== descField.input) {
         event.preventDefault();
         confirm();
       }
@@ -114,7 +142,7 @@ export function askSubmissionInfo(defaults: SubmissionFormDefaults): Promise<Sub
       if (event.target === backdrop) finish(null);
     });
     document.addEventListener('keydown', onKeyDown);
-    nameInput.select();
-    nameInput.focus();
+    nameField.input.select();
+    nameField.input.focus();
   });
 }
