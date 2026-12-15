@@ -8,6 +8,25 @@ export interface CommunityAccessory extends AccessoryEntry {
   issueUrl?: string;
 }
 
-export const COMMUNITY_ACCESSORIES_GENERATED_AT = "2026-12-11T12:14:51.110Z";
+export const COMMUNITY_ACCESSORIES_GENERATED_AT = "2026-12-15T12:15:06.327Z";
 
-export const COMMUNITY_ACCESSORIES: CommunityAccessory[] = [];
+export const COMMUNITY_ACCESSORIES: CommunityAccessory[] = [
+  {
+    "id": "community-issue-3",
+    "slug": "issue-3",
+    "title": "金色项链",
+    "author": "橙虚的猿",
+    "authorUrl": "https://github.com/luckzhangfengbo",
+    "description": "金色项链（圆圈）",
+    "tags": [
+      "搞怪"
+    ],
+    "anchor": "headTop",
+    "offsetX": 0,
+    "offsetY": 0,
+    "scale": 1,
+    "rotation": 0,
+    "sourceUrl": "community-accessories/issue-3/accessory.png",
+    "issueUrl": "https://github.com/luckzhangfengbo/Keyshiba/issues/3"
+  }
+];
