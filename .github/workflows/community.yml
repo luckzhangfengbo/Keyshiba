@@ -7,9 +7,11 @@ on:
 permissions:
   contents: write
   issues: write
+  actions: write
 
 # 多个投稿同时通过时排队处理，避免同时向 master 推送产生冲突。
-# 审核通过的投稿直接归档到 master，由 pages.yml 自动触发广场部署。
+# 审核通过的投稿直接归档到 master。GITHUB_TOKEN 推送的提交不会再触发其他 workflow，
+# 所以每个流程在推送后显式触发 pages.yml 部署广场。
 concurrency:
   group: community-publish
   cancel-in-progress: false
@@ -50,7 +52,14 @@ jobs:
           else
             git commit -m "feat(community): publish submission #${{ github.event.issue.number }}"
             git push origin HEAD:master
+            echo "PUBLISHED=1" >> "$GITHUB_ENV"
           fi
+
+      - name: Deploy workshop site
+        if: env.PUBLISHED == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo ${{ github.repository }} --ref master
 
       - name: Comment and label
         env:
@@ -96,7 +105,14 @@ jobs:
           else
             git commit -m "feat(community): publish accessory #${{ github.event.issue.number }}"
             git push origin HEAD:master
+            echo "PUBLISHED=1" >> "$GITHUB_ENV"
           fi
+
+      - name: Deploy workshop site
+        if: env.PUBLISHED == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo ${{ github.repository }} --ref master
 
       - name: Comment and label
         env:
@@ -142,7 +158,14 @@ jobs:
           else
             git commit -m "feat(community): publish desk #${{ github.event.issue.number }}"
             git push origin HEAD:master
+            echo "PUBLISHED=1" >> "$GITHUB_ENV"
           fi
+
+      - name: Deploy workshop site
+        if: env.PUBLISHED == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo ${{ github.repository }} --ref master
 
       - name: Comment and label
         env:
