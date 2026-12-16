@@ -64,6 +64,70 @@ export function keyboardShapeProfile(shape: DeskKeyboardShape | undefined): Desk
   return KEYBOARD_SHAPE_PROFILES[shape ?? 'classic'] ?? KEYBOARD_SHAPE_PROFILES.classic;
 }
 
+/** 键盘灯光效果预设（2D/3D 双引擎 + 自捏键鼠编辑器共用）。 */
+export type DeskLightingEffect =
+  | 'off'
+  | 'press'
+  | 'rainbow'
+  | 'aurora'
+  | 'leds'
+  | 'neon'
+  | 'bubbles'
+  | 'petals';
+
+export const DESK_LIGHTING_EFFECTS: DeskLightingEffect[] = [
+  'off',
+  'press',
+  'rainbow',
+  'aurora',
+  'leds',
+  'neon',
+  'bubbles',
+  'petals',
+];
+
+/**
+ * 键盘灯光配置：挂在 DeskSkin / DeskLook 上随皮肤走。
+ * - `color` 主色（HEX），press/neon 的光晕色、rainbow 的辅助色、aurora 的第二色。
+ * - `intensity` 强度系数（0.2-1.6），缩放光晕 alpha 与环境光亮度。
+ */
+export interface DeskLighting {
+  effect: DeskLightingEffect;
+  color: string;
+  intensity: number;
+}
+
+export const DEFAULT_LIGHTING_COLOR = '#66e0ff';
+
+/** 白名单清洗灯光配置：字段缺失/非法时整体回退为关闭，保证旧数据零影响。 */
+export function normalizeDeskLighting(raw: unknown): DeskLighting | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Partial<DeskLighting>;
+  if (!DESK_LIGHTING_EFFECTS.includes(obj.effect as DeskLightingEffect)) return undefined;
+  if (obj.effect === 'off') return undefined;
+  const color = typeof obj.color === 'string' && /^#[0-9a-f]{6}$/i.test(obj.color) ? obj.color : DEFAULT_LIGHTING_COLOR;
+  const intensity =
+    typeof obj.intensity === 'number' && Number.isFinite(obj.intensity)
+      ? Math.min(1.6, Math.max(0.2, obj.intensity))
+      : 1;
+  return { effect: obj.effect as DeskLightingEffect, color, intensity };
+}
+
+/** 亚克力立牌：贴一张 PNG 立在键盘角落（复用饰品同款异形抠图）。 */
+export interface DeskStandee {
+  /** 抠图后的透明底 PNG data URL（<=512KB）。 */
+  image: string;
+  /** 画框样式。 */
+  frame: DeskStandeeFrame;
+  /** 摆放侧：左角 / 右角。 */
+  side: 'left' | 'right';
+}
+
+export const DESK_STANDEE_FRAMES = ['none', 'round', 'heart', 'bubble', 'photo'] as const;
+export type DeskStandeeFrame = (typeof DESK_STANDEE_FRAMES)[number];
+
+export const DESK_STANDEE_IMAGE_MAX_LENGTH = 512 * 1024;
+
 export interface DeskKeyboardPalette {
   /** 键帽顶面（mac: finish.top / 非 mac: '#f8f8f5'） */
   capTop: string;
@@ -152,6 +216,10 @@ export interface DeskSkin {
   split?: { cableColor: string };
   /** 同色腕托主色（null = 无腕托） */
   wristRest?: string | null;
+  /** 键盘灯光效果（缺省 = 无灯光，保持内置皮肤与旧存档外观不变） */
+  lighting?: DeskLighting;
+  /** 键盘角落亚克力立牌（缺省 = 无立牌） */
+  standee?: DeskStandee;
   /** 菜单卡片预览色板（键盘网格 / 鼠标网格各一份） */
   kbPreview: string[];
   mousePreview: string[];

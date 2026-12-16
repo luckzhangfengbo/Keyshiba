@@ -11,10 +11,31 @@ import {
   type DeskMatPalette,
   type DeskSkinId,
   type DeskMouseShape,
+  type DeskStandeeFrame,
 } from './deskSkins';
 import { lookFromDeskSkin, shade, type DeskLook } from './customDeskSkins';
 import { paintDeskMatCanvas } from './deskMatMotifs';
 import type { SkinSetDef } from './petOutfits';
+
+/** 立牌图片缓存：同一 data URL 只加载一次，加载完成后回调重绘缩略图。 */
+const standeeImgCache = new Map<string, HTMLImageElement>();
+function getStandeeImage(src: string, onLoad: () => void): HTMLImageElement | null {
+  const cached = standeeImgCache.get(src);
+  if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  const img = new Image();
+  img.onload = onLoad;
+  img.src = src;
+  standeeImgCache.set(src, img);
+  return null;
+}
+
+function hexToRgbThumb(hex: string): [number, number, number] {
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+}
 
 export function roundRect(
   g: CanvasRenderingContext2D,
@@ -309,15 +330,67 @@ export function drawDeskLookThumb(canvas: HTMLCanvasElement, look: DeskLook): vo
   // 鼠标：按 mouseShape 画各自的真实轮廓（不是固定椭圆 + 贴纸），与 2D/3D 引擎一致。
   drawDeskMouseThumb(g, look);
 
-  // 键盘：底壳 + 定位板 + 五排独立键帽。圆角随键盘形态变化，体现真实轮廓差异。
+  // 键盘几何（立牌与键盘共用）
   const kbProfile = keyboardShapeProfile(look.keyboardShape);
-  const shellR = kbProfile.shellRadius * (9 / 6.5);
-  const plateR = kbProfile.plateRadius * (6 / 3.5);
-  const capR = kbProfile.capRadius * (2.4 / 1.8);
   const kx = 112;
   const ky = 50;
   const kw = 340;
   const kh = 128;
+
+  // 亚克力立牌：立在键盘后方左右角，下半截被键盘挡住（与 2D/3D 引擎一致）。
+  if (look.standee) {
+    const img = getStandeeImage(look.standee.image, () => drawDeskLookThumb(canvas, look));
+    const sw = 46;
+    const sh = 76;
+    const sx = look.standee.side === 'left' ? kx + 18 : kx + kw - 18 - sw;
+    const sy = ky - 30;
+    g.save();
+    // 亚克力底座斜面
+    g.fillStyle = 'rgba(255,255,255,0.42)';
+    g.beginPath();
+    g.moveTo(sx + sw * 0.5 - 14, sy + sh);
+    g.lineTo(sx + sw * 0.5 + 14, sy + sh);
+    g.lineTo(sx + sw * 0.5 + 20, sy + sh + 8);
+    g.lineTo(sx + sw * 0.5 - 20, sy + sh + 8);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.62)';
+    g.lineWidth = 1;
+    g.stroke();
+    // 立牌板：透明亚克力质感 + 画框描边
+    g.fillStyle = 'rgba(255,255,255,0.30)';
+    roundRect(g, sx, sy, sw, sh, 8);
+    g.fill();
+    const frameColor: Record<DeskStandeeFrame, string | null> = {
+      none: null,
+      round: 'rgba(255,255,255,0.85)',
+      heart: '#f472b6',
+      bubble: '#38bdf8',
+      photo: '#fefce8',
+    };
+    const fc = frameColor[look.standee.frame];
+    if (fc) {
+      g.strokeStyle = fc;
+      g.lineWidth = look.standee.frame === 'photo' ? 5 : 2.4;
+      roundRect(g, sx + 2, sy + 2, sw - 4, sh - 4, look.standee.frame === 'photo' ? 3 : 7);
+      g.stroke();
+    }
+    if (img) {
+      const pad = look.standee.frame === 'none' ? 3 : look.standee.frame === 'photo' ? 8 : 5;
+      const boxW = sw - pad * 2;
+      const boxH = sh - pad * 2;
+      const scale = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight);
+      const iw = img.naturalWidth * scale;
+      const ih = img.naturalHeight * scale;
+      g.drawImage(img, sx + (sw - iw) / 2, sy + (sh - ih) / 2, iw, ih);
+    }
+    g.restore();
+  }
+
+  // 键盘：底壳 + 定位板 + 五排独立键帽。圆角随键盘形态变化，体现真实轮廓差异。
+  const shellR = kbProfile.shellRadius * (9 / 6.5);
+  const plateR = kbProfile.plateRadius * (6 / 3.5);
+  const capR = kbProfile.capRadius * (2.4 / 1.8);
   g.fillStyle = 'rgba(0,0,0,0.18)';
   roundRect(g, kx + 2, ky + 6, kw, kh, shellR);
   g.fill();
@@ -384,6 +457,70 @@ export function drawDeskLookThumb(canvas: HTMLCanvasElement, look: DeskLook): vo
     }
   }
   g.restore();
+
+  // 灯光效果示意（静态快照）：极光光带 / 灯串 / 霓虹描边 / 敲击光斑 / 粒子。
+  if (look.lighting && look.lighting.effect !== 'off') {
+    const lt = look.lighting;
+    const tint = lt.color;
+    const alpha = 0.5 * Math.min(1.3, lt.intensity);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    if (lt.effect === 'aurora') {
+      const wave = g.createLinearGradient(kx + 10, ky, kx + kw - 10, ky + kh);
+      wave.addColorStop(0, 'rgba(56, 224, 200, 0)');
+      wave.addColorStop(0.5, `rgba(56, 224, 200, ${0.24 * lt.intensity})`);
+      wave.addColorStop(1, 'rgba(56, 224, 200, 0)');
+      g.fillStyle = wave;
+      roundRect(g, kx + 6, ky + 6, kw - 12, kh - 12, plateR);
+      g.fill();
+    } else if (lt.effect === 'leds') {
+      const count = 11;
+      for (let i = 0; i < count; i += 1) {
+        const lx = kx + 16 + ((kw - 32) * i) / (count - 1);
+        const ly = ky + kh - 7;
+        const breathe = 0.5 + 0.5 * Math.sin(i * 0.55 + 1.2);
+        g.globalAlpha = (0.3 + 0.6 * breathe) * Math.min(1.2, lt.intensity);
+        g.fillStyle = tint;
+        g.beginPath();
+        g.arc(lx, ly, 2.4, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    } else if (lt.effect === 'neon') {
+      g.strokeStyle = tint;
+      g.lineWidth = 2;
+      g.globalAlpha = 0.8;
+      roundRect(g, kx + 1.5, ky + 1.5, kw - 3, kh - 3, shellR);
+      g.stroke();
+      g.globalAlpha = 0.4;
+      g.fillStyle = tint;
+      g.beginPath();
+      g.ellipse(kx + kw / 2, ky + kh + 8, kw * 0.42, 9, 0, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 1;
+    } else if (lt.effect === 'bubbles' || lt.effect === 'petals') {
+      g.fillStyle = tint;
+      for (const [bx, by, r] of [[kx + 60, ky + 8, 3.2], [kx + 250, ky - 6, 2.6], [kx + 400, ky + 18, 3.6]] as const) {
+        g.globalAlpha = 0.5;
+        g.beginPath();
+        g.arc(bx, by, r, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+    if (lt.effect !== 'bubbles' && lt.effect !== 'petals') {
+      // 敲击光斑示意：亮起一枚键
+      const hx = kx + kw * 0.62;
+      const hy = ky + kh * 0.55;
+      const grad = g.createRadialGradient(hx, hy, 0, hx, hy, 34);
+      const rgb = hexToRgbThumb(tint);
+      grad.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`);
+      grad.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+      g.fillStyle = grad;
+      g.fillRect(hx - 34, hy - 34, 68, 68);
+    }
+    g.restore();
+  }
 
   // 分体缝隙 + 螺旋航空线：画在键帽之上，确保可见（此前画在键帽下面被完全盖住）。
   if (look.split) {

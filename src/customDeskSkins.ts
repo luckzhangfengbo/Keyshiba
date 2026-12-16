@@ -2,15 +2,21 @@
 
 import {
   DESK_SKIN_ORDER,
+  DESK_STANDEE_FRAMES,
+  DESK_STANDEE_IMAGE_MAX_LENGTH,
   deskSkins,
   isDeskSkinId,
+  normalizeDeskLighting,
   registerDeskSkin,
   unregisterDeskSkin,
+  type DeskLighting,
   type DeskMatMotif,
   type DeskMatPalette,
   type DeskMouseShape,
   type DeskKeyboardShape,
   type DeskSkin,
+  type DeskStandee,
+  type DeskStandeeFrame,
 } from './deskSkins.ts';
 import { primeDeskArt } from './deskMatMotifs.ts';
 
@@ -57,7 +63,18 @@ export interface DeskLook {
   wristRest: boolean;
   /** 自己上传的桌垫图案（data URL，随 .kspet 与本机保存）。 */
   artImage?: string;
+  /** 键盘灯光效果（缺省 = 无灯光）。 */
+  lighting?: DeskLighting;
+  /** 键盘角落亚克力立牌（data URL 图案 + 画框 + 摆放侧）。 */
+  standee?: DeskStandee;
 }
+
+export {
+  DESK_STANDEE_FRAMES,
+  DESK_STANDEE_IMAGE_MAX_LENGTH,
+  type DeskStandee,
+  type DeskStandeeFrame,
+} from './deskSkins.ts';
 
 export interface CustomDeskRecord {
   id: string;
@@ -150,7 +167,26 @@ export function sanitizeLook(raw: Partial<DeskLook> | undefined | null): DeskLoo
       typeof art === 'string' && art.length <= DESK_ART_IMAGE_MAX_LENGTH && /^data:image\/(png|jpeg|webp);base64,/.test(art)
         ? art
         : undefined,
+    lighting: normalizeDeskLighting(raw?.lighting),
+    standee: sanitizeStandee(raw?.standee),
   };
+}
+
+function sanitizeStandee(raw: unknown): DeskStandee | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Partial<DeskStandee>;
+  const image =
+    typeof obj.image === 'string' &&
+    obj.image.length <= DESK_STANDEE_IMAGE_MAX_LENGTH &&
+    /^data:image\/png;base64,/.test(obj.image)
+      ? obj.image
+      : undefined;
+  if (!image) return undefined;
+  const frame = DESK_STANDEE_FRAMES.includes(obj.frame as DeskStandeeFrame)
+    ? (obj.frame as DeskStandeeFrame)
+    : 'none';
+  const side: 'left' | 'right' = obj.side === 'left' ? 'left' : 'right';
+  return { image, frame, side };
 }
 
 /** 把内置 DeskSkin 转成 8 色参考模型，供卡片预览和“以这套为基础改”使用。 */
@@ -172,6 +208,7 @@ export function lookFromDeskSkin(id: string): DeskLook {
     split: Boolean(skin.split),
     wristRest: Boolean(skin.wristRest),
     artImage: skin.mat?.artImage,
+    lighting: skin.lighting,
   });
 }
 
@@ -229,6 +266,8 @@ export function buildDeskSkinFromRecord(record: CustomDeskRecord): DeskSkin {
     mat,
     ...(look.split ? { split: { cableColor: look.accent } } : {}),
     wristRest: look.wristRest ? look.deck : null,
+    ...(look.lighting ? { lighting: look.lighting } : {}),
+    ...(look.standee ? { standee: look.standee } : {}),
     kbPreview: [look.base, look.deck, look.key, look.accent],
     mousePreview: [look.mouseBody, look.mouseBorder, look.wheel, look.accent],
   };

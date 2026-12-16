@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import {
   deskSkins,
+  normalizeDeskLighting,
   resolveKeyboardPalette,
   resolveMousePalette,
   resolveDeskSkin,
   keyboardShapeProfile,
+  type DeskLighting,
   type DeskSkin,
   type DeskMouseShape,
   type DeskSkinId,
@@ -343,6 +345,82 @@ interface KeyAtlasData {
 
 const keyAtlasCache = new Map<string, KeyAtlasData>();
 const miscTextureCache = new Map<string, THREE.CanvasTexture>();
+
+/** 键盘灯光漂浮粒子（气泡/花瓣）3D 精灵：位置由出生时间参数化推算。 */
+interface LightParticle3D {
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  bornAt: number;
+  life: number;
+  x0: number;
+  z0: number;
+  rise: number;
+  swayAmp: number;
+  swayFreq: number;
+  phase: number;
+  spin: number;
+}
+
+function hslToRgb01(h: number, s: number, l: number): [number, number, number] {
+  const f = (n: number): number => {
+    const k = (n + h * 12) % 12;
+    const a = s * Math.min(l, 1 - l);
+    return Math.max(0, Math.min(255, Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))))) / 255;
+  };
+  return [f(0), f(8), f(4)];
+}
+
+function hexToRgb01(hex: string): [number, number, number] {
+  return [
+    parseInt(hex.slice(1, 3), 16) / 255,
+    parseInt(hex.slice(3, 5), 16) / 255,
+    parseInt(hex.slice(5, 7), 16) / 255,
+  ];
+}
+
+/** 气泡精灵：描边圆环 + 高光点，配 AdditiveBlending。 */
+function makeBubbleSpriteTexture(colorHex: string): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 64;
+  cv.height = 64;
+  const g = cv.getContext('2d');
+  if (g) {
+    const [r, gn, b] = hexToRgb01(colorHex).map((v) => Math.round(v * 255));
+    g.strokeStyle = `rgba(${r},${gn},${b},0.9)`;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(32, 32, 24, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.beginPath();
+    g.arc(23, 23, 6, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 花瓣精灵：柔和实心椭圆。 */
+function makePetalSpriteTexture(colorHex: string): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 64;
+  cv.height = 64;
+  const g = cv.getContext('2d');
+  if (g) {
+    const [r, gn, b] = hexToRgb01(colorHex).map((v) => Math.round(v * 255));
+    g.fillStyle = `rgba(${r},${gn},${b},0.92)`;
+    g.beginPath();
+    g.ellipse(32, 32, 26, 16, -0.5, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.beginPath();
+    g.ellipse(27, 27, 10, 5, -0.6, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 /**
  * Packs all unique keycap legends for a layout + orientation into ONE compact CanvasTexture atlas
@@ -847,6 +925,18 @@ export class KeyboardAndMouse3D {
   private topTintAttr: THREE.InstancedBufferAttribute | null = null;
   private topTintArray: Float32Array | null = null;
   private boardDisposables: Array<{ dispose(): void }> = [];
+
+  // ---------- 键盘灯光效果（工坊自捏键鼠 lighting 驱动，off 时全部为 null） ----------
+  private lighting: DeskLighting | null = null;
+  private lightParticles: LightParticle3D[] = [];
+  private lightParticleNextAt = 0;
+  private ledInst: THREE.InstancedMesh | null = null;
+  private ledGeo: THREE.SphereGeometry | null = null;
+  private ledMat: THREE.MeshBasicMaterial | null = null;
+  private neonUnderMat: THREE.MeshBasicMaterial | null = null;
+  private standeeMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  private standeeMat: THREE.MeshBasicMaterial | null = null;
+  private readonly lightTmpCol = new THREE.Color();
 
   private layoutId: KeyboardLayoutId = '65';
   private orientation: KeyboardOrientation = 'cat';
@@ -2354,6 +2444,8 @@ export class KeyboardAndMouse3D {
     const split = skin.split;
     // 键盘外壳形态：只改圆角与板厚这类纯视觉量，不动键位/命中检测。
     const kbShape = keyboardShapeProfile(skin.keyboardShape);
+    // 灯光效果随皮肤走（off/缺省 = null，update 里零开销）
+    this.lighting = normalizeDeskLighting(skin.lighting) ?? null;
     const gapG = split ? 0.14 : 0;
     const splitU = split ? Math.floor(layout.totalUnits * 0.62) : -1;
     const splitX = split ? (splitU - layout.totalUnits * 0.5) * U : 0;
@@ -2565,8 +2657,223 @@ export class KeyboardAndMouse3D {
     this.boardGroup.add(this.privacyPlate);
 
     this.refreshDeskMatAndWrist(skin, W + gapG, D);
+    this.rebuildLightingProps(W, D);
+    this.rebuildStandeeProp(W, D);
     this.deskGroup.updateMatrixWorld(false);
     this.boardGroup.updateMatrixWorld(false);
+  }
+
+  /** 亚克力立牌：贴一张透明底 PNG 立在键盘左右角（3D 精灵板 + 亚克力底座）。 */
+  private rebuildStandeeProp(W: number, D: number): void {
+    this.standeeMesh = null;
+    this.standeeMat = null;
+    const standee = resolveDeskSkin(this.keyboardSkinId).standee;
+    if (!standee) return;
+    const mat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const tex = new THREE.TextureLoader().load(standee.image, () => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      const image = tex.image as HTMLImageElement | undefined;
+      if (this.standeeMesh && image && image.naturalWidth > 0) {
+        const h = 0.46;
+        const aspect = image.naturalWidth / image.naturalHeight;
+        this.standeeMesh.scale.set(Math.max(0.12, Math.min(0.62, h * aspect)), h, 1);
+      }
+    });
+    mat.map = tex;
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const mesh = new THREE.Mesh(geo, mat);
+    const h0 = 0.46;
+    mesh.scale.set(0.34, h0, 1);
+    const x = standee.side === 'left' ? -W * 0.26 : W * 0.26;
+    mesh.position.set(x, this.boardH + h0 * 0.42, -D / 2 + 0.075);
+    mesh.renderOrder = 20;
+    // 亚克力底座斜面（落在托板上沿）
+    const baseGeo = makeRoundedSlabGeo(0.15, 0.075, 0.014, 0.02, this.boardH + 0.008);
+    const baseMat = new THREE.MeshBasicMaterial({
+      color: '#dbe4ea',
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
+    const base = new THREE.Mesh(baseGeo, baseMat);
+    base.position.set(x, 0, -D / 2 + 0.14);
+    base.renderOrder = 19;
+    this.boardDisposables.push(tex, mat, geo, baseGeo, baseMat);
+    this.boardGroup.add(mesh, base);
+    this.standeeMesh = mesh;
+    this.standeeMat = mat;
+  }
+
+  /** 灯光效果道具：霓虹底光 / 前缘灯珠 / 漂浮粒子池，随皮肤重建（off 时全部清空）。 */
+  private rebuildLightingProps(W: number, D: number): void {
+    // boardGroup 已被 rebuildBoard 清空重建，这里只重置引用与池
+    this.lightParticles.length = 0;
+    this.lightParticleNextAt = 0;
+    this.ledInst = null;
+    this.ledGeo = null;
+    this.ledMat = null;
+    this.neonUnderMat = null;
+    const lighting = this.lighting;
+    if (!lighting) return;
+
+    if (lighting.effect === 'neon') {
+      // 键盘四周地面泛光：略大于底座的加色混合平面
+      const geo = new THREE.PlaneGeometry(W * 1.18, D * 1.3);
+      this.neonUnderMat = new THREE.MeshBasicMaterial({
+        color: lighting.color,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const under = new THREE.Mesh(geo, this.neonUnderMat);
+      under.rotation.x = -Math.PI / 2;
+      under.position.set(0, 0.004, 0.02);
+      under.renderOrder = 1;
+      this.boardDisposables.push(geo, this.neonUnderMat);
+      this.boardGroup.add(under);
+    }
+
+    if (lighting.effect === 'leds') {
+      // 前缘一排灯珠：球体 InstancedMesh，颜色逐帧呼吸
+      const count = 18;
+      this.ledGeo = new THREE.SphereGeometry(0.011, 10, 8);
+      this.ledMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+      this.ledInst = new THREE.InstancedMesh(this.ledGeo, this.ledMat, count);
+      this.ledInst.frustumCulled = false;
+      this.boardDisposables.push(this.ledGeo, this.ledMat, this.ledInst);
+      const span = W / 2 - 0.09;
+      const y = this.boardH * 0.55;
+      const z = D / 2 - 0.012;
+      for (let i = 0; i < count; i += 1) {
+        const x = -span + (span * 2 * i) / (count - 1);
+        this.tmpPos.set(x, y, z);
+        this.tmpScale.setScalar(1);
+        this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        this.ledInst.setMatrixAt(i, this.tmpMat);
+        this.ledInst.setColorAt(i, this.lightTmpCol.set('#ffffff'));
+      }
+      this.ledInst.instanceMatrix.needsUpdate = true;
+      if (this.ledInst.instanceColor) this.ledInst.instanceColor.needsUpdate = true;
+      this.boardGroup.add(this.ledInst);
+    }
+
+    if (lighting.effect === 'bubbles' || lighting.effect === 'petals') {
+      const isBubbles = lighting.effect === 'bubbles';
+      const tex = isBubbles ? makeBubbleSpriteTexture(lighting.color) : makePetalSpriteTexture(lighting.color);
+      const geo = new THREE.PlaneGeometry(0.075, 0.075);
+      this.boardDisposables.push(tex, geo);
+      for (let i = 0; i < 22; i += 1) {
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          blending: isBubbles ? THREE.AdditiveBlending : THREE.NormalBlending,
+        });
+        this.boardDisposables.push(mat);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.visible = false;
+        mesh.renderOrder = 25;
+        this.boardGroup.add(mesh);
+        this.lightParticles.push({
+          mesh,
+          bornAt: -1,
+          life: (isBubbles ? 3.2 : 4.8) + Math.random() * 1.6,
+          x0: 0,
+          z0: 0,
+          rise: isBubbles ? 0.09 + Math.random() * 0.06 : -(0.05 + Math.random() * 0.04),
+          swayAmp: 0.03 + Math.random() * 0.05,
+          swayFreq: 0.8 + Math.random() * 1.1,
+          phase: Math.random() * Math.PI * 2,
+          spin: Math.random() * Math.PI * 2,
+        });
+      }
+    }
+  }
+
+  /** 每帧更新键盘灯光：霓虹呼吸 / 灯珠明灭 / 粒子漂浮 / 极光逐键染色。 */
+  private updateKeyboardLighting(nowMs: number): void {
+    const lighting = this.lighting;
+    if (!lighting) return;
+    const k = Math.min(1.3, lighting.intensity);
+    const t = nowMs * 0.001;
+
+    if (this.neonUnderMat) {
+      this.neonUnderMat.opacity = (0.14 + 0.1 * (0.5 + 0.5 * Math.sin(t * 2.6))) * k;
+    }
+
+    if (this.ledInst && this.ledMat) {
+      const [r, gn, b] = hexToRgb01(lighting.color);
+      const count = this.ledInst.count;
+      for (let i = 0; i < count; i += 1) {
+        const breathe = 0.5 + 0.5 * Math.sin(t * 2.2 * k + i * 0.55);
+        const a = (0.25 + 0.75 * breathe) * k;
+        this.lightTmpCol.setRGB(
+          Math.min(1, 0.35 + r * a + 0.35 * a),
+          Math.min(1, 0.35 + gn * a + 0.35 * a),
+          Math.min(1, 0.35 + b * a + 0.35 * a),
+        );
+        this.ledInst.setColorAt(i, this.lightTmpCol);
+      }
+      if (this.ledInst.instanceColor) this.ledInst.instanceColor.needsUpdate = true;
+    }
+
+    if (this.lightParticles.length) {
+      const spawnEvery = lighting.effect === 'bubbles' ? 0.28 : 0.36;
+      if (t >= this.lightParticleNextAt) {
+        this.lightParticleNextAt = t + spawnEvery * (0.65 + Math.random() * 0.7);
+        const slot = this.lightParticles.find((p) => p.bornAt < 0 || t - p.bornAt >= p.life);
+        if (slot) {
+          slot.bornAt = t;
+          slot.life = (lighting.effect === 'bubbles' ? 3.0 : 4.6) + Math.random() * 1.6;
+          slot.x0 = (Math.random() * 2 - 1) * this.boardWidth * 0.38;
+          slot.z0 = (Math.random() * 2 - 1) * 0.09;
+        }
+      }
+      const baseY = this.boardH + this.capH + 0.012;
+      for (const p of this.lightParticles) {
+        if (p.bornAt < 0) continue;
+        const age = (t - p.bornAt) / p.life;
+        if (age >= 1) {
+          p.bornAt = -1;
+          p.mesh.visible = false;
+          continue;
+        }
+        const x = p.x0 + Math.sin(t * p.swayFreq + p.phase) * p.swayAmp;
+        const y = baseY + p.rise * (t - p.bornAt) * (lighting.effect === 'bubbles' ? 1 : 1) + (lighting.effect === 'petals' ? -0.02 : 0);
+        const z = p.z0;
+        p.mesh.position.set(x, y, z);
+        p.mesh.rotation.z = p.spin + t * 0.7;
+        p.mesh.material.opacity = Math.sin(Math.PI * age) * 0.75 * Math.min(1.2, lighting.intensity);
+        p.mesh.visible = p.mesh.material.opacity > 0.01;
+      }
+    }
+
+    // 极光涟漪：逐键染色（白色→青紫光带），敲击中的键交给按压高亮
+    if (lighting.effect === 'aurora' && this.topTintArray && this.topTintAttr && this.keysByIndex.length) {
+      const arr = this.topTintArray;
+      const halfW = this.boardWidth * 0.5;
+      for (const key of this.keysByIndex) {
+        if (this.activeKeys.has(key)) continue;
+        const uFrac = Math.max(0, Math.min(1, key.x / halfW * 0.5 + 0.5));
+        const hue = ((170 + Math.sin(t * 0.5 + key.z * 2.4) * 46 + 360) % 360) / 360;
+        const [r, gn, b] = hslToRgb01(hue, 0.72, 0.6);
+        const wave = 0.5 + 0.5 * Math.sin(t * 1.7 - uFrac * 5.2 + key.z * 1.6);
+        const w = (0.06 + 0.26 * wave) * k;
+        const off = key.index * 3;
+        arr[off] = 1 - (1 - r) * w;
+        arr[off + 1] = 1 - (1 - gn) * w;
+        arr[off + 2] = 1 - (1 - b) * w;
+      }
+      this.topTintAttr.needsUpdate = true;
+    }
   }
 
   /** 主题桌垫（CanvasTexture 平面）+ 同色腕托，随皮肤与布局尺寸重建。 */
@@ -2847,7 +3154,31 @@ export class KeyboardAndMouse3D {
         this.topInstanced.setMatrixAt(k.index, this.tmpMat);
         matrixDirty = true;
 
-        this.tmpCol.copy(this.whiteColor).lerp(this.hitColor, k.glow * 0.90);
+        // 灯光效果：按压高亮色随预设变化（彩虹按键位取色相 / 极光随时间漂移 / 其余用主色）
+        if (this.lighting) {
+          const lc = this.lighting;
+          const uFrac = Math.max(0, Math.min(1, ((k.x / (this.boardWidth * 0.5)) * 0.5 + 0.5)));
+          if (lc.effect === 'rainbow') {
+            const [r, gn, b] = hslToRgb01(
+              ((uFrac * 320 + performance.now() * 0.006 * lc.intensity) % 360) / 360,
+              0.85,
+              0.62,
+            );
+            this.lightTmpCol.setRGB(r, gn, b);
+          } else if (lc.effect === 'aurora') {
+            const [r, gn, b] = hslToRgb01(
+              ((160 + Math.sin(performance.now() * 0.0004 * lc.intensity) * 50 + 360) % 360) / 360,
+              0.78,
+              0.6,
+            );
+            this.lightTmpCol.setRGB(r, gn, b);
+          } else {
+            this.lightTmpCol.set(lc.color);
+          }
+          this.tmpCol.copy(this.whiteColor).lerp(this.lightTmpCol, k.glow * 0.90 * Math.min(1.25, lc.intensity));
+        } else {
+          this.tmpCol.copy(this.whiteColor).lerp(this.hitColor, k.glow * 0.90);
+        }
         const off = k.index * 3;
         this.topTintArray[off] = this.tmpCol.r;
         this.topTintArray[off + 1] = this.tmpCol.g;
@@ -2862,6 +3193,11 @@ export class KeyboardAndMouse3D {
       if (tintDirty) {
         this.topTintAttr.needsUpdate = true;
       }
+    }
+
+    // 键盘灯光：霓虹呼吸 / 灯珠明灭 / 漂浮粒子 / 极光逐键染色（off 时零开销）
+    if (this.lighting) {
+      this.updateKeyboardLighting(performance.now());
     }
 
     if (this.privacyPlate) {

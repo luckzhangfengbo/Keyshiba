@@ -699,7 +699,10 @@ const EN: Record<string, string> = {
   '自捏饰品会跟着这只猫写进投稿包和 .kspet，可以分享给别人。':
     'Custom stickers are written into the pack and .kspet with this cat, ready to share.',
   '键盘广场': 'Keyboard plaza',
-  '4 · 投稿键鼠': '4 · Publish the keyboard set',
+  '4 · 自捏键鼠': '4 · Desk craft',
+  '「自捏键鼠」编辑器里除配色/桌垫/分体外，还能加灯光效果（敲击亮起、彩虹打字机、极光涟漪、灯串、霓虹、气泡/花瓣）和亚克力立牌。':
+    'In the Desk craft editor, beyond colors / desk mat / split layout, you can add lighting effects (press glow, rainbow typewriter, aurora ripple, LED string, neon, floating bubbles / petals) and an acrylic standee.',
+  '5 · 投稿键鼠': '5 · Publish the keyboard set',
   '想分享就走键鼠独立投稿：在「自捏键鼠」编辑器点「投稿这套」，下载 zip 并在打开的表单里提交；通过后进键盘广场（与宠物分开审核）。':
     'To share, use the separate keyboard track: click Submit this set in the Desk craft editor, download the zip and submit it in the form that opens; approved sets land in the Keyboard Plaza (reviewed separately from pets).',
   '键盘广场指南': 'Keyboard plaza guide',

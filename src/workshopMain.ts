@@ -22,8 +22,9 @@ import { WORKSHOP_PRESETS } from './workshopPresets';
 import { COMMUNITY_PRESETS } from './communityIndex';
 import { AccessoryLayer, type AccessoryScreenAdapter } from './workshopAccessories';
 import { createActionTrial } from './workshopActions';
-import { DESK_SKIN_ORDER, deskSkins, normalizeDeskSkinId, type DeskKeyboardShape, type DeskMatMotif, type DeskMouseShape, type DeskSkinId } from './deskSkins';
+import { DESK_LIGHTING_EFFECTS, DEFAULT_LIGHTING_COLOR, DESK_SKIN_ORDER, DESK_STANDEE_FRAMES, deskSkins, normalizeDeskSkinId, type DeskKeyboardShape, type DeskLighting, type DeskLightingEffect, type DeskMatMotif, type DeskMouseShape, type DeskSkinId, type DeskStandeeFrame } from './deskSkins';
 import { primeDeskArt } from './deskMatMotifs';
+import { cutWhiteBackground } from './imageCutout';
 import { disposeCatThumbs, observeCatThumb, requestCatThumb, waitStickerImages } from './workshopCards';
 import { drawDeskLookThumb, drawDeskSkinThumb } from './skinSetThumb';
 import {
@@ -2241,6 +2242,59 @@ function readDeskArt(file: File, done: (dataUrl: string) => void): void {
   reader.readAsDataURL(file);
 }
 
+/**
+ * 读取亚克力立牌图：最长边压到 300、自动去白底（四边泛洪抠图），
+ * 导出透明底 PNG 并控制 <=512KB（sanitizeStandee 只收 PNG data URL）。
+ */
+function readStandeeArt(file: File, done: (dataUrl: string) => void): void {
+  if (file.size > 8 * 1024 * 1024) {
+    toast('图片太大了（上限 8 MB）');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onerror = () => toast('读取图片失败');
+  reader.onload = () => {
+    const img = new Image();
+    img.onerror = () => toast('这张图片没法解析');
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+      const longest = Math.max(img.naturalWidth, img.naturalHeight);
+      const scale = Math.min(1, 300 / longest);
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      // 与自制饰品同款异形抠图：只吃掉与边缘连通的近白像素，主体内的高光不受影响
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      cutWhiteBackground(data);
+      ctx.putImageData(data, 0, 0);
+      let dataUrl = canvas.toDataURL('image/png');
+      // 仍超限时按比例缩边重抠（PNG 无质量参数，只能缩尺寸）
+      let maxSide = 300;
+      for (let attempt = 0; attempt < 4 && dataUrl.length > 512 * 1024; attempt += 1) {
+        maxSide = Math.round(maxSide * 0.78);
+        const s = Math.min(1, maxSide / longest);
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * s));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * s));
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const retry = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        cutWhiteBackground(retry);
+        ctx.putImageData(retry, 0, 0);
+        dataUrl = canvas.toDataURL('image/png');
+      }
+      if (dataUrl.length > 512 * 1024) {
+        toast('图片太复杂，立牌已跳过');
+        return;
+      }
+      done(dataUrl);
+    };
+    img.src = String(reader.result ?? '');
+  };
+  reader.readAsDataURL(file);
+}
+
 function buildDeskEditor(): { root: HTMLElement; open: () => void } {
   const root = document.createElement('section');
   root.className = 'ws-desk-editor';
@@ -2484,6 +2538,95 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
   inkLabel.append(ink, inkText);
   colorGrid.appendChild(inkLabel);
 
+  // —— 灯光效果：敲击发光 + 环境光效，随皮肤保存 / 导出 / 投稿 ——
+  const lightGroup = document.createElement('div');
+  lightGroup.className = 'ws-desk-editor-group';
+  const lightTitle = document.createElement('span');
+  lightTitle.className = 'ws-desk-editor-group-title';
+  lightTitle.textContent = '灯光效果';
+  lightGroup.appendChild(lightTitle);
+
+  const lightRow = document.createElement('div');
+  lightRow.className = 'ws-desk-editor-seg';
+  const LIGHT_LABELS: Record<DeskLightingEffect, string> = {
+    off: '关闭',
+    press: '敲击亮起',
+    rainbow: '彩虹打字机',
+    aurora: '极光涟漪',
+    leds: '暖光彩灯串',
+    neon: '赛博霓虹',
+    bubbles: '漂浮气泡',
+    petals: '漂浮花瓣',
+  };
+  const lightButtons = new Map<DeskLightingEffect, HTMLButtonElement>();
+  const setLighting = (patch: Partial<DeskLighting>): void => {
+    setLook({
+      ...look,
+      lighting: {
+        effect: patch.effect ?? look.lighting?.effect ?? 'press',
+        color: patch.color ?? look.lighting?.color ?? DEFAULT_LIGHTING_COLOR,
+        intensity: patch.intensity ?? look.lighting?.intensity ?? 1,
+      },
+    });
+  };
+  for (const effect of DESK_LIGHTING_EFFECTS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ws-desk-editor-seg-btn';
+    btn.textContent = LIGHT_LABELS[effect];
+    btn.addEventListener('click', () => {
+      setLighting({ effect });
+      syncLightControls();
+      refresh();
+    });
+    lightButtons.set(effect, btn);
+    lightRow.appendChild(btn);
+  }
+  const lightTune = document.createElement('div');
+  lightTune.className = 'ws-desk-editor-toggles';
+  const lightColorLabel = document.createElement('label');
+  lightColorLabel.className = 'ws-desk-editor-color';
+  const lightColor = document.createElement('input');
+  lightColor.type = 'color';
+  lightColor.value = look.lighting?.color ?? DEFAULT_LIGHTING_COLOR;
+  lightColor.setAttribute('aria-label', '灯光主色');
+  lightColor.addEventListener('input', () => {
+    setLighting({ color: lightColor.value });
+    refresh();
+  });
+  const lightColorText = document.createElement('span');
+  lightColorText.textContent = '灯光主色';
+  lightColorLabel.append(lightColor, lightColorText);
+  const intensityLabel = document.createElement('label');
+  intensityLabel.className = 'ws-desk-editor-color ws-desk-editor-ink';
+  const intensity = document.createElement('input');
+  intensity.type = 'range';
+  intensity.min = '0.2';
+  intensity.max = '1.6';
+  intensity.step = '0.05';
+  intensity.value = String(look.lighting?.intensity ?? 1);
+  intensity.setAttribute('aria-label', '灯光亮度');
+  intensity.addEventListener('input', () => {
+    setLighting({ intensity: Number(intensity.value) });
+    refresh();
+  });
+  const intensityText = document.createElement('span');
+  intensityText.textContent = '亮度';
+  intensityLabel.append(intensity, intensityText);
+  lightTune.append(lightColorLabel, intensityLabel);
+  lightGroup.append(lightRow, lightTune);
+  controls.appendChild(lightGroup);
+
+  const syncLightControls = (): void => {
+    const effect = look.lighting?.effect ?? 'off';
+    for (const [key, btn] of lightButtons) btn.classList.toggle('active', key === effect);
+    lightColor.value = look.lighting?.color ?? DEFAULT_LIGHTING_COLOR;
+    intensity.value = String(look.lighting?.intensity ?? 1);
+    const off = effect === 'off';
+    lightColor.disabled = off;
+    intensity.disabled = off;
+  };
+
   // —— 自上传桌垫图案：醒目的拖拽/点击上传区 ——
   const artGroup = document.createElement('div');
   artGroup.className = 'ws-desk-editor-group';
@@ -2533,6 +2676,113 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
   artGroup.append(artDrop, artInput, artClear);
   controls.appendChild(artGroup);
 
+  // —— 亚克力立牌：贴一张透明底 PNG 立在键盘左右角（自动去白底抠图） ——
+  const standeeGroup = document.createElement('div');
+  standeeGroup.className = 'ws-desk-editor-group';
+  const standeeTitle = document.createElement('span');
+  standeeTitle.className = 'ws-desk-editor-group-title';
+  standeeTitle.textContent = '亚克力立牌';
+  standeeGroup.appendChild(standeeTitle);
+
+  const standeeDrop = document.createElement('button');
+  standeeDrop.type = 'button';
+  standeeDrop.className = 'ws-art-drop';
+  standeeDrop.innerHTML = '<span class="ws-art-drop-ico">＋</span><span class="ws-art-drop-text"><span class="ws-art-drop-main">点击选择 PNG，或拖到这里</span><span class="ws-art-drop-sub">自动去白底抠图 · 立在键盘角落，可随时清除</span></span>';
+  const standeeInput = document.createElement('input');
+  standeeInput.type = 'file';
+  standeeInput.accept = 'image/png,image/jpeg,image/webp';
+  standeeInput.hidden = true;
+  const standeeClear = document.createElement('button');
+  standeeClear.type = 'button';
+  standeeClear.className = 'ws-btn ws-btn-ghost ws-art-clear';
+  standeeClear.textContent = '清除立牌';
+  standeeClear.hidden = true;
+  const setStandee = (image: string | undefined): void => {
+    setLook({
+      ...look,
+      standee: image
+        ? { image, frame: look.standee?.frame ?? 'none', side: look.standee?.side ?? 'right' }
+        : undefined,
+    });
+    standeeClear.hidden = !image;
+    standeeDrop.classList.toggle('has-art', Boolean(image));
+    refresh();
+  };
+  standeeDrop.addEventListener('click', () => standeeInput.click());
+  standeeDrop.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    standeeDrop.classList.add('is-over');
+  });
+  standeeDrop.addEventListener('dragleave', () => standeeDrop.classList.remove('is-over'));
+  standeeDrop.addEventListener('drop', (event) => {
+    event.preventDefault();
+    standeeDrop.classList.remove('is-over');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) readStandeeArt(file, setStandee);
+  });
+  standeeInput.addEventListener('change', () => {
+    const file = standeeInput.files?.[0];
+    standeeInput.value = '';
+    if (file) readStandeeArt(file, setStandee);
+  });
+  standeeClear.addEventListener('click', () => setStandee(undefined));
+
+  const standeeFrameRow = document.createElement('div');
+  standeeFrameRow.className = 'ws-desk-editor-seg';
+  const STANDEE_FRAME_LABELS: Record<DeskStandeeFrame, string> = {
+    none: '无框',
+    round: '圆角框',
+    heart: '爱心框',
+    bubble: '气泡框',
+    photo: '相片框',
+  };
+  const standeeFrameButtons = new Map<DeskStandeeFrame, HTMLButtonElement>();
+  for (const frame of DESK_STANDEE_FRAMES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ws-desk-editor-seg-btn';
+    btn.textContent = STANDEE_FRAME_LABELS[frame];
+    btn.addEventListener('click', () => {
+      if (!look.standee) return;
+      setLook({ ...look, standee: { ...look.standee, frame } });
+      syncStandeeControls();
+      refresh();
+    });
+    standeeFrameButtons.set(frame, btn);
+    standeeFrameRow.appendChild(btn);
+  }
+  const standeeSideRow = document.createElement('div');
+  standeeSideRow.className = 'ws-desk-editor-seg';
+  const standeeSideButtons = new Map<'left' | 'right', HTMLButtonElement>();
+  for (const side of ['left', 'right'] as const) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ws-desk-editor-seg-btn';
+    btn.textContent = side === 'left' ? '左角' : '右角';
+    btn.addEventListener('click', () => {
+      if (!look.standee) return;
+      setLook({ ...look, standee: { ...look.standee, side } });
+      syncStandeeControls();
+      refresh();
+    });
+    standeeSideButtons.set(side, btn);
+    standeeSideRow.appendChild(btn);
+  }
+  const syncStandeeControls = (): void => {
+    standeeClear.hidden = !look.standee;
+    standeeDrop.classList.toggle('has-art', Boolean(look.standee));
+    for (const [key, btn] of standeeFrameButtons) {
+      btn.classList.toggle('active', look.standee?.frame === key);
+      btn.disabled = !look.standee;
+    }
+    for (const [key, btn] of standeeSideButtons) {
+      btn.classList.toggle('active', look.standee?.side === key);
+      btn.disabled = !look.standee;
+    }
+  };
+  standeeGroup.append(standeeDrop, standeeInput, standeeClear, standeeFrameRow, standeeSideRow);
+  controls.appendChild(standeeGroup);
+
   // 让随机/保存与外部载入都能同步所有控件
   const syncControls = (): void => {
     for (const [key, input] of colorInputs) input.value = look[key];
@@ -2546,6 +2796,8 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
     artClear.hidden = !look.artImage;
     artDrop.classList.toggle('has-art', Boolean(look.artImage));
     if (look.artImage) primeDeskArt(look.artImage, refresh);
+    syncLightControls();
+    syncStandeeControls();
   };
 
   const actions = document.createElement('div');
@@ -5099,7 +5351,8 @@ const GUIDE_SECTIONS: GuideSection[] = [
       { title: '1 · 逛键盘广场', text: '侧栏「键盘」进来，卡片上有键盘大图、配色、标签和「换上这套」。', view: 'keyboards', action: '去键盘广场' },
       { title: '2 · 搜一搜、筛一筛', text: '顶部搜索名字/简介/标签，胶囊按标签筛，排序还能让「已换上优先」。', view: 'keyboards', action: '去筛选' },
       { title: '3 · 看它敲键盘', text: '预览区「试玩」能看它敲键盘的 9 个动作，配色会跟着换。', view: 'keyboards', action: '回键盘广场' },
-      { title: '4 · 投稿键鼠', text: '想分享就走键鼠独立投稿：在「自捏键鼠」编辑器点「投稿这套」，下载 zip 并在打开的表单里提交；通过后进键盘广场（与宠物分开审核）。', view: 'keyboards', action: '去投稿' },
+      { title: '4 · 自捏键鼠', text: '「自捏键鼠」编辑器里除配色/桌垫/分体外，还能加灯光效果（敲击亮起、彩虹打字机、极光涟漪、灯串、霓虹、气泡/花瓣）和亚克力立牌。', view: 'keyboards', action: '去自捏' },
+      { title: '5 · 投稿键鼠', text: '想分享就走键鼠独立投稿：在「自捏键鼠」编辑器点「投稿这套」，下载 zip 并在打开的表单里提交；通过后进键盘广场（与宠物分开审核）。', view: 'keyboards', action: '去投稿' },
     ],
   },
   {

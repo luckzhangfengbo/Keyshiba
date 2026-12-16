@@ -13,9 +13,12 @@ import {
   resolveMousePalette,
   resolveDeskSkin,
   keyboardShapeProfile,
+  type DeskLighting,
   type DeskSkinId,
   type DeskMousePalette,
   type DeskMouseShape,
+  type DeskStandee,
+  type DeskStandeeFrame,
 } from './deskSkins';
 import { deskArtKey, paintDeskMatCanvas } from './deskMatMotifs';
 import { paintMacBookLegend } from './macbookLegend';
@@ -232,6 +235,36 @@ interface KeyAnim {
   lastHitAt: number;
 }
 
+/** 键盘灯光漂浮粒子：位置由出生时间参数化推算，不逐帧积分。 */
+interface KbParticle {
+  bornAt: number;
+  life: number;
+  /** 出生点（键盘局部坐标，ctx 已平移到键盘中心） */
+  x0: number;
+  y0: number;
+  /** 水平漂移振幅与频率相位（正弦摆动） */
+  swayAmp: number;
+  swayFreq: number;
+  swayPhase: number;
+  /** 竖直速度（正=上浮，负=下落），px/s */
+  rise: number;
+  size: number;
+  /** 自转初相（花瓣） */
+  spin: number;
+}
+
+/** 亚克力立牌图片缓存：同一 data URL 只加载一次，加载完成后由调用方重绘。 */
+const standeeImgCache = new Map<string, HTMLImageElement>();
+function getStandeeImg(src: string, onLoad: () => void): HTMLImageElement | null {
+  const cached = standeeImgCache.get(src);
+  if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  const img = new Image();
+  img.onload = onLoad;
+  img.src = src;
+  standeeImgCache.set(src, img);
+  return null;
+}
+
 /**
  * 240Hz sub-stepped second-order damped harmonic spring.
  * Damping < 1 creates subtle organic weight & follow-through overshoot at any frame rate.
@@ -393,6 +426,9 @@ export class KeyShibaEngine {
   private gameActive = false;
   private kbCacheCanvas: HTMLCanvasElement | null = null;
   private kbCacheKey = '';
+  /** 键盘灯光漂浮粒子（气泡/花瓣）：无状态参数化，位置由出生时间推算。 */
+  private kbParticles: KbParticle[] = [];
+  private kbParticleNextAt = 0;
   private matCacheCanvas: HTMLCanvasElement | null = null;
   private matCacheKey = '';
   private lastActionAt = 0;
@@ -9140,6 +9176,220 @@ export class KeyShibaEngine {
       }
     };
 
+    // ---------- 键盘灯光效果（工坊自捏键鼠 lighting 驱动，effect=off 时整段跳过、零开销） ----------
+    const hslToRgb = (h: number, s: number, l: number): [number, number, number] => {
+      const f = (n: number): number => {
+        const k = (n + h * 12) % 12;
+        const a = s * Math.min(l, 1 - l);
+        return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+      };
+      return [f(0), f(8), f(4)];
+    };
+    const hexToRgb = (hex: string): [number, number, number] => [
+      parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16),
+      parseInt(hex.slice(5, 7), 16),
+    ];
+
+    // 与 drawSingleKey 完全一致的键位几何（含猫面镜像 / 透视缩放 / 分体位移）。
+    const keyGeom = (key: KeySpec, press = 0) => {
+      const rY = key.rowY ?? key.row;
+      const rSpan = key.rowSpan ?? 1;
+      const screenRowTop = isCatFacing ? layout.totalRows - (rY + rSpan) : rY;
+      const screenUStart = isCatFacing ? layout.totalUnits - (key.uStart + key.uWidth) : key.uStart;
+      const rowCenterFrac = (screenRowTop + rSpan * 0.5) / layout.totalRows;
+      const depthScale = 0.94 + rowCenterFrac * 0.09;
+      const splitShiftPx = split && screenUStart + key.uWidth * 0.5 > splitU ? splitGapPx : 0;
+      return {
+        x: (-innerW / 2 + screenUStart * unitW + gap * 0.5) * depthScale + splitShiftPx * depthScale,
+        w: (key.uWidth * unitW - gap) * depthScale,
+        y: -innerH / 2 + screenRowTop * rowH + gap * 0.5 + press * 2.0,
+        h: rSpan * rowH - gap - 0.8,
+        uFrac: screenUStart / layout.totalUnits,
+        rowFrac: rowCenterFrac,
+      };
+    };
+
+    const glowColor = (
+      lighting: DeskLighting,
+      nowMs: number,
+      g: ReturnType<typeof keyGeom>,
+    ): [number, number, number] => {
+      if (lighting.effect === 'rainbow') {
+        // 彩虹打字机：按横向键位映射色相，随时间缓慢流动
+        return hslToRgb(((g.uFrac * 320 + nowMs * 0.006 * lighting.intensity) % 360) / 360, 0.85, 0.62);
+      }
+      if (lighting.effect === 'aurora') {
+        // 极光：色相随行位与时间缓慢漂移（青→紫区间）
+        return hslToRgb(
+          ((160 + Math.sin(nowMs * 0.0004 * lighting.intensity + g.rowFrac * 2.2) * 50 + 360) % 360) / 360,
+          0.78,
+          0.6,
+        );
+      }
+      return hexToRgb(lighting.color);
+    };
+
+    // 敲击光斑：径向渐变 + lighter 叠加，强度跟 pressAmount 回弹自然衰减。
+    const drawKeyGlow = (key: KeySpec, press: number, nowMs: number, lighting: DeskLighting): void => {
+      const g = keyGeom(key, press);
+      const cx = g.x + g.w * 0.5;
+      const cy = g.y + g.h * 0.5;
+      const radius = Math.max(g.w, g.h) * 1.6;
+      const [r, gn, b] = glowColor(lighting, nowMs, g);
+      const alpha = Math.min(0.8, 0.52 * press * lighting.intensity);
+      if (alpha <= 0.02) return;
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      grad.addColorStop(0, `rgba(${r},${gn},${b},${alpha.toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+      ctx.restore();
+    };
+
+    // 极光涟漪：两条反相斜向光带缓慢扫过托板区域。
+    const drawAuroraWave = (nowMs: number, lighting: DeskLighting): void => {
+      const k = lighting.intensity;
+      ctx.save();
+      this.trapezoidPath(ctx, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, kbShape.plateRadius);
+      ctx.clip();
+      ctx.globalCompositeOperation = 'lighter';
+      const t = nowMs * 0.00042 * k;
+      for (const [phase, hueBase] of [[0, 165], [Math.PI, 265]] as const) {
+        const cx = Math.sin(t * 2 + phase) * innerW * 0.55;
+        const hue = (hueBase + Math.sin(t * 1.3 + phase) * 28 + 360) % 360;
+        const [r, gn, b] = hslToRgb(hue / 360, 0.75, 0.6);
+        const grad = ctx.createLinearGradient(cx - innerW * 0.45, -halfH, cx + innerW * 0.45, halfH);
+        grad.addColorStop(0, `rgba(${r},${gn},${b},0)`);
+        grad.addColorStop(0.5, `rgba(${r},${gn},${b},${(0.17 * k).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(-botHalfW, -halfH, botHalfW * 2, halfH * 2);
+      }
+      ctx.restore();
+    };
+
+    // 暖光彩灯串：沿前缘一排灯珠呼吸明灭。
+    const drawEdgeLeds = (nowMs: number, lighting: DeskLighting): void => {
+      const k = lighting.intensity;
+      const [r, gn, b] = hexToRgb(lighting.color);
+      const count = Math.max(8, Math.min(24, Math.round(botHalfW / 26)));
+      const span = botHalfW - 9;
+      const y = halfH - 3.4;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < count; i += 1) {
+        const x = -span + (span * 2 * i) / (count - 1);
+        const breathe = 0.5 + 0.5 * Math.sin(nowMs * 0.0022 * k + i * 0.55);
+        const alpha = (0.18 + 0.5 * breathe) * Math.min(1.2, k);
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, 6);
+        grad.addColorStop(0, `rgba(${r},${gn},${b},${alpha.toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(x - 6, y - 6, 12, 12);
+        ctx.fillStyle = `rgba(255,255,255,${(alpha * 0.85).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    // 赛博霓虹：外壳霓虹描边 + 键盘下方泛光，缓慢呼吸。
+    const drawNeonShell = (nowMs: number, lighting: DeskLighting): void => {
+      const k = lighting.intensity;
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.0028 * k);
+      const [r, gn, b] = hexToRgb(lighting.color);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const glowY = halfH + 7;
+      const under = ctx.createRadialGradient(0, glowY, 0, 0, glowY, botHalfW * 0.85);
+      under.addColorStop(0, `rgba(${r},${gn},${b},${(0.22 * k).toFixed(3)})`);
+      under.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+      ctx.fillStyle = under;
+      ctx.fillRect(-botHalfW, glowY - botHalfW * 0.5, botHalfW * 2, botHalfW);
+      ctx.strokeStyle = lighting.color;
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = (0.4 + 0.3 * pulse) * Math.min(1.1, k);
+      ctx.shadowColor = lighting.color;
+      ctx.shadowBlur = 9 * k;
+      this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH, halfH, kbShape.shellRadius);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // 漂浮气泡 / 花瓣：无状态粒子，位置由出生时间参数化推算，不逐帧积分。
+    const updateDrawParticles = (nowMs: number, lighting: DeskLighting): void => {
+      const isBubbles = lighting.effect === 'bubbles';
+      const spawnEvery = isBubbles ? 300 : 380;
+      if (nowMs >= this.kbParticleNextAt) {
+        this.kbParticleNextAt = nowMs + spawnEvery * (0.65 + Math.random() * 0.7);
+        if (this.kbParticles.length < 34) {
+          const rnd = Math.random();
+          this.kbParticles.push({
+            bornAt: nowMs,
+            life: (isBubbles ? 3000 : 4600) + rnd * 1800,
+            x0: (Math.random() * 2 - 1) * (botHalfW * 0.82),
+            y0: isBubbles ? halfH * (0.05 + Math.random() * 0.6) : -halfH - 12 - Math.random() * 16,
+            swayAmp: 5 + Math.random() * 8,
+            swayFreq: 0.8 + Math.random() * 1.2,
+            swayPhase: Math.random() * Math.PI * 2,
+            rise: isBubbles ? 16 + Math.random() * 12 : -(9 + Math.random() * 7),
+            size: isBubbles ? 2.4 + Math.random() * 3.2 : 3.6 + Math.random() * 3.4,
+            spin: Math.random() * Math.PI * 2,
+          });
+        }
+      }
+      if (this.kbParticles.some((p) => nowMs - p.bornAt >= p.life)) {
+        this.kbParticles = this.kbParticles.filter((p) => nowMs - p.bornAt < p.life);
+      }
+      if (!this.kbParticles.length) return;
+      const [r, gn, b] = hexToRgb(lighting.color);
+      ctx.save();
+      for (const p of this.kbParticles) {
+        const age = (nowMs - p.bornAt) / p.life;
+        if (age >= 1) continue;
+        const x = p.x0 + Math.sin(nowMs * 0.001 * p.swayFreq + p.swayPhase) * p.swayAmp;
+        const y = p.y0 - (p.rise * (nowMs - p.bornAt)) / 1000;
+        const alpha = Math.sin(Math.PI * age) * 0.72 * Math.min(1.2, lighting.intensity);
+        if (isBubbles) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = `rgba(${r},${gn},${b},${(alpha * 0.85).toFixed(3)})`;
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.arc(x, y, p.size, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255,255,255,${(alpha * 0.55).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(x - p.size * 0.34, y - p.size * 0.34, p.size * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(p.spin + nowMs * 0.0012);
+          ctx.fillStyle = `rgba(${r},${gn},${b},${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    };
+
+    // 环境光效总入口：极光涟漪 / 灯串 / 霓虹 / 漂浮粒子。
+    const drawAmbientLighting = (nowMs: number, lighting: DeskLighting): void => {
+      if (lighting.effect === 'aurora') drawAuroraWave(nowMs, lighting);
+      else if (lighting.effect === 'leds') drawEdgeLeds(nowMs, lighting);
+      else if (lighting.effect === 'neon') drawNeonShell(nowMs, lighting);
+      if (lighting.effect === 'bubbles' || lighting.effect === 'petals') {
+        updateDrawParticles(nowMs, lighting);
+      }
+    };
+
     const pickerAccentTop =
       this.catBreed === 'dafeiyu' ? '#5cc8ff' : this.catBreed === 'ragdoll' ? '#7ac7ff' : '#F59E42';
     const pickerAccentSide =
@@ -9194,6 +9444,10 @@ export class KeyShibaEngine {
     };
 
     if (!this.tailPickerActive) {
+      // 亚克力立牌：立在键盘后方，先画才会被键盘盖住下半截
+      if (kbSkin.standee) {
+        this.drawDeskStandee(ctx, kbSkin.standee, botHalfW, halfH, performance.now());
+      }
       // Cache the entire static keyboard (chassis + Gaussian shadowBlur + all 65/108 unpressed keycaps & legends)
       // on an offscreen canvas so each active frame is just 1 drawImage() + 0-3 pressed keys!
       const { uniformScale } = this.getViewportTransform();
@@ -9240,14 +9494,19 @@ export class KeyShibaEngine {
       }
 
       if (this.kbCacheCanvas) {
+        const lighting = kbSkin.lighting;
+        const nowMs = performance.now();
         ctx.drawImage(this.kbCacheCanvas, -cacheLogW * 0.5, -cacheLogH * 0.5, cacheLogW, cacheLogH);
         for (const key of layout.keys) {
           const anim = this.keyAnims.get(key.id);
           const press = anim ? anim.pressAmount : 0;
           if (press > 0.01) {
+            // 敲击光斑先画（lighter 叠加在缓存键帽上），再补画按下的键帽本体
+            if (lighting) drawKeyGlow(key, press, nowMs, lighting);
             drawSingleKey(ctx, key, press, false, false, pickerAccentTop, pickerAccentSide);
           }
         }
+        if (lighting) drawAmbientLighting(nowMs, lighting);
       }
     } else {
       // Interactive tail-picker mode: draw live highlights & hover outlines
@@ -9295,6 +9554,80 @@ export class KeyShibaEngine {
       ctx.restore();
     }
 
+    ctx.restore();
+  }
+
+  /**
+   * 亚克力立牌：贴一张透明底 PNG 立在键盘左右角。
+   * 画在键盘缓存之前（背后），下半截被键盘自然挡住；立牌板带透明亚克力质感与可选画框。
+   */
+  private drawDeskStandee(
+    ctx: CanvasRenderingContext2D,
+    standee: DeskStandee,
+    botHalfW: number,
+    halfH: number,
+    nowMs: number,
+  ): void {
+    const img = getStandeeImg(standee.image, () => {
+      // 图片异步加载完成后标记缓存失效，下一帧自然重绘
+      this.kbCacheKey = '';
+    });
+    const w = Math.max(26, Math.min(64, botHalfW * 0.3));
+    const h = w * 1.5;
+    const cx = standee.side === 'left' ? -botHalfW * 0.6 : botHalfW * 0.6;
+    const bottomY = -halfH + 3; // 立牌底边落在键盘后缘
+    ctx.save();
+    // 亚克力底座斜面
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.beginPath();
+    ctx.moveTo(cx - w * 0.3, bottomY);
+    ctx.lineTo(cx + w * 0.3, bottomY);
+    ctx.lineTo(cx + w * 0.44, bottomY + 7);
+    ctx.lineTo(cx - w * 0.44, bottomY + 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 立牌板：透明亚克力
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    this.roundRect(ctx, cx - w / 2, bottomY - h, w, h, w * 0.16);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 画框
+    const frameColors: Record<DeskStandeeFrame, string | null> = {
+      none: null,
+      round: 'rgba(255, 255, 255, 0.85)',
+      heart: '#f472b6',
+      bubble: '#38bdf8',
+      photo: '#fefce8',
+    };
+    const fc = frameColors[standee.frame];
+    if (fc) {
+      ctx.strokeStyle = fc;
+      ctx.lineWidth = standee.frame === 'photo' ? 5 : 2.2;
+      this.roundRect(
+        ctx,
+        cx - w / 2 + 2,
+        bottomY - h + 2,
+        w - 4,
+        h - 4,
+        standee.frame === 'photo' ? 3 : w * 0.14,
+      );
+      ctx.stroke();
+    }
+    // 图片：按框内区域等比适配
+    if (img) {
+      const pad = standee.frame === 'none' ? 3 : standee.frame === 'photo' ? 8 : 5;
+      const boxW = w - pad * 2;
+      const boxH = h - pad * 2;
+      const scale = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight);
+      const iw = img.naturalWidth * scale;
+      const ih = img.naturalHeight * scale;
+      ctx.drawImage(img, cx - iw / 2, bottomY - h + (h - ih) / 2, iw, ih);
+    }
     ctx.restore();
   }
 
