@@ -553,15 +553,9 @@ const EN: Record<string, string> = {
   '复制 JSON / MCP': 'Copy JSON / MCP',
   '复制 JSON 或 MCP 提示词，交给 AI 客户端继续微调这只猫。':
     'Copy the JSON or MCP prompt and let an AI client keep fine-tuning this cat.',
-  '一键上桌': 'Apply to desktop',
-  '把当前宠物、部位贴图和键鼠配色一起写进桌面端；不需要手动导入 JSON。':
-    'Send this cat, its part textures and keyboard/mouse colors to the desktop — no manual JSON import needed.',
   '保存与投稿': 'Save & publish',
-  '保存成 .kspet 随时导回；想放到广场就点侧栏「投稿」。':
-    'Save as .kspet to import anytime; use Publish in the sidebar to share it.',
-  '保存、上桌与投稿': 'Save, apply & publish',
-  '保存成 .kspet 随时导回；上桌同步桌面外观；想放到广场就点侧栏「投稿」。':
-    'Save as .kspet to import anytime, apply to sync the desktop look, or use Publish in the sidebar to share it.',
+  '保存成 .kspet 拖到桌面宠物即可换上；想放到广场就点侧栏「投稿」。':
+    'Save as .kspet and drop it onto the desktop pet to use it; use Publish in the sidebar to share it.',
 
   // —— 拆件舞台快捷美化 ——
   '点一块选中，直接叠色 / 清空，再进画板精修': 'Pick a part to tint or clear it, or open Paint for fine details',
@@ -600,25 +594,25 @@ const EN: Record<string, string> = {
 
   // —— 桌面使用指南（左栏引导） ——
   '桌面使用指南': 'Desktop guide',
-  '从桌面菜单进入工坊，再把捏好的宠物和键鼠配色一起带回桌面。':
-    'Open Pet Studio from the desktop menu, then bring the cat and keyboard/mouse colors back to your desktop.',
+  '从桌面菜单打开网页版工坊，捏好保存 .kspet，拖到桌面宠物即可换上。':
+    'Open the web studio from the desktop menu, craft your cat, save a .kspet and drop it onto the desktop pet to use it.',
   '1 · 从桌面菜单进入': '1 · Open from the desktop menu',
-  '在桌面宠物上右键打开菜单 →「伙伴 / 造型工坊」→「打开宠物工坊」；工坊会在独立桌面窗口打开。':
-    'Right-click the desktop pet → Looks / Style Studio → Open Pet Studio. The studio opens in its own desktop window.',
+  '在桌面宠物上右键打开菜单 →「伙伴 / 造型工坊」→「打开宠物工坊」；系统浏览器会打开网页版工坊。':
+    'Right-click the desktop pet → Looks / Style Studio → Open Pet Studio. The web studio opens in your browser.',
   '去捏猫': 'Craft a cat',
   '2 · 捏好这只猫': '2 · Craft your cat',
-  '用模板、毛色、拆件和画板调外观；饰品与键鼠配色可以先在这里配好，再一起上桌。':
-    'Use templates, fur colors, Parts and Paint to shape the look; accessories and keyboard/mouse colors can be prepared here too.',
+  '用模板、毛色、拆件和画板调外观；饰品与键鼠配色可以先在这里配好，再一起保存进 .kspet。':
+    'Use templates, fur colors, Parts and Paint to shape the look; accessories and keyboard/mouse colors can be prepared here too and saved into the .kspet.',
   '去精修': 'Fine-tune now',
-  '3 · 一键上桌': '3 · Apply to desktop',
-  '顶栏「上桌」会把当前宠物、部位贴图与当前键鼠配色写进桌面端，不需要手动导入 JSON。':
-    'Apply to desktop in the top bar sends this cat, its part textures and the current keyboard/mouse colors to the desktop — no manual JSON import needed.',
+  '3 · 保存 .kspet 上桌': '3 · Save a .kspet to apply',
+  '顶栏「保存」导出 .kspet 文件，把它拖到桌面宠物身上，宠物、部位贴图与键鼠配色会一起换上。':
+    'Save in the top bar exports a .kspet file — drop it onto the desktop pet to apply the cat, its part textures and keyboard/mouse colors in one go.',
   '4 · 复制 JSON / MCP': '4 · Copy JSON / MCP',
   '复制 JSON 可交给 AI 继续改；复制 MCP 提示词可让智能客户端按你的描述微调这只猫。':
     'Copy JSON to keep editing with AI, or copy the MCP prompt so a smart client can fine-tune this cat from your description.',
   '5 · 删除与清理': '5 · Delete & cleanup',
-  '在桌面菜单删除宠物时，随它上桌的自定义键鼠主题会在没有其他猫引用时一起清理，设置回到经典配色。':
-    'When you delete a pet from the desktop menu, its custom keyboard/mouse theme is removed once no other pet uses it, and settings return to Classic.',
+  '在桌面菜单删除宠物时，随它带入的自定义键鼠主题会在没有其他猫引用时一起清理，设置回到经典配色。':
+    'When you delete a pet from the desktop menu, the custom keyboard/mouse theme it brought is removed once no other pet uses it, and settings return to Classic.',
   '6 · 更多手册': '6 · More manuals',
   '右上角「新手引导」可重播操作 tour；「产品介绍与使用手册」下拉可下载中英文 PDF。':
     'Replay the guided tour from the top-right button, or download the Chinese/English PDF from About & user manual.',

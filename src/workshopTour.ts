@@ -17,8 +17,7 @@ const STEPS: TourStep[] = [
   { target: '#canvas-frame', title: '预览', text: '点小猫、摸头、敲键盘，它都会回应。' },
   { target: '.ws-render-seg', title: '2D / 3D', text: '一键切换视角，3D 里还能拖着转一圈；耳朵、尾巴等显式部位色不会被重点色盖掉。' },
   { target: '#btn-copy-json', title: '复制 JSON / MCP', text: '复制 JSON 或 MCP 提示词，交给 AI 客户端继续微调这只猫。' },
-  { target: '#btn-apply-desktop', title: '一键上桌', text: '把当前宠物、部位贴图和键鼠配色一起写进桌面端；不需要手动导入 JSON。' },
-  { target: '#btn-save', title: '保存、上桌与投稿', text: '保存成 .kspet 随时导回；上桌同步桌面外观；想放到广场就点侧栏「投稿」。' },
+  { target: '#btn-save', title: '保存与投稿', text: '保存成 .kspet 拖到桌面宠物即可换上；想放到广场就点侧栏「投稿」。' },
 ];
 
 function readSeen(): boolean {
