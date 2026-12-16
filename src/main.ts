@@ -20,6 +20,7 @@ import {
 } from './tailKeyTypes';
 import type { KeyShibaEngine, PeekEdge } from './catEngine';
 import { catAudio } from './audio';
+import danceMusicUrl from './assets/audio/dance/music.mp3?url';
 import { debugLog } from './debugLog';
 import {
   AgentCompanionController,
@@ -2982,21 +2983,22 @@ async function triggerManualUpdateCheck(): Promise<void> {
   }
 }
 
+/** 打包内置的篮球舞音乐节奏（与 src/assets/audio/dance/music.mp3 对应）。 */
+const DANCE_MUSIC_BUNDLED_BPM = 100;
+
 /**
- * Load the optional basketball-dance music from `<app data dir>/dance/`.
- * Without it the dance simply runs on its built-in clock.
+ * Load the bundled basketball-dance music shipped with the app.
+ * If loading fails the dance simply runs on its built-in clock.
  */
 async function loadDanceMusicForEngine(): Promise<void> {
   try {
-    const bpm = await invoke<number | null>('load_dance_music_bpm').catch(() => null);
-    const raw = await invoke<unknown>('load_dance_music');
-    let bytes: ArrayBuffer | null = null;
-    if (raw instanceof ArrayBuffer) bytes = raw;
-    else if (Array.isArray(raw) && raw.length > 0) bytes = new Uint8Array(raw as number[]).buffer;
-    if (!bytes || bytes.byteLength === 0) return;
-    catAudio.setDanceMusic(bytes, typeof bpm === 'number' ? bpm : null);
+    const response = await fetch(danceMusicUrl);
+    if (!response.ok) return;
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength === 0) return;
+    catAudio.setDanceMusic(bytes, DANCE_MUSIC_BUNDLED_BPM);
   } catch {
-    // No dance music available: the dance falls back to its built-in clock.
+    // 音乐加载失败：舞蹈按内置时钟进行。
   }
 }
 

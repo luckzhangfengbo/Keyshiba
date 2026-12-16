@@ -138,7 +138,7 @@ class CatAudio {
   private currentPurrTone: 'normal' | 'chin' | 'knead' = 'normal';
   private deviceWatcherAttached = false;
   private visibilityWatcherAttached = false;
-  // Basketball-dance music: a user-supplied local track, looped while the dance runs.
+  // Basketball-dance music: the track bundled with the app (src/assets/audio/dance/music.mp3).
   /** Track bytes kept as a copy: decodeAudioData detaches the buffer it is given. */
   private danceMusicBytes: Uint8Array | null = null;
   private danceMusicBpm: number | null = null;

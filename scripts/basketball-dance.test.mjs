@@ -4,7 +4,7 @@
  * 运行：node scripts/basketball-dance.test.mjs
  * 覆盖：动作轨道结构、采样换算、3D 引擎接入点、菜单入口、9 语言文案、Rust 命令注册。
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -110,14 +110,11 @@ check('事件分发：basketball / dance 映射到舞蹈开关', () => {
   assert(/case 'basketball':\s*\n\s*case 'dance':\s*\n\s*target\.toggleBasketballDance\?\.\(\);/.test(interaction), '事件分发缺失');
   const rust = read('src-tauri/src/lib.rs');
   assert(/"basketball" \| "dance" => "basketball"/.test(rust), 'Rust 白名单缺少 basketball');
-  assert(/async fn load_dance_music\(\)/.test(rust) && /fn load_dance_music_bpm\(\)/.test(rust), '缺少本地音乐读取命令');
-  assert(/load_dance_music,\s*\n\s*load_dance_music_bpm,/.test(rust), '命令未注册到 invoke_handler');
-  const build = read('src-tauri/build.rs');
-  assert(/"load_dance_music",\s*\n\s*"load_dance_music_bpm",/.test(build), '命令未加入 build.rs 清单');
-  const caps = read('src-tauri/capabilities/default.json');
-  assert(/"allow-load-dance-music",\s*\n\s*"allow-load-dance-music-bpm",/.test(caps), '命令未加入权限清单（否则读取音乐会被拒绝，舞蹈无声）');
   const main = read('src/main.ts');
-  assert(/void loadDanceMusicForEngine\(\);/.test(main), '启动时未加载本地音乐');
+  assert(/from '\.\/assets\/audio\/dance\/music\.mp3\?url'/.test(main), '未引入打包内置的舞蹈音乐');
+  assert(/DANCE_MUSIC_BUNDLED_BPM = \d+/.test(main), '缺少内置音乐 BPM 常量');
+  assert(/void loadDanceMusicForEngine\(\);/.test(main), '启动时未加载舞蹈音乐');
+  assert(existsSync(join(ROOT, 'src/assets/audio/dance/music.mp3')), '舞蹈音乐文件未入库（src/assets/audio/dance/music.mp3）');
 });
 
 check('菜单：篮球舞按钮与 9 语言文案', () => {
