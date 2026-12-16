@@ -42,6 +42,8 @@ fn main() {
         tauri_build::Attributes::new().app_manifest(
             tauri_build::AppManifest::new().commands(&[
                 "load_local_whale_avatar",
+                "load_dance_music",
+                "load_dance_music_bpm",
                 "debug_log_active",
                 "get_debug_log_path",
                 "append_debug_log",

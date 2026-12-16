@@ -30,6 +30,12 @@ import { TREAT_FLAVORS, type TreatFlavor, type TreatPhase, type TreatStatusSnaps
 import { computeAnchoredScreenGaze, type ScreenGazeAnchorPoint } from './obsEyeAnchor';
 import { buildRoyalCrown3D, WEARABLE_CROWN_CALIBRATION } from './fishingCatches3d';
 import {
+  BASKETBALL_DANCE_DURATION,
+  basketballDanceSpeedForBpm,
+  sampleBasketballDance,
+  type BasketballDanceSample,
+} from './dance/basketballDance';
+import {
   FurShaderSystem,
   resolveFurPalette3D,
   type FurPalette3D,
@@ -265,6 +271,23 @@ function createCleanLimb(
       });
     },
   };
+}
+
+/** Smooth limb path through hip -> knee -> ankle (Catmull-Rom with clamped ends: rounded knee, no sharp kink). */
+function limbThroughPoints(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, t: number, out: THREE.Vector3): void {
+  const s = t < 0.5 ? 0 : 1;
+  const u = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+  const p0 = a;
+  const p1 = s === 0 ? a : b;
+  const p2 = s === 0 ? b : c;
+  const p3 = c;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  out.set(
+    0.5 * (2 * p1.x + (-p0.x + p2.x) * u + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * u2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * u3),
+    0.5 * (2 * p1.y + (-p0.y + p2.y) * u + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * u2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * u3),
+    0.5 * (2 * p1.z + (-p0.z + p2.z) * u + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * u2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * u3),
+  );
 }
 
 function withTowardEye(mat: THREE.Material, lift: number): THREE.Material {
@@ -1740,6 +1763,42 @@ export class KeyShibaEngine3D {
   private tailKeyIdSet = new Set<string>(DEFAULT_TAIL_KEY_IDS);
   private bend = { x: 0, z: 0, squash: 0, bellySwell: 0 };
   private headRot = { pitch: -0.04, yaw: 0, roll: 0 };
+
+  // Basketball dance (motion track from DesktopDance): while dancing the cat stands up on
+  // the keyboard, stretches a little taller and reproduces the captured routine with the
+  // whole body (legs included). Whatever cat is active stays as-is.
+  private danceOn = false;
+  private danceTime = 0;
+  private danceElapsed = 0;
+  private danceBlend = 0;
+  private danceStand = 0;
+  private danceSquash = 0;
+  private danceBallOnFloor = false;
+  private danceMusicPending = false;
+  private danceMusicPendingFor = 0;
+  private danceHadMusic = false;
+  private danceRestScaleY = 0.9;
+  private readonly sDanceYaw = new Spring1D(0, 3.4, 0.82);
+  private readonly danceBall = new THREE.Group();
+  private readonly danceBallSeamMat = new THREE.MeshBasicMaterial({ color: '#2b1a10' });
+  private readonly danceBallMat = new THREE.MeshBasicMaterial({ color: '#e9782b' });
+  private readonly danceBallHiMat = new THREE.MeshBasicMaterial({ color: '#f6a45c' });
+  private readonly danceLegs: Array<{ side: number; limb: SimpleLimb3D; foot: THREE.Mesh }> = [];
+  private readonly danceHip = new THREE.Vector3();
+  private readonly danceKnee = new THREE.Vector3();
+  private readonly danceAnkle = new THREE.Vector3();
+  private readonly danceTmp = new THREE.Vector3();
+  private readonly danceRootTarget = new THREE.Vector3();
+  private readonly danceBallWorld = new THREE.Vector3();
+  private static readonly DANCE_BALL_RADIUS = 0.19;
+  /** Dancer frame on the keyboard: floor height, stance centre, and world units per body height. */
+  private static readonly DANCE_FLOOR_Y = 0.211;
+  private static readonly DANCE_ORIGIN_X = 0.24;
+  private static readonly DANCE_ORIGIN_Z = 1.0;
+  private static readonly DANCE_SCALE = 1.5;
+  private static readonly DANCE_STRETCH_Y = 1.12;
+  /** Leg spacing as a fraction of shoulder width (the captured hips sit almost on one line). */
+  private static readonly DANCE_STANCE = 0.58;
 
   private paws: { L: PawTrack3D; R: PawTrack3D };
   private tailTap = {
@@ -4413,6 +4472,8 @@ export class KeyShibaEngine3D {
       this.tailRecoil > 0.02 ||
       this.isHandoverActive() ||
       this.treatActive ||
+      this.danceOn ||
+      this.danceBlend > 0.01 ||
       Boolean(this.externalRenderHook) ||
       this.treatPopScale > 0.01 ||
       this.treatLickAmt > 0.01 ||
@@ -6352,6 +6413,211 @@ export class KeyShibaEngine3D {
     }
   }
 
+  public isBasketballDancing(): boolean {
+    return this.danceOn;
+  }
+
+  public toggleBasketballDance(): void {
+    this.setBasketballDance(!this.danceOn);
+  }
+
+  /**
+   * Start/stop the basketball dance. The active cat stays unchanged; while dancing it stands
+   * up and follows the captured routine until the music ends (or until called with false).
+   */
+  public setBasketballDance(on: boolean): void {
+    const next = Boolean(on);
+    if (next === this.danceOn) return;
+    this.danceOn = next;
+    if (next) {
+      this.wake('gentle');
+      this.danceTime = 0;
+      this.danceElapsed = 0;
+      this.danceHadMusic = false;
+      this.ensureDanceBall();
+      this.ensureDanceLegs();
+      if (this.danceBlend < 0.01) this.danceRestScaleY = this.catRoot.scale.y;
+      // The music is decoded on demand: hold the first pose until it is playing (or known to be unavailable).
+      this.danceMusicPending = true;
+      this.danceMusicPendingFor = 0;
+      this.sDeskHop.kick(0.16);
+      this.sSquash.kick(0.28);
+      catAudio.startDanceMusic((playing) => {
+        this.danceMusicPending = false;
+        if (this.danceOn) this.danceHadMusic = playing;
+      });
+    } else {
+      this.danceMusicPending = false;
+      catAudio.stopDanceMusic();
+    }
+    this.wakeRendering();
+  }
+
+  private ensureDanceBall(): void {
+    if (this.danceBall.parent) return;
+    const r = KeyShibaEngine3D.DANCE_BALL_RADIUS;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 20), this.danceBallMat);
+    const seam = (rx: number, ry: number): THREE.Mesh => {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.008, 6, 48), this.danceBallSeamMat);
+      m.rotation.set(rx, ry, 0);
+      return m;
+    };
+    const highlight = new THREE.Mesh(new THREE.SphereGeometry(r * 0.42, 16, 12), this.danceBallHiMat);
+    highlight.position.set(-r * 0.3, r * 0.38, r * 0.78);
+    this.danceBall.add(ball, seam(0, 0), seam(Math.PI / 2, 0), seam(0, Math.PI / 2), highlight);
+    this.danceBall.visible = false;
+    this.scene.add(this.danceBall);
+  }
+
+  /** One fur tube per hind leg (hip -> knee -> ankle), built like the arms and hidden outside the dance. */
+  private ensureDanceLegs(): void {
+    if (this.danceLegs.length) return;
+    for (const hp of this.hindPaws) {
+      const side = hp.baseX >= 0 ? 1 : -1;
+      const limb = createCleanLimb(this.catRoot, {
+        segments: 10,
+        radial: 10,
+        fill: this.furSystem.createMaterial('ARM', side),
+        capGeoStart: this.capGeoStart,
+        capGeoEnd: this.capGeoEnd,
+        order: 18,
+        limbUv: true,
+      });
+      limb.fill.mesh.visible = false;
+      for (const c of limb.caps) c.visible = false;
+      this.danceLegs.push({ side, limb, foot: hp.mesh });
+    }
+  }
+
+  /** Advance the dance clock and return the current motion sample (null once fully faded out). */
+  private updateBasketballDance(dt: number): BasketballDanceSample | null {
+    const on = this.danceOn;
+    this.danceBlend += ((on ? 1 : 0) - this.danceBlend) * approach(on ? 4.5 : 7, dt);
+    if (!on && this.danceBlend < 0.004) {
+      this.danceBlend = 0;
+      this.danceStand = 0;
+      this.sDanceYaw.step(0, dt);
+      this.danceBall.visible = false;
+      this.danceBallOnFloor = false;
+      this.catRoot.scale.y = this.danceRestScaleY;
+      this.catShadow.position.y = 0.003;
+      return null;
+    }
+    const b = this.danceBlend;
+    this.danceStand = b * b * (3 - 2 * b);
+    if (on) {
+      const musicTime = catAudio.getDanceMusicTime();
+      if (musicTime !== null) {
+        this.danceHadMusic = true;
+        this.danceTime =
+          (musicTime * basketballDanceSpeedForBpm(catAudio.getDanceMusicBpm())) % BASKETBALL_DANCE_DURATION;
+        this.danceElapsed = musicTime;
+      } else if (this.danceHadMusic) {
+        // The track reached its end: the dance stops by itself and the cat sits back down.
+        this.setBasketballDance(false);
+      } else if (this.danceMusicPending) {
+        this.danceMusicPendingFor += dt;
+        if (this.danceMusicPendingFor > 2) this.danceMusicPending = false;
+      } else {
+        // No music available: run the routine exactly once on the built-in clock.
+        this.danceTime = (this.danceTime + dt) % BASKETBALL_DANCE_DURATION;
+        this.danceElapsed += dt;
+        if (this.danceElapsed >= BASKETBALL_DANCE_DURATION) this.setBasketballDance(false);
+      }
+    }
+    const s = sampleBasketballDance(this.danceTime);
+    this.danceSquash += (clamp(-s.rise * 0.16, -0.14, 0.3) - this.danceSquash) * approach(14, dt);
+    this.sDanceYaw.step(s.face > 0 ? Math.PI : 0, dt);
+    return s;
+  }
+
+  /** Map a track point (body heights, floor origin) to a world position on the keyboard. */
+  private danceWorld(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3 {
+    const k = KeyShibaEngine3D;
+    return out.set(
+      k.DANCE_ORIGIN_X + x * k.DANCE_SCALE,
+      k.DANCE_FLOOR_Y + Math.max(0, y) * k.DANCE_SCALE,
+      k.DANCE_ORIGIN_Z + z,
+    );
+  }
+
+  /**
+   * Standing pose: the body sits on the captured hip line (so it rises and shifts with the
+   * dancer), is stretched a little taller, and keeps its contact shadow on the keyboard.
+   */
+  private applyDanceStance(p: BasketballDanceSample, stand: number): void {
+    this.danceWorld((p.hipL.x + p.hipR.x) * 0.5, (p.hipL.y + p.hipR.y) * 0.5, 0, this.danceRootTarget);
+    this.catRoot.position.lerp(this.danceRootTarget, stand);
+    const rest = this.danceRestScaleY;
+    this.catRoot.scale.set(rest, rest * mix(1, KeyShibaEngine3D.DANCE_STRETCH_Y, stand), rest);
+    // The shadow is a child of the root: keep it glued to the key tops instead of floating at hip height.
+    const shadowY = (KeyShibaEngine3D.DANCE_FLOOR_Y + 0.003 - this.catRoot.position.y) / this.catRoot.scale.y;
+    this.catShadow.position.y = mix(0.003, shadowY, stand);
+    this.catShadow.position.z = mix(0.02, 0.12, stand);
+  }
+
+  /** Drive the hind paws (feet) and leg tubes from the captured hip / knee / ankle positions. */
+  private updateDanceLegs(p: BasketballDanceSample, stand: number): void {
+    const show = stand > 0.02;
+    // The capture puts both hips almost on one line. Keep the legs apart by
+    // sliding each leg outward (same offset for hip, knee and ankle, so the captured
+    // knee bend and foot work are preserved). Outward follows the way the cat faces.
+    const k = KeyShibaEngine3D;
+    const shoulderHalf =
+      (Math.abs(this.arms[0].shoulderLocal.x) * this.catRoot.scale.x * k.DANCE_STANCE) / k.DANCE_SCALE;
+    const gap = Math.abs(p.hipL.x - p.hipR.x) * 0.5;
+    const spread = Math.max(0, shoulderHalf - gap) * Math.cos(this.catRoot.rotation.y);
+    for (const leg of this.danceLegs) {
+      const left = leg.side > 0;
+      const shift = leg.side * spread;
+      const hip = left ? p.hipL : p.hipR;
+      const knee = left ? p.kneeL : p.kneeR;
+      const ankle = left ? p.ankleL : p.ankleR;
+      leg.limb.fill.mesh.visible = show;
+      for (const c of leg.limb.caps) c.visible = show;
+      if (!show) continue;
+      this.danceWorld(hip.x + shift, hip.y, 0.02, this.danceHip);
+      this.danceWorld(knee.x + shift, knee.y, 0.26, this.danceKnee);
+      this.danceWorld(ankle.x + shift, ankle.y, 0.16, this.danceAnkle);
+      this.catRoot.worldToLocal(this.danceHip);
+      this.catRoot.worldToLocal(this.danceKnee);
+      this.catRoot.worldToLocal(this.danceAnkle);
+      leg.limb.update(
+        (u, out) => limbThroughPoints(this.danceHip, this.danceKnee, this.danceAnkle, u, out),
+        (u) => mix(0.2, 0.135, u),
+      );
+      const foot = leg.foot;
+      this.danceTmp.copy(this.danceAnkle);
+      this.danceTmp.y -= 0.02;
+      this.danceTmp.z += 0.07;
+      foot.position.lerp(this.danceTmp, stand);
+      foot.rotation.x *= 1 - stand;
+      foot.rotation.z *= 1 - stand;
+      foot.scale.set(mix(0.185, 0.215, stand), mix(0.11, 0.125, stand), mix(0.165, 0.36, stand));
+    }
+  }
+
+  private updateDanceBall(dt: number, blend: number, p: BasketballDanceSample): void {
+    const ball = p.ball;
+    this.danceBall.visible = this.danceOn && blend > 0.02;
+    if (!this.danceBall.visible) {
+      this.danceBallOnFloor = false;
+      return;
+    }
+    const floor = KeyShibaEngine3D.DANCE_FLOOR_Y + KeyShibaEngine3D.DANCE_BALL_RADIUS;
+    const prevX = this.danceBallWorld.x;
+    this.danceWorld(ball.x, ball.y, 0.74, this.danceBallWorld);
+    this.danceBallWorld.y = Math.max(floor, this.danceBallWorld.y);
+    this.danceBall.position.lerp(this.danceBallWorld, blend);
+    this.danceBall.rotation.set(dt * 2.2, 0, (this.danceBallWorld.x - prevX) * 5);
+    const onFloor = this.danceBallWorld.y <= floor + 0.004;
+    if (onFloor && !this.danceBallOnFloor) {
+      this.sDeskHop.kick(0.05);
+      this.sSquash.kick(0.2);
+    }
+    this.danceBallOnFloor = onFloor;
+  }
+
   public setGamepadActive(active: boolean): void {
     const next = Boolean(active);
     if (next !== this.desk.isGamepadActive()) {
@@ -6542,6 +6808,7 @@ export class KeyShibaEngine3D {
 
   public setPrivacyMode(active: boolean): void {
     this.privacyMode = active;
+    if (active && this.danceOn) this.setBasketballDance(false);
     this.desk.syncPrivacyLabel(this.currentSkin?.id === 'dafeiyu');
     if (active) {
       if (this.isHandoverActive()) this.cancelHandover();
@@ -8813,7 +9080,7 @@ export class KeyShibaEngine3D {
     const layoutId = this.desk.getLayoutId();
     const tabletPad = this.desk.isTabletActive() ? 1 : 0;
     const padVisible = this.desk.pad.enabled && !this.desk.isTabletActive() && !this.desk.isGamepadActive();
-    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}`;
+    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}|${this.danceStand.toFixed(3)}`;
     if (camKey !== this.lastCamKey) {
       this.lastCamKey = camKey;
       const baseDist = layoutId === '108' ? 9.7 : layoutId === '98' ? 8.95 : 8.1;
@@ -8833,12 +9100,18 @@ export class KeyShibaEngine3D {
         baseDist / Math.max(0.25, this.renderScale),
         aspectFitDist,
       );
+      // While the cat stands up to dance it is much taller: raise the framing with it.
+      const stand = this.danceStand;
+      const anchorX = this.camAnchor.x;
+      const anchorY = this.camAnchor.y + 0.9 * stand;
+      const anchorZ = this.camAnchor.z + 0.3 * stand;
+      const danceDist = dist * (1 + 0.2 * stand);
       this.camera.position.set(
-        this.camAnchor.x + Math.sin(effAz) * Math.cos(el) * dist,
-        this.camAnchor.y + Math.sin(el) * dist,
-        this.camAnchor.z + Math.cos(effAz) * Math.cos(el) * dist,
+        anchorX + Math.sin(effAz) * Math.cos(el) * danceDist,
+        anchorY + Math.sin(el) * danceDist,
+        anchorZ + Math.cos(effAz) * Math.cos(el) * danceDist,
       );
-      this.camera.lookAt(this.camAnchor);
+      this.camera.lookAt(anchorX, anchorY, anchorZ);
       // Extend the image on the left for the Magic Trackpad without moving the viewpoint.
       // Preserve desktopStage's extended right-hand frustum whenever a handover stage is open.
       if (!this.desktopStage?.geometry) {
@@ -9305,6 +9578,17 @@ export class KeyShibaEngine3D {
     this.bend.bellySwell =
       (this.sleepAmt * 0.095 - scruff * 0.16 - this.stretchAmt * 0.05) * peekCalm;
 
+    // Basketball dance: the standing cat follows the captured dribbling routine (hips / lean / turn).
+    const dance = this.updateBasketballDance(dt);
+    const danceBlend = dance ? this.danceBlend * peekCalm : 0;
+    if (dance && danceBlend > 0.001) {
+      this.lastInput = t;
+      this.bend.x += clamp(dance.lean * 1.6, -0.28, 0.28) * danceBlend;
+      this.bend.squash += this.danceSquash * danceBlend;
+      // Refresh the matrices: the stance below leans on world->root conversions for the legs and paws.
+      this.catRoot.updateMatrixWorld();
+    }
+
     // Lift gently within top frustum headroom & true scruff-pivoted pendulum-swing when scruffed, OR dock head-only flush against screen edge when peeking!
     const baseRotZ = clamp(scruff * this.scruffSwing * 0.21, -0.38, 0.38);
     const baseRootX = this.homePos.x + Math.sin(baseRotZ) * 1.32;
@@ -9338,6 +9622,12 @@ export class KeyShibaEngine3D {
       this.catRoot.position.set(baseRootX, baseRootY, baseRootZ);
       this.catRoot.rotation.z = baseRotZ;
     }
+    const danceYaw = this.sDanceYaw.x * (dance ? danceBlend : 1);
+    if (dance && danceBlend > 0.001) this.applyDanceStance(dance, this.danceStand * danceBlend);
+    if (Math.abs(danceYaw) > 0.0005) {
+      this.catRoot.rotation.y = danceYaw;
+    }
+    if (dance || Math.abs(danceYaw) > 0.0005) this.catRoot.updateMatrixWorld();
     if (this.dogFilm) {
       // The frozen resident-dog ghost stays pinned to the seat pose (pre-offset
       // base transform), then follows its own fight / launch trajectory.
@@ -9389,6 +9679,7 @@ export class KeyShibaEngine3D {
         );
       }
     }
+    if (dance && danceBlend > 0.001) this.updateDanceLegs(dance, this.danceStand * danceBlend);
 
     // 5) Head pose & silky eye tracking (eye-centered radial vector in 'window' mode so tiny
     //    scaled cats point accurately toward faraway cursors without pinning to a 45° corner,
@@ -9561,6 +9852,10 @@ export class KeyShibaEngine3D {
     this.headRot.pitch = this.sPitch.step(targetPitch, dt);
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
     this.headRot.roll = this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake;
+    if (dance && danceBlend > 0.001) {
+      this.headRot.yaw += clamp(dance.headYaw * 1.3, -0.5, 0.5) * danceBlend;
+      this.headRot.pitch += clamp(dance.headPitch * 1.5, -0.3, 0.3) * danceBlend;
+    }
     if (this.dogFilm) {
       this.headRot.pitch += this.dogFilmSniff;
       this.headRot.yaw += Math.sin(t * 5.5) * 0.07;
@@ -10082,8 +10377,12 @@ export class KeyShibaEngine3D {
       const activeForKnead =
         !activeForPrivacy && !activeForTreat && !activeForScruff && !activeForPeek && !activeForKey && !activeForMouse && !activeForGamepad && this.kneadAmt > 0.10;
 
+      const activeForDance =
+        danceBlend > 0.02 && !activeForPrivacy && scruff < 0.12 && peek < 0.25 && !this.privacyMode;
+
       const wantTuck =
         !activeForPrivacy &&
+        !activeForDance &&
         !activeForTreat &&
         !activeForMouse &&
         !activeForKey &&
@@ -10112,6 +10411,19 @@ export class KeyShibaEngine3D {
         this.tmpV1.set(ex - paw.side * shyBob * 0.35, ey + shyBob, ez + shyBob * 0.25);
         this.tmpV1.applyMatrix4(this.headMount.matrixWorld);
         paw.pos.lerp(this.tmpV1, approach(20, dt));
+        paw.spring.x.copy(paw.pos);
+        paw.spring.v.set(0, 0, 0);
+        paw.last.copy(paw.pos);
+        return;
+      }
+
+      if (activeForDance && dance) {
+        // Paw follows the captured wrist (world space, so turning around keeps it on the ball).
+        const rel = isLeft ? dance.wriR : dance.wriL;
+        // Facing away the hands are in front of the dancer, i.e. hidden behind the turned body.
+        this.danceWorld(rel.x, rel.y, 0.6 * Math.cos(this.catRoot.rotation.y), this.tmpV1);
+        this.tmpV2.lerpVectors(tuckHome, this.tmpV1, danceBlend);
+        paw.pos.lerp(this.tmpV2, approach(28, dt));
         paw.spring.x.copy(paw.pos);
         paw.spring.v.set(0, 0, 0);
         paw.last.copy(paw.pos);
@@ -10383,6 +10695,7 @@ export class KeyShibaEngine3D {
       }
     }
 
+    if (dance) this.updateDanceBall(dt, danceBlend, dance);
     this.syncTreatPropTransform();
     this.updateScreenEffects(dt, t, cross, dizzy);
   }

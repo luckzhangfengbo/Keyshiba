@@ -2982,6 +2982,24 @@ async function triggerManualUpdateCheck(): Promise<void> {
   }
 }
 
+/**
+ * Load the optional basketball-dance music from `<app data dir>/dance/`.
+ * Without it the dance simply runs on its built-in clock.
+ */
+async function loadDanceMusicForEngine(): Promise<void> {
+  try {
+    const bpm = await invoke<number | null>('load_dance_music_bpm').catch(() => null);
+    const raw = await invoke<unknown>('load_dance_music');
+    let bytes: ArrayBuffer | null = null;
+    if (raw instanceof ArrayBuffer) bytes = raw;
+    else if (Array.isArray(raw) && raw.length > 0) bytes = new Uint8Array(raw as number[]).buffer;
+    if (!bytes || bytes.byteLength === 0) return;
+    catAudio.setDanceMusic(bytes, typeof bpm === 'number' ? bpm : null);
+  } catch {
+    // No dance music available: the dance falls back to its built-in clock.
+  }
+}
+
 async function bootstrap(): Promise<void> {
   try {
     const [loadedSettings, loadedCats, loadedVer, resolvedLoc, loadedAdmin] = await Promise.all([
@@ -3759,6 +3777,9 @@ async function bootstrap(): Promise<void> {
     typingPerformance.onAgentEvent(ev.payload);
     recordMemoryAgentEvent(ev.payload);
   });
+
+  // Basketball-dance music: optional user-supplied track, never bundled with the app.
+  void loadDanceMusicForEngine();
 
   await listen<PetInteractionEvent>('keyshiba-pet-interaction', (ev) => {
     if (!ev.payload || privacyActive) return;

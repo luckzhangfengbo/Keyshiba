@@ -4,7 +4,7 @@
  *
  * 用法：`node scripts/copy-onnx-wasm.mjs`（dev / build 脚本会自动调用）
  */
-import { mkdirSync, copyFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, copyFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -28,10 +28,17 @@ if (!dist) {
   process.exit(0);
 }
 
+// transformers.js 引入的是 onnxruntime-web/webgpu 入口，该入口写死加载 asyncify 变体；
+// 其余 14 个 .wasm / .mjs（约 73 MB）桌面版永远不会请求，不再打进安装包。
+const NEEDED = ['ort-wasm-simd-threaded.asyncify.wasm', 'ort-wasm-simd-threaded.asyncify.mjs'];
+
 let copied = 0;
-for (const file of readdirSync(dist)) {
-  if (!file.endsWith('.wasm') && !file.endsWith('.mjs')) continue;
+for (const file of NEEDED) {
   copyFileSync(path.join(dist, file), path.join(dest, file));
   copied += 1;
+}
+// 清掉旧版本脚本遗留的其余运行时文件。
+for (const file of readdirSync(dest)) {
+  if (!NEEDED.includes(file)) rmSync(path.join(dest, file));
 }
 console.log(`[copy-onnx-wasm] 已拷贝 ${copied} 个文件到 public/onnx/`);

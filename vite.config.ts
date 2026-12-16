@@ -26,6 +26,9 @@ function copyCommunityAssets(): Plugin {
           fs.copyFileSync(asset, path.join(outDir, group.file));
         }
       }
+      // public/manual（工坊图文手册约 8 MB）只被 workshop.html 使用，而工坊已改为网页版，
+      // 桌面版入口只有 main / menu / obs，这里把它从桌面版产物里移除。
+      fs.rmSync(path.resolve(__dirname, 'dist/manual'), { recursive: true, force: true });
     },
   };
 }

@@ -393,6 +393,18 @@
           "markdownDescription": "Enables the load_accessory_png command without any pre-configured scope."
         },
         {
+          "description": "Enables the load_dance_music command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-load-dance-music",
+          "markdownDescription": "Enables the load_dance_music command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the load_dance_music_bpm command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-load-dance-music-bpm",
+          "markdownDescription": "Enables the load_dance_music_bpm command without any pre-configured scope."
+        },
+        {
           "description": "Enables the load_local_whale_avatar command without any pre-configured scope.",
           "type": "string",
           "const": "allow-load-local-whale-avatar",
@@ -847,6 +859,18 @@
           "type": "string",
           "const": "deny-load-accessory-png",
           "markdownDescription": "Denies the load_accessory_png command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the load_dance_music command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-load-dance-music",
+          "markdownDescription": "Denies the load_dance_music command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the load_dance_music_bpm command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-load-dance-music-bpm",
+          "markdownDescription": "Denies the load_dance_music_bpm command without any pre-configured scope."
         },
         {
           "description": "Denies the load_local_whale_avatar command without any pre-configured scope.",

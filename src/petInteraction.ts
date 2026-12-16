@@ -45,6 +45,8 @@ export interface PetInteractionTarget {
   triggerSleepDemo(): void;
   triggerCuriousDemo(duration?: number): void;
   triggerWakeDemo(): void;
+  /** Start/stop the basketball dance (3D engine only). */
+  toggleBasketballDance?(): void;
   applyRemotePet(zone: 'head' | 'chin', petX?: number): void;
   applyRemoteTap(zone: PetTapZone): void;
   callCatByName?(): void;
@@ -93,6 +95,10 @@ export function applyPetInteraction(
         case 'wake':
         case 'reset':
           target.triggerWakeDemo();
+          break;
+        case 'basketball':
+        case 'dance':
+          target.toggleBasketballDance?.();
           break;
       }
       break;

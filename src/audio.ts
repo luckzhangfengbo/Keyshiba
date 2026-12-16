@@ -138,6 +138,14 @@ class CatAudio {
   private currentPurrTone: 'normal' | 'chin' | 'knead' = 'normal';
   private deviceWatcherAttached = false;
   private visibilityWatcherAttached = false;
+  // Basketball-dance music: a user-supplied local track, looped while the dance runs.
+  /** Track bytes kept as a copy: decodeAudioData detaches the buffer it is given. */
+  private danceMusicBytes: Uint8Array | null = null;
+  private danceMusicBpm: number | null = null;
+  private danceMusicSource: AudioBufferSourceNode | null = null;
+  private danceMusicGain: GainNode | null = null;
+  private danceMusicStartedAt = -1;
+  private danceMusicRequest = 0;
   private pendingRebuildOnActivity = false;
   private lastHealthRealMs = 0;
   private lastHealthCtxTime = 0;
@@ -209,11 +217,128 @@ class CatAudio {
     }
   }
 
+  /**
+   * Store a user-supplied music file for the basketball dance. Pass null to clear.
+   * The bytes are kept undecoded and decoded later on the audio context that actually plays
+   * them, because this class closes an idle context after ~30 s of silence.
+   * The track is never bundled with the app; the caller loads it from the user's machine.
+   */
+  public setDanceMusic(data: ArrayBuffer | null, bpm: number | null = null): void {
+    this.stopDanceMusicSource();
+    this.danceMusicBytes = data && data.byteLength > 0 ? new Uint8Array(data) : null;
+    this.danceMusicBpm = bpm && Number.isFinite(bpm) && bpm > 0 ? bpm : null;
+  }
+
+  public hasDanceMusic(): boolean {
+    return this.danceMusicBytes !== null;
+  }
+
+  /**
+   * Start the dance music from the top. It plays once (no loop). `onStarted` reports whether
+   * music is really playing; false when no track is loaded, sound is off, or decoding failed.
+   */
+  public startDanceMusic(onStarted: (playing: boolean) => void): void {
+    this.stopDanceMusicSource();
+    const request = this.danceMusicRequest;
+    const data = this.danceMusicBytes;
+    const ctx = data ? this.getReadyContext() : null;
+    if (!data || !ctx) {
+      onStarted(false);
+      return;
+    }
+    // decodeAudioData detaches its input, so every start gets a fresh copy of the stored track.
+    CatAudio.decodeAudioBuffer(ctx, data.slice().buffer).then(
+      (decoded) => {
+        if (request !== this.danceMusicRequest) return;
+        if (this.ctx !== ctx || (ctx.state as string) === 'closed' || !this.enabled || this.isEffectivelyMuted()) {
+          onStarted(false);
+          return;
+        }
+        try {
+          const src = ctx.createBufferSource();
+          src.buffer = decoded;
+          const gain = ctx.createGain();
+          gain.gain.value = 0.9;
+          src.connect(gain);
+          gain.connect(this.getMasterOutput(ctx));
+          this.danceMusicSource = src;
+          this.danceMusicGain = gain;
+          this.danceMusicStartedAt = ctx.currentTime;
+          src.onended = () => {
+            if (this.danceMusicSource === src) {
+              this.danceMusicSource = null;
+              this.danceMusicGain = null;
+              this.danceMusicStartedAt = -1;
+            }
+            try {
+              src.disconnect();
+              gain.disconnect();
+            } catch {
+              // already disconnected
+            }
+          };
+          src.start();
+          onStarted(true);
+        } catch {
+          this.stopDanceMusicSource();
+          onStarted(false);
+        }
+      },
+      () => {
+        if (request === this.danceMusicRequest) onStarted(false);
+      },
+    );
+  }
+
+  public stopDanceMusic(): void {
+    this.stopDanceMusicSource();
+  }
+
+  /** Seconds of music played since the dance started, or null when no music is playing. */
+  public getDanceMusicTime(): number | null {
+    const ctx = this.ctx;
+    const src = this.danceMusicSource;
+    if (!src || !ctx || this.danceMusicStartedAt < 0 || (ctx.state as string) === 'closed') return null;
+    const t = ctx.currentTime - this.danceMusicStartedAt;
+    return Number.isFinite(t) && t >= 0 ? t : null;
+  }
+
+  /** Tempo of the loaded track, used to scale the dance the same way the reference tool does. */
+  public getDanceMusicBpm(): number | null {
+    return this.danceMusicBpm;
+  }
+
+  private stopDanceMusicSource(): void {
+    this.danceMusicRequest++;
+    const src = this.danceMusicSource;
+    const gain = this.danceMusicGain;
+    this.danceMusicSource = null;
+    this.danceMusicGain = null;
+    this.danceMusicStartedAt = -1;
+    if (src) {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {
+        // already stopped
+      }
+    }
+    if (gain) {
+      try {
+        gain.disconnect();
+      } catch {
+        // already disconnected
+      }
+    }
+  }
+
   public setMuted(muted: boolean): void {
     const next = Boolean(muted);
     this.muted = next;
     this.syncOutputGain();
     if (this.isEffectivelyMuted()) {
+      this.stopDanceMusicSource();
       this.setPurrIntensity(0);
       this.stopTailPokeYowl();
       this.stopHandoverYowl();
@@ -418,7 +543,7 @@ class CatAudio {
     this.idleCloseTimer = window.setTimeout(() => {
       this.idleCloseTimer = null;
       if (!this.ctx) return;
-      if (this.currentIntensity > 0.01 || this.purrSource || this.tailYowlSource || this.yowlSource) {
+      if (this.currentIntensity > 0.01 || this.purrSource || this.tailYowlSource || this.yowlSource || this.danceMusicSource) {
         this.touchAudioActivity();
         return;
       }

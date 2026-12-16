@@ -3250,6 +3250,7 @@ async fn trigger_pet_emotion(app: AppHandle, emotion: String) {
         "boop" | "sneeze" => "boop",
         "chin" | "heart" | "hearts" => "chin",
         "dizzy" => "dizzy",
+        "basketball" | "dance" => "basketball",
         "sleep" | "nap" => "sleep",
         "curious" => "curious",
         "wake" | "reset" => "wake",
@@ -3262,6 +3263,48 @@ async fn trigger_pet_emotion(app: AppHandle, emotion: String) {
     });
     obs::broadcast_pet_interaction(&payload);
     let _ = app.emit("keyshiba-pet-interaction", payload);
+}
+
+/// Upper bound for a user-supplied basketball-dance music file.
+const DANCE_MUSIC_MAX_BYTES: u64 = 30 * 1024 * 1024;
+const DANCE_MUSIC_FILENAMES: [&str; 5] = ["music.mp3", "music.m4a", "music.aac", "music.ogg", "music.wav"];
+
+/// Music for the basketball dance is never bundled: the user drops a track into
+/// `<app data dir>/dance/music.<ext>` (optional `music.json` next to it carries `{"bpm": N}`).
+fn dance_music_dir() -> std::path::PathBuf {
+    config::app_data_dir().join("dance")
+}
+
+fn load_dance_music_bytes() -> Option<Vec<u8>> {
+    let dir = dance_music_dir();
+    let path = DANCE_MUSIC_FILENAMES.iter().map(|name| dir.join(name)).find(|p| p.is_file())?;
+    let file = std::fs::File::open(path).ok()?;
+    let mut limited = std::io::Read::take(file, DANCE_MUSIC_MAX_BYTES + 1);
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut limited, &mut bytes).ok()?;
+    if bytes.len() as u64 > DANCE_MUSIC_MAX_BYTES || bytes.is_empty() {
+        return None;
+    }
+    Some(bytes)
+}
+
+#[tauri::command]
+async fn load_dance_music() -> tauri::ipc::Response {
+    let bytes = tauri::async_runtime::spawn_blocking(load_dance_music_bytes)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    tauri::ipc::Response::new(bytes)
+}
+
+/// Tempo (BPM) of the dance music, used to scale the dance like the reference tool does.
+#[tauri::command]
+fn load_dance_music_bpm() -> Option<f64> {
+    let raw = std::fs::read_to_string(dance_music_dir().join("music.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let bpm = value.get("bpm")?.as_f64()?;
+    (bpm.is_finite() && bpm > 0.0).then_some(bpm)
 }
 
 #[tauri::command]
@@ -10398,6 +10441,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             obs::load_local_whale_avatar,
+            load_dance_music,
+            load_dance_music_bpm,
             debug_log::debug_log_active,
             debug_log::get_debug_log_path,
             debug_log::append_debug_log,

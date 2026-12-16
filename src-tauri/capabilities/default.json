@@ -47,6 +47,8 @@
     "allow-get-obs-url",
     "allow-broadcast-pet-interaction",
     "allow-trigger-pet-emotion",
+    "allow-load-dance-music",
+    "allow-load-dance-music-bpm",
     "allow-get-app-version",
     "allow-update-settings",
     "allow-set-autostart-mode",
