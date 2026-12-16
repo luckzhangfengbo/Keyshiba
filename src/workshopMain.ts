@@ -4742,7 +4742,14 @@ $<HTMLButtonElement>('#btn-save-foot').addEventListener('click', savePet);
 $<HTMLButtonElement>('#btn-publish').addEventListener('click', () => void publishPet());
 $<HTMLButtonElement>('#btn-copy-json').addEventListener('click', () => void copyCurrentJson());
 $<HTMLButtonElement>('#btn-copy-prompt').addEventListener('click', () => void copyCurrentPrompt());
-$<HTMLButtonElement>('#btn-apply-desktop').addEventListener('click', () => void applyCurrentCatToDesktop());
+const applyDesktopBtn = $<HTMLButtonElement>('#btn-apply-desktop');
+// 网页版没有桌面端可写，「上桌」点了必然失败；且 .ws-ai-tool 是 inline-flex，
+// hidden 属性会被覆盖，直接从 DOM 摘掉，新手引导也会按可见性自动跳过这一步。
+if (isTauriWorkshop()) {
+  applyDesktopBtn.addEventListener('click', () => void applyCurrentCatToDesktop());
+} else {
+  applyDesktopBtn.remove();
+}
 
 const langBtn = $<HTMLButtonElement>('#btn-lang');
 function syncLangBtn(): void {
