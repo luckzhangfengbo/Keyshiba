@@ -9230,40 +9230,149 @@ export class KeyShibaEngine {
       return hexToRgb(lighting.color);
     };
 
-    // 敲击光斑：径向渐变 + lighter 叠加，强度跟 pressAmount 回弹自然衰减。
-    const drawKeyGlow = (key: KeySpec, press: number, nowMs: number, lighting: DeskLighting): void => {
+    const mixWhite = (c: [number, number, number], f: number): [number, number, number] => [
+      Math.round(c[0] + (255 - c[0]) * f),
+      Math.round(c[1] + (255 - c[1]) * f),
+      Math.round(c[2] + (255 - c[2]) * f),
+    ];
+    const easeOutGlow = (x: number): number => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+
+    // 敲击光 v2 · 光晕层：白热核心 + 双层衰减 bloom + 向上光柱（画在键帽后面）。
+    const drawKeyBloom = (key: KeySpec, press: number, nowMs: number, lighting: DeskLighting): void => {
       const g = keyGeom(key, press);
+      const p = easeOutGlow(press);
+      if (p <= 0.02) return;
+      const k = Math.min(1.3, lighting.intensity);
+      const [r, gn, b] = glowColor(lighting, nowMs, g);
       const cx = g.x + g.w * 0.5;
       const cy = g.y + g.h * 0.5;
-      const radius = Math.max(g.w, g.h) * 1.6;
-      const [r, gn, b] = glowColor(lighting, nowMs, g);
-      const alpha = Math.min(0.8, 0.52 * press * lighting.intensity);
-      if (alpha <= 0.02) return;
-      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-      grad.addColorStop(0, `rgba(${r},${gn},${b},${alpha.toFixed(3)})`);
-      grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      // 双层衰减 bloom：近核亮、远端柔和过渡，而不是一个均匀圆
+      const R = Math.max(g.w, g.h) * 2.0;
+      const a0 = Math.min(0.66, 0.46 * p * k);
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+      const [hr, hg, hb] = mixWhite([r, gn, b], 0.55);
+      grad.addColorStop(0, `rgba(${hr},${hg},${hb},${a0.toFixed(3)})`);
+      grad.addColorStop(0.32, `rgba(${r},${gn},${b},${(a0 * 0.55).toFixed(3)})`);
+      grad.addColorStop(0.68, `rgba(${r},${gn},${b},${(a0 * 0.16).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
       ctx.fillStyle = grad;
-      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+      // 向上光柱：键帽往头顶冒出一道渐窄的柔光（竞品的标志性观感）
+      const beamH = (g.h * 2.4 + 14) * p;
+      const beamW = g.w * 0.86;
+      const beamGrad = ctx.createLinearGradient(0, g.y, 0, g.y - beamH);
+      beamGrad.addColorStop(0, `rgba(${r},${gn},${b},${(0.3 * p * k).toFixed(3)})`);
+      beamGrad.addColorStop(0.6, `rgba(${r},${gn},${b},${(0.1 * p * k).toFixed(3)})`);
+      beamGrad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(cx - beamW / 2, g.y - beamH, beamW, beamH);
       ctx.restore();
     };
 
-    // 极光涟漪：两条反相斜向光带缓慢扫过托板区域。
+    // 敲击光 v2 · 键帽提亮层：让键帽本身像被点亮（画在键帽上面）。
+    const drawKeyCapLight = (key: KeySpec, press: number, nowMs: number, lighting: DeskLighting): void => {
+      const g = keyGeom(key, press);
+      const p = easeOutGlow(press);
+      if (p <= 0.05) return;
+      const k = Math.min(1.3, lighting.intensity);
+      const [r, gn, b] = glowColor(lighting, nowMs, g);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      // 顶面整体提亮 + 顶部更亮的渐变（模拟 LED 从键帽内部透光）
+      ctx.globalAlpha = Math.min(0.72, 0.5 * p * k);
+      ctx.fillStyle = `rgb(${r},${gn},${b})`;
+      this.roundRect(ctx, g.x, g.y, g.w, g.h - kbShape.capDrop * 0.64, kbShape.capRadius);
+      ctx.fill();
+      const capGrad = ctx.createLinearGradient(0, g.y, 0, g.y + g.h);
+      ctx.globalAlpha = Math.min(0.4, 0.28 * p * k);
+      capGrad.addColorStop(0, 'rgba(255,255,255,0.9)');
+      capGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = capGrad;
+      this.roundRect(ctx, g.x, g.y, g.w, g.h - kbShape.capDrop * 0.64, kbShape.capRadius);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    // 敲击光 v2 · 邻键溢光：光会自然洒到左右相邻键帽上，而不是孤零零一团。
+    const drawNeighborBleed = (
+      pressed: { key: KeySpec; press: number }[],
+      nowMs: number,
+      lighting: DeskLighting,
+    ): void => {
+      const k = Math.min(1.3, lighting.intensity);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const { key, press } of pressed) {
+        const p = easeOutGlow(press);
+        if (p <= 0.05) continue;
+        const g0 = keyGeom(key);
+        const u0 = g0.uFrac;
+        const row0 = g0.rowFrac;
+        for (const other of layout.keys) {
+          if (other === key) continue;
+          const og = keyGeom(other);
+          const du = Math.abs(og.uFrac - u0);
+          const dr = Math.abs(og.rowFrac - row0);
+          // 只处理同行 ±2U 与紧邻上下排的键，提前剪枝避免逐键建渐变
+          if (dr < 0.02) {
+            if (du >= 0.14 || du <= 0) continue;
+          } else if (dr < 0.3) {
+            if (du >= 0.08) continue;
+          } else {
+            continue;
+          }
+          const fall = 1 - Math.min(1, (du / 0.14) * 0.7 + dr * 2.2);
+          const alpha = 0.2 * p * fall * k;
+          if (alpha <= 0.02) continue;
+          const cx = og.x + og.w * 0.5;
+          const cy = og.y + og.h * 0.5;
+          const R = Math.max(og.w, og.h) * 1.35;
+          const [r, gn, b] = glowColor(lighting, nowMs, og);
+          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+          grad.addColorStop(0, `rgba(${r},${gn},${b},${alpha.toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+        }
+      }
+      ctx.restore();
+    };
+
+    // 极光涟漪 v2：逐键波动染色（两层正弦叠加，键帽像被扫过的光带逐个点亮）+ 低透氛围带。
     const drawAuroraWave = (nowMs: number, lighting: DeskLighting): void => {
-      const k = lighting.intensity;
+      const k = Math.min(1.3, lighting.intensity);
+      const t = nowMs * 0.001;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const key of layout.keys) {
+        const g = keyGeom(key);
+        const w1 = 0.5 + 0.5 * Math.sin(t * 1.35 + g.uFrac * 4.8 + g.rowFrac * 1.9);
+        const w2 = 0.5 + 0.5 * Math.sin(t * 0.68 - g.uFrac * 2.6 + 1.7);
+        const light = (0.05 + 0.3 * (0.62 * w1 + 0.38 * w2)) * k;
+        if (light <= 0.05) continue;
+        const hue = (168 + Math.sin(t * 0.45 + g.rowFrac * 2.4) * 42 + 360) % 360;
+        const [r, gn, b] = hslToRgb(hue / 360, 0.72, 0.6);
+        ctx.globalAlpha = Math.min(0.5, light);
+        ctx.fillStyle = `rgb(${r},${gn},${b})`;
+        this.roundRect(ctx, g.x, g.y, g.w, g.h - kbShape.capDrop * 0.64, kbShape.capRadius);
+        ctx.fill();
+      }
+      ctx.restore();
+      // 氛围带：极低透斜向光带，只负责整体流动感，不再承担主要观感
       ctx.save();
       this.trapezoidPath(ctx, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, kbShape.plateRadius);
       ctx.clip();
       ctx.globalCompositeOperation = 'lighter';
-      const t = nowMs * 0.00042 * k;
-      for (const [phase, hueBase] of [[0, 165], [Math.PI, 265]] as const) {
-        const cx = Math.sin(t * 2 + phase) * innerW * 0.55;
-        const hue = (hueBase + Math.sin(t * 1.3 + phase) * 28 + 360) % 360;
-        const [r, gn, b] = hslToRgb(hue / 360, 0.75, 0.6);
-        const grad = ctx.createLinearGradient(cx - innerW * 0.45, -halfH, cx + innerW * 0.45, halfH);
+      const tt = t * 0.42;
+      for (const [phase, hueBase] of [[0, 175], [Math.PI, 262]] as const) {
+        const cx = Math.sin(tt * 2 + phase) * innerW * 0.6;
+        const hue = (hueBase + Math.sin(tt * 1.1 + phase) * 22 + 360) % 360;
+        const [r, gn, b] = hslToRgb(hue / 360, 0.72, 0.62);
+        const grad = ctx.createLinearGradient(cx - innerW * 0.5, -halfH, cx + innerW * 0.5, halfH);
         grad.addColorStop(0, `rgba(${r},${gn},${b},0)`);
-        grad.addColorStop(0.5, `rgba(${r},${gn},${b},${(0.17 * k).toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(${r},${gn},${b},${(0.11 * k).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
         ctx.fillStyle = grad;
         ctx.fillRect(-botHalfW, -halfH, botHalfW * 2, halfH * 2);
@@ -9271,52 +9380,93 @@ export class KeyShibaEngine {
       ctx.restore();
     };
 
-    // 暖光彩灯串：沿前缘一排灯珠呼吸明灭。
+    // 暖光彩灯串 v2：灯珠随机相位呼吸 + 光晕白核 + 前缘桌面反射 + 偶发闪耀。
     const drawEdgeLeds = (nowMs: number, lighting: DeskLighting): void => {
-      const k = lighting.intensity;
+      const k = Math.min(1.3, lighting.intensity);
       const [r, gn, b] = hexToRgb(lighting.color);
       const count = Math.max(8, Math.min(24, Math.round(botHalfW / 26)));
       const span = botHalfW - 9;
       const y = halfH - 3.4;
+      const t = nowMs * 0.001;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      // 前缘整条的底光（把灯珠串连成一条光带）
+      const strip = ctx.createLinearGradient(0, y - 5, 0, y + 5);
+      strip.addColorStop(0, `rgba(${r},${gn},${b},0)`);
+      strip.addColorStop(0.5, `rgba(${r},${gn},${b},${(0.14 * k).toFixed(3)})`);
+      strip.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+      ctx.fillStyle = strip;
+      ctx.fillRect(-span - 4, y - 5, span * 2 + 8, 10);
       for (let i = 0; i < count; i += 1) {
         const x = -span + (span * 2 * i) / (count - 1);
-        const breathe = 0.5 + 0.5 * Math.sin(nowMs * 0.0022 * k + i * 0.55);
-        const alpha = (0.18 + 0.5 * breathe) * Math.min(1.2, k);
-        const grad = ctx.createRadialGradient(x, y, 0, x, y, 6);
-        grad.addColorStop(0, `rgba(${r},${gn},${b},${alpha.toFixed(3)})`);
+        // 黄金比例散列相位：灯珠各自呼吸，不整齐划一
+        const phase = (i * 2.399963) % (Math.PI * 2);
+        const breathe = 0.5 + 0.5 * Math.sin(t * 2.1 * k + phase);
+        const sparkle = Math.pow(Math.max(0, Math.sin(t * 1.3 * k + phase * 5.3)), 18);
+        const alpha = (0.16 + 0.55 * breathe + 0.4 * sparkle) * k;
+        // 光晕
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, 8);
+        grad.addColorStop(0, `rgba(${r},${gn},${b},${Math.min(0.85, alpha).toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(${r},${gn},${b},${(alpha * 0.35).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
         ctx.fillStyle = grad;
-        ctx.fillRect(x - 6, y - 6, 12, 12);
-        ctx.fillStyle = `rgba(255,255,255,${(alpha * 0.85).toFixed(3)})`;
+        ctx.fillRect(x - 8, y - 8, 16, 16);
+        // 白核
+        ctx.fillStyle = `rgba(255,255,255,${Math.min(0.95, 0.3 + breathe * 0.55 + sparkle).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+        ctx.arc(x, y, 1.5 + sparkle * 0.7, 0, Math.PI * 2);
         ctx.fill();
       }
+      // 桌面反射：前缘下方一道柔和倒影
+      const reflect = ctx.createRadialGradient(0, halfH + 6, 0, 0, halfH + 6, botHalfW * 0.8);
+      reflect.addColorStop(0, `rgba(${r},${gn},${b},${(0.1 * k).toFixed(3)})`);
+      reflect.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+      ctx.fillStyle = reflect;
+      ctx.fillRect(-botHalfW, halfH + 2, botHalfW * 2, 20);
       ctx.restore();
     };
 
-    // 赛博霓虹：外壳霓虹描边 + 键盘下方泛光，缓慢呼吸。
+    // 赛博霓虹 v2：宽窄双描边 + 底部双层泛光 + 沿前缘游走的追光。
     const drawNeonShell = (nowMs: number, lighting: DeskLighting): void => {
-      const k = lighting.intensity;
+      const k = Math.min(1.3, lighting.intensity);
       const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.0028 * k);
       const [r, gn, b] = hexToRgb(lighting.color);
+      const t = nowMs * 0.001;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      // 底部双层泛光：内亮外柔
       const glowY = halfH + 7;
-      const under = ctx.createRadialGradient(0, glowY, 0, 0, glowY, botHalfW * 0.85);
-      under.addColorStop(0, `rgba(${r},${gn},${b},${(0.22 * k).toFixed(3)})`);
-      under.addColorStop(1, `rgba(${r},${gn},${b},0)`);
-      ctx.fillStyle = under;
+      const underIn = ctx.createRadialGradient(0, glowY, 0, 0, glowY, botHalfW * 0.55);
+      underIn.addColorStop(0, `rgba(${r},${gn},${b},${(0.26 * k).toFixed(3)})`);
+      underIn.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+      ctx.fillStyle = underIn;
+      ctx.fillRect(-botHalfW * 0.6, glowY - botHalfW * 0.35, botHalfW * 1.2, botHalfW * 0.7);
+      const underOut = ctx.createRadialGradient(0, glowY, 0, 0, glowY, botHalfW * 0.95);
+      underOut.addColorStop(0, `rgba(${r},${gn},${b},${(0.1 * k).toFixed(3)})`);
+      underOut.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+      ctx.fillStyle = underOut;
       ctx.fillRect(-botHalfW, glowY - botHalfW * 0.5, botHalfW * 2, botHalfW);
+      // 宽柔描边（辉光）+ 细亮描边（灯管本体）
       ctx.strokeStyle = lighting.color;
-      ctx.lineWidth = 1.6;
-      ctx.globalAlpha = (0.4 + 0.3 * pulse) * Math.min(1.1, k);
-      ctx.shadowColor = lighting.color;
-      ctx.shadowBlur = 9 * k;
+      ctx.lineWidth = 4.2;
+      ctx.globalAlpha = 0.16 * k;
       this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH, halfH, kbShape.shellRadius);
       ctx.stroke();
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = (0.5 + 0.28 * pulse) * Math.min(1.1, k);
+      ctx.shadowColor = lighting.color;
+      ctx.shadowBlur = 8 * k;
+      this.trapezoidPath(ctx, topHalfW, botHalfW, -halfH, halfH, kbShape.shellRadius);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      // 追光：一小段高亮光斑沿前缘来回游走
+      const chase = (Math.sin(t * 0.9 * k) * 0.5 + 0.5) * 2 - 1;
+      const chaseX = chase * (botHalfW - 12);
+      const chaseGrad = ctx.createRadialGradient(chaseX, halfH - 1, 0, chaseX, halfH - 1, 16);
+      chaseGrad.addColorStop(0, `rgba(255,255,255,${(0.3 * k).toFixed(3)})`);
+      chaseGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = chaseGrad;
+      ctx.fillRect(chaseX - 16, halfH - 17, 32, 32);
       ctx.restore();
     };
 
@@ -9351,28 +9501,44 @@ export class KeyShibaEngine {
       for (const p of this.kbParticles) {
         const age = (nowMs - p.bornAt) / p.life;
         if (age >= 1) continue;
-        const x = p.x0 + Math.sin(nowMs * 0.001 * p.swayFreq + p.swayPhase) * p.swayAmp;
-        const y = p.y0 - (p.rise * (nowMs - p.bornAt)) / 1000;
-        const alpha = Math.sin(Math.PI * age) * 0.72 * Math.min(1.2, lighting.intensity);
+        const x = p.x0 + Math.sin(nowMs * 0.001 * p.swayFreq + p.swayPhase) * p.swayAmp
+          + (isBubbles ? 0 : Math.sin(nowMs * 0.0004 + p.swayPhase * 2) * p.swayAmp * 0.8);
+        const y = p.y0 - (p.rise * (nowMs - p.bornAt)) / 1000 * (isBubbles ? Math.pow(age, 1.12) * 1.4 + 0.6 : 1);
+        const fadeIn = Math.min(1, age * 5);
+        const fadeOut = Math.min(1, (1 - age) * 3.2);
+        const alpha = fadeIn * fadeOut * 0.66 * Math.min(1.2, lighting.intensity);
+        if (alpha <= 0.02) continue;
         if (isBubbles) {
+          // 渐变球体：透明心 + 亮边缘 + 左上高光弧，上升带轻微加速与呼吸缩放
           ctx.globalCompositeOperation = 'lighter';
-          ctx.strokeStyle = `rgba(${r},${gn},${b},${(alpha * 0.85).toFixed(3)})`;
-          ctx.lineWidth = 1.15;
+          const rr = p.size * (1 + Math.sin(nowMs * 0.004 + p.swayPhase) * 0.09);
+          const grad = ctx.createRadialGradient(x, y, rr * 0.3, x, y, rr);
+          grad.addColorStop(0, `rgba(${r},${gn},${b},0)`);
+          grad.addColorStop(0.72, `rgba(${r},${gn},${b},${(alpha * 0.3).toFixed(3)})`);
+          grad.addColorStop(0.92, `rgba(${r},${gn},${b},${(alpha * 0.8).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+          ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.arc(x, y, p.size, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = `rgba(255,255,255,${(alpha * 0.55).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(x - p.size * 0.34, y - p.size * 0.34, p.size * 0.28, 0, Math.PI * 2);
+          ctx.arc(x, y, rr, 0, Math.PI * 2);
           ctx.fill();
+          ctx.strokeStyle = `rgba(255,255,255,${(alpha * 0.75).toFixed(3)})`;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.arc(x, y, rr * 0.62, Math.PI * 1.05, Math.PI * 1.55);
+          ctx.stroke();
         } else {
+          // 花瓣：摆动翻转（像纸片晃）+ 双色调（上半瓣提亮）
           ctx.globalCompositeOperation = 'source-over';
           ctx.save();
           ctx.translate(x, y);
-          ctx.rotate(p.spin + nowMs * 0.0012);
+          ctx.rotate(p.spin + Math.sin(nowMs * 0.0018 + p.swayPhase) * 0.65);
           ctx.fillStyle = `rgba(${r},${gn},${b},${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = `rgba(255,255,255,${(alpha * 0.38).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.ellipse(0, -p.size * 0.18, p.size * 0.72, p.size * 0.3, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
@@ -9497,14 +9663,22 @@ export class KeyShibaEngine {
         const lighting = kbSkin.lighting;
         const nowMs = performance.now();
         ctx.drawImage(this.kbCacheCanvas, -cacheLogW * 0.5, -cacheLogH * 0.5, cacheLogW, cacheLogH);
+        const pressedKeys: { key: KeySpec; press: number }[] = [];
         for (const key of layout.keys) {
           const anim = this.keyAnims.get(key.id);
           const press = anim ? anim.pressAmount : 0;
-          if (press > 0.01) {
-            // 敲击光斑先画（lighter 叠加在缓存键帽上），再补画按下的键帽本体
-            if (lighting) drawKeyGlow(key, press, nowMs, lighting);
-            drawSingleKey(ctx, key, press, false, false, pickerAccentTop, pickerAccentSide);
-          }
+          if (press > 0.01) pressedKeys.push({ key, press });
+        }
+        if (lighting && pressedKeys.length) {
+          // 层级：光晕/光柱与邻键溢光在键帽后面 → 键帽本体 → 键帽提亮在最上面
+          for (const { key, press } of pressedKeys) drawKeyBloom(key, press, nowMs, lighting);
+          drawNeighborBleed(pressedKeys, nowMs, lighting);
+        }
+        for (const { key, press } of pressedKeys) {
+          drawSingleKey(ctx, key, press, false, false, pickerAccentTop, pickerAccentSide);
+        }
+        if (lighting && pressedKeys.length) {
+          for (const { key, press } of pressedKeys) drawKeyCapLight(key, press, nowMs, lighting);
         }
         if (lighting) drawAmbientLighting(nowMs, lighting);
       }

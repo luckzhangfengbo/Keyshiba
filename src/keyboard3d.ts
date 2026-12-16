@@ -934,6 +934,7 @@ export class KeyboardAndMouse3D {
   private ledGeo: THREE.SphereGeometry | null = null;
   private ledMat: THREE.MeshBasicMaterial | null = null;
   private neonUnderMat: THREE.MeshBasicMaterial | null = null;
+  private neonUnderMat2: THREE.MeshBasicMaterial | null = null;
   private standeeMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   private standeeMat: THREE.MeshBasicMaterial | null = null;
   private readonly lightTmpCol = new THREE.Color();
@@ -2719,12 +2720,15 @@ export class KeyboardAndMouse3D {
     this.ledGeo = null;
     this.ledMat = null;
     this.neonUnderMat = null;
+    this.neonUnderMat2 = null;
+    this.standeeMesh = null;
+    this.standeeMat = null;
     const lighting = this.lighting;
     if (!lighting) return;
 
     if (lighting.effect === 'neon') {
-      // 键盘四周地面泛光：略大于底座的加色混合平面
-      const geo = new THREE.PlaneGeometry(W * 1.18, D * 1.3);
+      // 键盘四周地面泛光：内亮外柔两层加色混合平面
+      const outerGeo = new THREE.PlaneGeometry(W * 1.34, D * 1.5);
       this.neonUnderMat = new THREE.MeshBasicMaterial({
         color: lighting.color,
         transparent: true,
@@ -2732,12 +2736,24 @@ export class KeyboardAndMouse3D {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const under = new THREE.Mesh(geo, this.neonUnderMat);
-      under.rotation.x = -Math.PI / 2;
-      under.position.set(0, 0.004, 0.02);
-      under.renderOrder = 1;
-      this.boardDisposables.push(geo, this.neonUnderMat);
-      this.boardGroup.add(under);
+      const outer = new THREE.Mesh(outerGeo, this.neonUnderMat);
+      outer.rotation.x = -Math.PI / 2;
+      outer.position.set(0, 0.0035, 0.02);
+      outer.renderOrder = 1;
+      const innerGeo = new THREE.PlaneGeometry(W * 0.92, D * 1.02);
+      this.neonUnderMat2 = new THREE.MeshBasicMaterial({
+        color: lighting.color,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const inner = new THREE.Mesh(innerGeo, this.neonUnderMat2);
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.set(0, 0.005, 0.03);
+      inner.renderOrder = 2;
+      this.boardDisposables.push(outerGeo, this.neonUnderMat, innerGeo, this.neonUnderMat2);
+      this.boardGroup.add(outer, inner);
     }
 
     if (lighting.effect === 'leds') {
@@ -2806,19 +2822,27 @@ export class KeyboardAndMouse3D {
     const t = nowMs * 0.001;
 
     if (this.neonUnderMat) {
-      this.neonUnderMat.opacity = (0.14 + 0.1 * (0.5 + 0.5 * Math.sin(t * 2.6))) * k;
+      // 内层亮、外层柔，呼吸相位错开
+      const breathe = 0.5 + 0.5 * Math.sin(t * 2.6);
+      this.neonUnderMat.opacity = (0.1 + 0.07 * breathe) * k;
+      if (this.neonUnderMat2) {
+        this.neonUnderMat2.opacity = (0.22 + 0.12 * (0.5 + 0.5 * Math.sin(t * 2.6 + 0.8))) * k;
+      }
     }
 
     if (this.ledInst && this.ledMat) {
       const [r, gn, b] = hexToRgb01(lighting.color);
       const count = this.ledInst.count;
       for (let i = 0; i < count; i += 1) {
-        const breathe = 0.5 + 0.5 * Math.sin(t * 2.2 * k + i * 0.55);
-        const a = (0.25 + 0.75 * breathe) * k;
+        // 黄金比例散列相位 + 偶发闪耀：灯珠各自呼吸，不整齐划一
+        const phase = (i * 2.399963) % (Math.PI * 2);
+        const breathe = 0.5 + 0.5 * Math.sin(t * 2.1 * k + phase);
+        const sparkle = Math.pow(Math.max(0, Math.sin(t * 1.3 * k + phase * 5.3)), 16);
+        const a = (0.2 + 0.62 * breathe + 0.45 * sparkle) * k;
         this.lightTmpCol.setRGB(
-          Math.min(1, 0.35 + r * a + 0.35 * a),
-          Math.min(1, 0.35 + gn * a + 0.35 * a),
-          Math.min(1, 0.35 + b * a + 0.35 * a),
+          Math.min(1, 0.3 + r * a + 0.4 * a),
+          Math.min(1, 0.3 + gn * a + 0.4 * a),
+          Math.min(1, 0.3 + b * a + 0.4 * a),
         );
         this.ledInst.setColorAt(i, this.lightTmpCol);
       }
@@ -2847,26 +2871,31 @@ export class KeyboardAndMouse3D {
           continue;
         }
         const x = p.x0 + Math.sin(t * p.swayFreq + p.phase) * p.swayAmp;
-        const y = baseY + p.rise * (t - p.bornAt) * (lighting.effect === 'bubbles' ? 1 : 1) + (lighting.effect === 'petals' ? -0.02 : 0);
+        const y = baseY + p.rise * (t - p.bornAt);
         const z = p.z0;
+        // 呼吸缩放：气泡/花瓣轻微起伏，不再是静止贴图
+        const wob = 0.9 + 0.1 * Math.sin(t * 3 + p.phase);
+        p.mesh.scale.set(wob, wob, 1);
         p.mesh.position.set(x, y, z);
-        p.mesh.rotation.z = p.spin + t * 0.7;
+        p.mesh.rotation.z = p.spin + Math.sin(t * 1.8 + p.phase) * 0.65;
         p.mesh.material.opacity = Math.sin(Math.PI * age) * 0.75 * Math.min(1.2, lighting.intensity);
         p.mesh.visible = p.mesh.material.opacity > 0.01;
       }
     }
 
-    // 极光涟漪：逐键染色（白色→青紫光带），敲击中的键交给按压高亮
+    // 极光涟漪 v2：双频波形逐键染色（键帽像被扫过的光带逐个点亮），敲击中的键交给按压高亮
     if (lighting.effect === 'aurora' && this.topTintArray && this.topTintAttr && this.keysByIndex.length) {
       const arr = this.topTintArray;
       const halfW = this.boardWidth * 0.5;
       for (const key of this.keysByIndex) {
         if (this.activeKeys.has(key)) continue;
         const uFrac = Math.max(0, Math.min(1, key.x / halfW * 0.5 + 0.5));
-        const hue = ((170 + Math.sin(t * 0.5 + key.z * 2.4) * 46 + 360) % 360) / 360;
+        const w1 = 0.5 + 0.5 * Math.sin(t * 1.35 + uFrac * 4.8 + key.z * 4.0);
+        const w2 = 0.5 + 0.5 * Math.sin(t * 0.68 - uFrac * 2.6 + 1.7);
+        const wave = 0.62 * w1 + 0.38 * w2;
+        const hue = ((168 + Math.sin(t * 0.45 + key.z * 2.4) * 42 + 360) % 360) / 360;
         const [r, gn, b] = hslToRgb01(hue, 0.72, 0.6);
-        const wave = 0.5 + 0.5 * Math.sin(t * 1.7 - uFrac * 5.2 + key.z * 1.6);
-        const w = (0.06 + 0.26 * wave) * k;
+        const w = (0.05 + 0.3 * wave) * k;
         const off = key.index * 3;
         arr[off] = 1 - (1 - r) * w;
         arr[off + 1] = 1 - (1 - gn) * w;
