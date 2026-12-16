@@ -22,7 +22,8 @@
 # 和 scripts/publish-windows.ps1 一样的踩坑处理：
 #   * Gitee PATCH Release 必须同时带 tag_name 和 name，只传 body 会 400；
 #   * Gitee 同名附件更新走“先删后传”；
-#   * GitHub 单附件 DELETE/PATCH 对当前令牌常 404，更新 Release 走“删整个再重建”；
+#   * GitHub 单附件 DELETE/PATCH 对当前令牌常 404；发行走“追加模式”：复用已有
+#     Release、PATCH 说明并上传新附件，不删整个 Release（Windows 等附件得以保留）；
 #   * tag 已存在时 GitHub 创建 Release 不能带 target_commitish（422）。
 set -euo pipefail
 
@@ -239,25 +240,59 @@ github_release_id() {
 }
 
 github_sync() {
-  log "同步 GitHub Release $TAG"
-  local rid raw name payload
+  log "同步 GitHub Release ${TAG}（追加模式，保留已有 Release 与其他平台附件）"
+  local rid raw name payload existing_id assets_json
   rid="$(github_release_id)"
   if [[ -n "$rid" ]]; then
-    info "删除旧 Release id=$rid 后重建"
-    curl -sL -X DELETE "$GITHUB_API/releases/$rid" \
-      -H "Authorization: Bearer $GITHUB_TOKEN" -o /dev/null
+    info "复用 GitHub Release id=${rid}（保留其他平台附件）"
+    # Release 级 PATCH 可用：把 macOS 下载段追加到现有说明，不动其他内容。
+    payload="$OUT_DIR/_gh_patch.json"
+    python3 - "$payload" "$(release_notes)" <<'PY'
+import json, sys
+json.dump({"body": sys.argv[2]}, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False)
+PY
+    raw="$(curl -sL -X PATCH "$GITHUB_API/releases/$rid" \
+      -H "Authorization: Bearer $GITHUB_TOKEN" \
+      -H 'Accept: application/vnd.github+json' \
+      -H 'Content-Type: application/json' \
+      -d @"$payload")"
+    if printf '%s' "$raw" | python3 -c 'import json,sys;sys.exit(0 if json.load(sys.stdin).get("id") else 1)' 2>/dev/null; then
+      info "已更新 GitHub Release id=$rid 说明（追加 macOS 下载段）"
+    else
+      info "更新说明失败：${raw:0:120}（继续上传附件）"
+    fi
+  else
+    info "GitHub 上无 $TAG Release，创建中"
+    payload="$OUT_DIR/_gh_payload.json"
+    write_release_json "$payload" "$(release_notes)"
+    # tag 已存在，不能带 target_commitish（422）
+    raw="$(curl -sL -X POST "$GITHUB_API/releases" \
+      -H "Authorization: Bearer $GITHUB_TOKEN" \
+      -H 'Accept: application/vnd.github+json' \
+      -H 'Content-Type: application/json' \
+      -d @"$payload")"
+    rid="$(printf '%s' "$raw" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("id") or "")' 2>/dev/null || true)"
+    [[ -n "$rid" ]] || die "GitHub 创建 Release 失败: ${raw:0:200}"
+    info "已创建 GitHub Release id=$rid"
   fi
-  payload="$OUT_DIR/_gh_payload.json"
-  write_release_json "$payload" "$(release_notes)"
-  # tag 已存在，不能带 target_commitish（422）
-  raw="$(curl -sL -X POST "$GITHUB_API/releases" \
-    -H "Authorization: Bearer $GITHUB_TOKEN" \
-    -H 'Accept: application/vnd.github+json' \
-    -H 'Content-Type: application/json' \
-    -d @"$payload")"
-  rid="$(printf '%s' "$raw" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("id") or "")' 2>/dev/null || true)"
-  [[ -n "$rid" ]] || die "GitHub 创建 Release 失败: ${raw:0:200}"
-  info "已创建 GitHub Release id=$rid"
+
+  # 只处理同名 macOS 附件；单附件 DELETE 对该令牌可能 404，删不掉就跳过。
+  assets_json="$(curl -sL "$GITHUB_API/releases/$rid/assets" -H "Authorization: Bearer $GITHUB_TOKEN")"
+  for name in "${ASSET_NAMES[@]}"; do
+    existing_id="$(printf '%s' "$assets_json" | python3 -c '
+import json, sys
+target = sys.argv[1]
+for a in json.load(sys.stdin):
+    if a.get("name") == target:
+        print(a.get("id") or "")
+        break
+' "$name" 2>/dev/null || true)"
+    if [[ -n "$existing_id" ]]; then
+      info "删除同名旧附件 $name (id=$existing_id)"
+      curl -sL -X DELETE "$GITHUB_API/assets/$existing_id" \
+        -H "Authorization: Bearer $GITHUB_TOKEN" -o /dev/null || true
+    fi
+  done
 
   for name in "${ASSET_NAMES[@]}"; do
     info "上传 $name"
