@@ -466,6 +466,26 @@ function makeBurstSpriteTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** 柔和光晕精灵：白色实心到透明边缘，颜色交给材质 color，配 AdditiveBlending（彩虹底光池用）。 */
+function makeGlowPoolTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 128;
+  const g = cv.getContext('2d');
+  if (g) {
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 63);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(0.7, 'rgba(255,255,255,0.14)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
  * Packs all unique keycap legends for a layout + orientation into ONE compact CanvasTexture atlas
  * (96x96 per tile, linear-filtered without mipmaps -> ~4 MB VRAM instead of ~38 MB!), collapsing
@@ -932,7 +952,11 @@ function createInstancedKeyTopMaterial(atlasTex: THREE.CanvasTexture): THREE.Sha
       varying vec3 vTint;
       void main() {
         vec4 texel = texture2D(uAtlas, vAtlasUv);
-        gl_FragColor = vec4(texel.rgb * vTint, 1.0);
+        // aTint <= 1 为乘性染色（按压/单色流光）；> 1 的部分作为叠加辉光，
+        // 让深色键帽也能被青粉紫彩虹持续扫亮（对齐 2D 的 lighter 叠加）。
+        vec3 baseTint = min(vTint, vec3(1.0));
+        vec3 additive = max(vTint - vec3(1.0), vec3(0.0));
+        gl_FragColor = vec4(texel.rgb * baseTint + additive, 1.0);
         #include <colorspace_fragment>
       }
     `,
@@ -984,6 +1008,9 @@ export class KeyboardAndMouse3D {
   private ledMat: THREE.MeshBasicMaterial | null = null;
   private neonUnderMat: THREE.MeshBasicMaterial | null = null;
   private neonUnderMat2: THREE.MeshBasicMaterial | null = null;
+  // 赛博彩虹底光：青/紫/粉三张径向光池 + 前沿青色灯带（霓虹/极光/彩虹共用）。
+  private spectrumPoolMats: THREE.MeshBasicMaterial[] = [];
+  private spectrumStripMat: THREE.MeshBasicMaterial | null = null;
   private standeeMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   private standeeMat: THREE.MeshBasicMaterial | null = null;
   private readonly lightTmpCol = new THREE.Color();
@@ -2774,40 +2801,61 @@ export class KeyboardAndMouse3D {
     this.ledMat = null;
     this.neonUnderMat = null;
     this.neonUnderMat2 = null;
+    this.spectrumPoolMats = [];
+    this.spectrumStripMat = null;
     this.standeeMesh = null;
     this.standeeMat = null;
     const lighting = this.lighting;
     if (!lighting) return;
 
-    if (lighting.effect === 'neon') {
-      // 键盘四周地面泛光：内亮外柔两层加色混合平面
-      const outerGeo = new THREE.PlaneGeometry(W * 1.34, D * 1.5);
-      this.neonUnderMat = new THREE.MeshBasicMaterial({
-        color: lighting.color,
+    // 赛博彩虹（霓虹/极光/彩虹）：桌面一大团青/紫/粉椭圆光晕 + 前沿青色灯带。
+    // 照搬参考视频——整片键盘被彩虹光带持续扫亮，底光扩散到桌面，不依赖按键。
+    const isSpectrum =
+      lighting.effect === 'neon' || lighting.effect === 'aurora' || lighting.effect === 'rainbow';
+    if (isSpectrum) {
+      const glowTex = makeGlowPoolTexture();
+      this.boardDisposables.push(glowTex);
+      const pools: ReadonlyArray<readonly [string, number, number]> = [
+        ['#3fd8ff', -W * 0.2, 0.05],
+        ['#a878ff', 0, 0.02],
+        ['#ff79c6', W * 0.2, 0.05],
+      ];
+      for (let i = 0; i < pools.length; i += 1) {
+        const [color, offsetX, offsetZ] = pools[i];
+        const geo = new THREE.PlaneGeometry(W * 1.5, D * 2.1);
+        const mat = new THREE.MeshBasicMaterial({
+          map: glowTex,
+          color,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const pool = new THREE.Mesh(geo, mat);
+        pool.rotation.x = -Math.PI / 2;
+        // 桌垫 renderOrder=1 且不写深度：光池排在其后才能显色
+        pool.position.set(offsetX, 0.004 + i * 0.0004, offsetZ);
+        pool.renderOrder = 3 + i;
+        this.boardDisposables.push(geo, mat);
+        this.boardGroup.add(pool);
+        this.spectrumPoolMats.push(mat);
+      }
+      // 前沿青色灯带：贴着键盘前沿的一条柔光带。
+      const stripGeo = new THREE.PlaneGeometry(W * 1.16, 0.52);
+      this.spectrumStripMat = new THREE.MeshBasicMaterial({
+        map: glowTex,
+        color: '#5cf0ff',
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const outer = new THREE.Mesh(outerGeo, this.neonUnderMat);
-      outer.rotation.x = -Math.PI / 2;
-      outer.position.set(0, 0.0035, 0.02);
-      // 桌垫 renderOrder=1 且不写深度：泛光必须排在其后才能在垫面上显色
-      outer.renderOrder = 3;
-      const innerGeo = new THREE.PlaneGeometry(W * 1.1, D * 1.16);
-      this.neonUnderMat2 = new THREE.MeshBasicMaterial({
-        color: lighting.color,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const inner = new THREE.Mesh(innerGeo, this.neonUnderMat2);
-      inner.rotation.x = -Math.PI / 2;
-      inner.position.set(0, 0.005, 0.03);
-      inner.renderOrder = 4;
-      this.boardDisposables.push(outerGeo, this.neonUnderMat, innerGeo, this.neonUnderMat2);
-      this.boardGroup.add(outer, inner);
+      const strip = new THREE.Mesh(stripGeo, this.spectrumStripMat);
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(0, 0.006, D * 0.56);
+      strip.renderOrder = 7;
+      this.boardDisposables.push(stripGeo, this.spectrumStripMat);
+      this.boardGroup.add(strip);
     }
 
     if (lighting.effect === 'leds') {
@@ -2945,6 +2993,17 @@ export class KeyboardAndMouse3D {
       }
     }
 
+    if (this.spectrumPoolMats.length) {
+      // 青/紫/粉光池错相呼吸，前沿灯带随主流光带明灭。
+      for (let i = 0; i < this.spectrumPoolMats.length; i += 1) {
+        const breathe = 0.5 + 0.5 * Math.sin(t * 1.5 + i * 1.9);
+        this.spectrumPoolMats[i].opacity = (0.34 + 0.2 * breathe) * k;
+      }
+      if (this.spectrumStripMat) {
+        this.spectrumStripMat.opacity = (0.5 + 0.28 * (0.5 + 0.5 * Math.sin(t * 2.0))) * k;
+      }
+    }
+
     if (this.ledInst && this.ledMat) {
       const [r, gn, b] = hexToRgb01(lighting.color);
       const count = this.ledInst.count;
@@ -3023,19 +3082,71 @@ export class KeyboardAndMouse3D {
       }
     }
 
-    // 极光涟漪 v2：双频波形逐键染色（键帽像被扫过的光带逐个点亮），敲击中的键交给按压高亮
-    if (lighting.effect === 'aurora' && this.topTintArray && this.topTintAttr && this.keysByIndex.length) {
+    // 赛博彩虹流光（霓虹/极光/彩虹共用）：每条键帽被一条青→粉→紫的光带持续扫亮，
+    // 亮度随斜向推进的波此起彼伏；敲击中的键交给按压高亮，不被覆盖。
+    const spectrumKeys =
+      (lighting.effect === 'neon' || lighting.effect === 'aurora' || lighting.effect === 'rainbow')
+      && this.topTintArray && this.topTintAttr && this.keysByIndex.length;
+    if (spectrumKeys && this.topTintArray && this.topTintAttr) {
       const arr = this.topTintArray;
       const halfW = this.boardWidth * 0.5;
+      const hueAt = (u: number): number => {
+        const base = 185 + 140 * u + 26 * Math.sin(t * 0.9 + u * 2.4);
+        return ((base % 360) + 360) % 360 / 360;
+      };
       for (const key of this.keysByIndex) {
         if (this.activeKeys.has(key)) continue;
         const uFrac = Math.max(0, Math.min(1, key.x / halfW * 0.5 + 0.5));
-        const w1 = 0.5 + 0.5 * Math.sin(t * 1.35 + uFrac * 4.8 + key.z * 4.0);
-        const w2 = 0.5 + 0.5 * Math.sin(t * 0.68 - uFrac * 2.6 + 1.7);
+        const band = 0.5 + 0.5 * Math.sin(t * 2.1 - uFrac * 6.4 + key.z * 3.0);
+        const shimmer = 0.5 + 0.5 * Math.sin(t * 3.3 + key.z * 4.4 + uFrac * 2.2);
+        // 叠加辉光（>1 部分走 shader 的 additive 通道），深色键帽也能被彩虹扫亮。
+        const glow = (0.28 + 0.6 * band + 0.16 * shimmer) * k;
+        const [r, gn, b] = hslToRgb01(hueAt(uFrac), 0.92, 0.62);
+        const off = key.index * 3;
+        arr[off] = 1 + r * glow;
+        arr[off + 1] = 1 + gn * glow;
+        arr[off + 2] = 1 + b * glow;
+      }
+      this.topTintAttr.needsUpdate = true;
+    }
+
+    // 粒子爆发 v2——全键盘流光：所有键帽按主色双频波持续流动发光，
+    // 不再只在按键时才有动静；正在按下的键交给上方按压高亮逻辑，避免被覆盖。
+    if (lighting.effect === 'burst' && this.topTintArray && this.topTintAttr && this.keysByIndex.length) {
+      const arr = this.topTintArray;
+      const halfW = this.boardWidth * 0.5;
+      const [r, gn, b] = hexToRgb01(lighting.color);
+      for (const key of this.keysByIndex) {
+        if (this.activeKeys.has(key)) continue;
+        const uFrac = Math.max(0, Math.min(1, key.x / halfW * 0.5 + 0.5));
+        const w1 = 0.5 + 0.5 * Math.sin(t * 1.5 - uFrac * 5.2 + key.z * 3.4);
+        const w2 = 0.5 + 0.5 * Math.sin(t * 0.85 + key.z * 4.6 - 0.9);
         const wave = 0.62 * w1 + 0.38 * w2;
-        const hue = ((168 + Math.sin(t * 0.45 + key.z * 2.4) * 42 + 360) % 360) / 360;
-        const [r, gn, b] = hslToRgb01(hue, 0.72, 0.6);
-        const w = (0.12 + 0.58 * wave) * k;
+        const w = (0.06 + 0.5 * wave) * k;
+        const off = key.index * 3;
+        arr[off] = 1 - (1 - r) * w;
+        arr[off + 1] = 1 - (1 - gn) * w;
+        arr[off + 2] = 1 - (1 - b) * w;
+      }
+      this.topTintAttr.needsUpdate = true;
+    }
+
+    // 单色全键盘持续流光（press/leds/bubbles/petals）——没有按键时也按主色双频呼吸，
+    // 整片键盘一直发光。彩虹三预设走上方赛博彩虹分支，aurora/burst 各有整片流光，均不重复处理。
+    const fieldEffect =
+      lighting.effect === 'press'
+      || lighting.effect === 'leds' || lighting.effect === 'bubbles' || lighting.effect === 'petals';
+    if (fieldEffect && this.topTintArray && this.topTintAttr && this.keysByIndex.length) {
+      const arr = this.topTintArray;
+      const halfW = this.boardWidth * 0.5;
+      const [r, gn, b] = hexToRgb01(lighting.color);
+      for (const key of this.keysByIndex) {
+        if (this.activeKeys.has(key)) continue;
+        const uFrac = Math.max(0, Math.min(1, key.x / halfW * 0.5 + 0.5));
+        const w1 = 0.5 + 0.5 * Math.sin(t * 1.45 - uFrac * 5.0 + key.z * 2.6);
+        const w2 = 0.5 + 0.5 * Math.sin(t * 0.82 + key.z * 4.0 - 0.9);
+        const wave = 0.62 * w1 + 0.38 * w2;
+        const w = (0.05 + 0.34 * wave) * k;
         const off = key.index * 3;
         arr[off] = 1 - (1 - r) * w;
         arr[off + 1] = 1 - (1 - gn) * w;

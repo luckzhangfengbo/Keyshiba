@@ -9481,6 +9481,140 @@ export class KeyShibaEngine {
       ctx.restore();
     };
 
+    // 粒子爆发 v2——全键盘流光：所有键帽持续按主色流动发光（不只在按键时），
+    // 整块键盘区域叠加一层呼吸辉光，让"整个键盘都在动"。按键迸发的碎屑仍由 drawKeyBursts 叠加。
+    const drawBurstField = (nowMs: number, lighting: DeskLighting): void => {
+      const kk = Math.min(1.3, lighting.intensity);
+      const t = nowMs * 0.001;
+      const [r, gn, b] = hexToRgb(lighting.color);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      // 逐键主色流光：双频波扫过每颗键帽，亮度此起彼伏，整片键盘持续发光。
+      for (const key of layout.keys) {
+        const g = keyGeom(key);
+        const w1 = 0.5 + 0.5 * Math.sin(t * 1.5 - g.uFrac * 5.2 + g.rowFrac * 2.6);
+        const w2 = 0.5 + 0.5 * Math.sin(t * 0.85 + g.rowFrac * 4.1 - 0.9);
+        const wave = 0.62 * w1 + 0.38 * w2;
+        const light = (0.06 + 0.4 * wave) * kk;
+        ctx.globalAlpha = Math.min(0.5, light);
+        ctx.fillStyle = `rgb(${r},${gn},${b})`;
+        this.roundRect(ctx, g.x, g.y, g.w, g.h - kbShape.capDrop * 0.64, kbShape.capRadius);
+        ctx.fill();
+      }
+      ctx.restore();
+      // 整块键盘区域的柔和呼吸辉光：斜向光带在键盘内缓缓扫动，强化"整片区域都在发光"。
+      ctx.save();
+      this.trapezoidPath(ctx, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, kbShape.plateRadius);
+      ctx.clip();
+      ctx.globalCompositeOperation = 'lighter';
+      const sweep = Math.sin(t * 0.7) * innerW * 0.65;
+      const breathe = 0.5 + 0.5 * Math.sin(t * 1.6);
+      const grad = ctx.createLinearGradient(sweep - innerW * 0.55, -halfH, sweep + innerW * 0.55, halfH);
+      grad.addColorStop(0, `rgba(${r},${gn},${b},0)`);
+      grad.addColorStop(0.5, `rgba(${r},${gn},${b},${(0.14 * kk * (0.6 + 0.4 * breathe)).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(-botHalfW, -halfH, botHalfW * 2, halfH * 2);
+      ctx.restore();
+    };
+
+    // 全键盘持续流光（共用）——press/rainbow/neon/leds/bubbles/petals 在没有按键时
+    // 也保持整片键盘动态发光：每颗键帽按主色（彩虹按键位取色相）双频呼吸，叠加一层
+    // 在键盘区域内缓缓扫过的柔和光带，确保"整个键盘区域都在动、都会发光"，而不是
+    // 只在敲击瞬间亮几颗键。aurora / burst 已有各自的整片流光，这里不重复叠加。
+    const drawContinuousKeyField = (nowMs: number, lighting: DeskLighting): void => {
+      const eff = lighting.effect;
+      if (eff === 'aurora' || eff === 'neon' || eff === 'rainbow' || eff === 'burst' || eff === 'off') return;
+      const kk = Math.min(1.3, lighting.intensity);
+      const t = nowMs * 0.001;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const key of layout.keys) {
+        const g = keyGeom(key);
+        const w1 = 0.5 + 0.5 * Math.sin(t * 1.45 - g.uFrac * 5.0 + g.rowFrac * 2.4);
+        const w2 = 0.5 + 0.5 * Math.sin(t * 0.82 + g.rowFrac * 4.0 - 0.9);
+        const wave = 0.62 * w1 + 0.38 * w2;
+        const light = (0.05 + 0.34 * wave) * kk;
+        if (light <= 0.05) continue;
+        const [r, gn, b] = glowColor(lighting, nowMs, g);
+        ctx.globalAlpha = Math.min(0.45, light);
+        ctx.fillStyle = `rgb(${r},${gn},${b})`;
+        this.roundRect(ctx, g.x, g.y, g.w, g.h - kbShape.capDrop * 0.64, kbShape.capRadius);
+        ctx.fill();
+      }
+      ctx.restore();
+      // 整片区域扫动光带：跟着主色缓缓移动，强化整片发光（彩虹三预设走 drawSpectrumFlow）。
+      const [sr, sg, sb] = hexToRgb(lighting.color);
+      ctx.save();
+      this.trapezoidPath(ctx, topHalfW - 5, botHalfW - 5, -halfH + 4, halfH - 4, kbShape.plateRadius);
+      ctx.clip();
+      ctx.globalCompositeOperation = 'lighter';
+      const sweep = Math.sin(t * 0.75) * innerW * 0.6;
+      const breathe = 0.5 + 0.5 * Math.sin(t * 1.5);
+      const grad = ctx.createLinearGradient(sweep - innerW * 0.55, -halfH, sweep + innerW * 0.55, halfH);
+      grad.addColorStop(0, `rgba(${sr},${sg},${sb},0)`);
+      grad.addColorStop(0.5, `rgba(${sr},${sg},${sb},${(0.11 * kk * (0.6 + 0.4 * breathe)).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${sr},${sg},${sb},0)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(-botHalfW, -halfH, botHalfW * 2, halfH * 2);
+      ctx.restore();
+    };
+
+    // 赛博彩虹流光（霓虹/极光/彩虹共用）：每颗键帽被一条青→粉→紫的彩虹光带持续扫亮，
+    // 键盘底部一大团椭圆光晕扩散到桌面，前沿一条青色灯带。全程流动，不依赖按键。
+    const drawSpectrumFlow = (nowMs: number, lighting: DeskLighting): void => {
+      const kk = Math.min(1.35, lighting.intensity);
+      const t = nowMs * 0.001;
+      // 横向色相：左青(185°) → 右粉(325°) 之间随位置与时间流动
+      const hueAt = (u: number): number => {
+        const base = 185 + 140 * u + 26 * Math.sin(t * 0.9 + u * 2.4);
+        return ((base % 360) + 360) % 360 / 360;
+      };
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      // 逐键彩虹光带：亮度随一条斜向推进的波此起彼伏，整片键盘一直流光溢彩。
+      for (const key of layout.keys) {
+        const g = keyGeom(key);
+        const band = 0.5 + 0.5 * Math.sin(t * 2.1 - g.uFrac * 6.4 + g.rowFrac * 1.2);
+        const shimmer = 0.5 + 0.5 * Math.sin(t * 3.3 + g.rowFrac * 4.2 + g.uFrac * 2.0);
+        const light = (0.2 + 0.5 * band + 0.16 * shimmer) * kk;
+        const [r, gn, b] = hslToRgb(hueAt(g.uFrac), 0.92, 0.62);
+        ctx.globalAlpha = Math.min(0.85, light);
+        ctx.fillStyle = `rgb(${r},${gn},${b})`;
+        this.roundRect(ctx, g.x, g.y, g.w, g.h - kbShape.capDrop * 0.64, kbShape.capRadius);
+        ctx.fill();
+      }
+      ctx.restore();
+      // 桌面大面积椭圆底光晕：青/粉/紫三色光池交叠呼吸，压扁成椭圆形扩散出去。
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(0, halfH + 10);
+      ctx.scale(1, 0.34);
+      const pools: ReadonlyArray<readonly [number, number]> = [[190, 0.34], [265, 0.28], [325, 0.26]];
+      const R = botHalfW * 1.25;
+      for (const [hueBase, alpha] of pools) {
+        const hue = (((hueBase + 22 * Math.sin(t * 0.8 + hueBase * 0.01)) % 360) + 360) % 360 / 360;
+        const [r, gn, b] = hslToRgb(hue, 0.9, 0.6);
+        const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+        grad.addColorStop(0, `rgba(${r},${gn},${b},${(alpha * kk * (0.78 + 0.22 * Math.sin(t * 1.5))).toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(${r},${gn},${b},${(alpha * 0.45 * kk).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(-R, -R, R * 2, R * 2);
+      }
+      ctx.restore();
+      // 前沿青色灯带：贴着底边一条明亮光带，随呼吸明灭。
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const strip = ctx.createLinearGradient(0, halfH - 6, 0, halfH + 6);
+      strip.addColorStop(0, 'rgba(90,240,255,0)');
+      strip.addColorStop(0.5, `rgba(90,240,255,${(0.55 * kk * (0.72 + 0.28 * Math.sin(t * 2.0))).toFixed(3)})`);
+      strip.addColorStop(1, 'rgba(90,240,255,0)');
+      ctx.fillStyle = strip;
+      ctx.fillRect(-botHalfW, halfH - 6, botHalfW * 2, 12);
+      ctx.restore();
+    };
+
     // 暖光彩灯串 v2：灯珠随机相位呼吸 + 光晕白核 + 前缘桌面反射 + 偶发闪耀。
     const drawEdgeLeds = (nowMs: number, lighting: DeskLighting): void => {
       const k = Math.min(1.3, lighting.intensity);
@@ -9649,12 +9783,17 @@ export class KeyShibaEngine {
 
     // 环境光效总入口：极光涟漪 / 灯串 / 霓虹 / 漂浮粒子。
     const drawAmbientLighting = (nowMs: number, lighting: DeskLighting): void => {
-      if (lighting.effect === 'aurora') drawAuroraWave(nowMs, lighting);
-      else if (lighting.effect === 'leds') drawEdgeLeds(nowMs, lighting);
-      else if (lighting.effect === 'neon') drawNeonShell(nowMs, lighting);
+      // 霓虹/极光/彩虹：照搬视频的整片赛博彩虹流光（逐键光带 + 桌面大光晕 + 前沿灯带）。
+      if (lighting.effect === 'aurora' || lighting.effect === 'neon' || lighting.effect === 'rainbow') {
+        drawSpectrumFlow(nowMs, lighting);
+      } else if (lighting.effect === 'leds') drawEdgeLeds(nowMs, lighting);
+      else if (lighting.effect === 'burst') drawBurstField(nowMs, lighting);
       if (lighting.effect === 'bubbles' || lighting.effect === 'petals') {
         updateDrawParticles(nowMs, lighting);
       }
+      // 其余效果（press/leds/bubbles/petals）叠加单色全键盘持续流光；
+      // 彩虹三预设与 burst 已有整片流光，函数内部会跳过，不会重复叠加。
+      drawContinuousKeyField(nowMs, lighting);
     };
 
     const pickerAccentTop =
