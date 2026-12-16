@@ -635,6 +635,7 @@ const actionTrial = createActionTrial({
 });
 $<HTMLButtonElement>('#btn-trial')?.addEventListener('click', () => actionTrial.open());
 $<HTMLButtonElement>('#btn-explode')?.addEventListener('click', () => switchView('explode'));
+$<HTMLButtonElement>('#btn-typing-demo')?.addEventListener('click', () => setTypingDemo(!typingDemoOn));
 
 function ensurePaintStarted(): void {
   if (paintStarted) return;
@@ -1000,23 +1001,104 @@ async function ensureEngine3d(): Promise<KeyShibaEngine3D | null> {
 
 async function setRenderMode(mode: RenderMode): Promise<void> {
   if (mode === renderMode) return;
+  // 演示中切换引擎：先松开旧引擎上按下的键，切换完成后再续上，避免键帽卡住。
+  const resumeDemo = typingDemoOn;
+  if (resumeDemo) stopTypingDemo();
   paintRenderMode(mode);
   if (mode === '3d') {
     const next = await ensureEngine3d();
     if (!next) {
       paintRenderMode('2d');
       toast('3D 预览没启动起来，先用 2D 继续捏');
+      if (resumeDemo) startTypingDemo();
       return;
     }
     if (renderMode !== '3d') return;
     requestAnimationFrame(() => {
       next.resize();
       next.start();
+      if (resumeDemo) startTypingDemo();
     });
     return;
   }
   engine3d?.stop();
-  requestAnimationFrame(() => engine.resize());
+  requestAnimationFrame(() => {
+    engine.resize();
+    if (resumeDemo) startTypingDemo();
+  });
+}
+
+// ---------- 演示打字：让预览引擎自动敲键盘，展示按键下沉/高亮/气泡与灯光动效 ----------
+// 参考 theaterMain 的定时循环：只驱动引擎内部按键动画，不派发任何 DOM/系统键盘事件。
+const DEMO_TYPE_VKS = [0x41, 0x53, 0x44, 0x46, 0x47, 0x4a, 0x4b, 0x4c, 0x20, 0x0d, 0x31, 0x32, 0x33, 0x08];
+let typingDemoOn = false;
+let typingDemoTimer = 0;
+let typingDemoGeneration = 0;
+let typingDemoReleaseTimers: number[] = [];
+
+function stopTypingDemo(): void {
+  typingDemoGeneration += 1;
+  if (typingDemoTimer) window.clearTimeout(typingDemoTimer);
+  typingDemoTimer = 0;
+  for (const id of typingDemoReleaseTimers) window.clearTimeout(id);
+  typingDemoReleaseTimers = [];
+  // 立即松开所有演示按下的键，避免停手后键帽卡在按下状态。
+  for (const vk of DEMO_TYPE_VKS) {
+    try {
+      engine.onKeyUp(vk);
+      engine3d?.onKeyUp(vk);
+    } catch {
+      /* 忽略：引擎可能尚未初始化到可接收按键的状态 */
+    }
+  }
+}
+
+function scheduleTypingDemoTick(generation: number, index: number): void {
+  typingDemoTimer = window.setTimeout(() => {
+    if (!typingDemoOn || generation !== typingDemoGeneration) return;
+    const vk = DEMO_TYPE_VKS[index % DEMO_TYPE_VKS.length];
+    try {
+      if (renderMode === '3d' && engine3d) engine3d.onKeyDown(vk, false);
+      else engine.onKeyDown(vk, false);
+    } catch {
+      /* 忽略单次失败，下一拍继续 */
+    }
+    const releaseId = window.setTimeout(() => {
+      try {
+        if (renderMode === '3d' && engine3d) engine3d.onKeyUp(vk);
+        else engine.onKeyUp(vk);
+      } catch {
+        /* 忽略 */
+      }
+    }, 70);
+    typingDemoReleaseTimers.push(releaseId);
+    if (typingDemoReleaseTimers.length > 32) {
+      window.clearTimeout(typingDemoReleaseTimers.shift() as number);
+    }
+    scheduleTypingDemoTick(generation, index + 1);
+  }, 105 + Math.random() * 70);
+}
+
+function startTypingDemo(): void {
+  stopTypingDemo();
+  typingDemoOn = true;
+  const generation = typingDemoGeneration;
+  scheduleTypingDemoTick(generation, 0);
+}
+
+function setTypingDemo(on: boolean): void {
+  if (on === typingDemoOn) return;
+  typingDemoOn = on;
+  if (!on) {
+    stopTypingDemo();
+  } else {
+    startTypingDemo();
+  }
+  const btn = document.querySelector<HTMLButtonElement>('#btn-typing-demo');
+  const label = document.querySelector<HTMLElement>('#btn-typing-demo-label');
+  btn?.classList.toggle('active', on);
+  btn?.setAttribute('aria-pressed', on ? 'true' : 'false');
+  if (label) label.textContent = on ? '停止演示' : '演示打字';
 }
 
 interface WorkshopSnapshot {
@@ -2557,6 +2639,7 @@ function buildDeskEditor(): { root: HTMLElement; open: () => void } {
     neon: '赛博霓虹',
     bubbles: '漂浮气泡',
     petals: '漂浮花瓣',
+    burst: '粒子爆发',
   };
   const lightButtons = new Map<DeskLightingEffect, HTMLButtonElement>();
   const setLighting = (patch: Partial<DeskLighting>): void => {
@@ -5351,7 +5434,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       { title: '1 · 逛键盘广场', text: '侧栏「键盘」进来，卡片上有键盘大图、配色、标签和「换上这套」。', view: 'keyboards', action: '去键盘广场' },
       { title: '2 · 搜一搜、筛一筛', text: '顶部搜索名字/简介/标签，胶囊按标签筛，排序还能让「已换上优先」。', view: 'keyboards', action: '去筛选' },
       { title: '3 · 看它敲键盘', text: '预览区「试玩」能看它敲键盘的 9 个动作，配色会跟着换。', view: 'keyboards', action: '回键盘广场' },
-      { title: '4 · 自捏键鼠', text: '「自捏键鼠」编辑器里除配色/桌垫/分体外，还能加灯光效果（敲击亮起、彩虹打字机、极光涟漪、灯串、霓虹、气泡/花瓣）和亚克力立牌。', view: 'keyboards', action: '去自捏' },
+      { title: '4 · 自捏键鼠', text: '「自捏键鼠」编辑器里除配色/桌垫/分体外，还能加灯光效果（敲击亮起、彩虹打字机、极光涟漪、灯串、霓虹、气泡/花瓣、粒子爆发）和亚克力立牌。', view: 'keyboards', action: '去自捏' },
       { title: '5 · 投稿键鼠', text: '想分享就走键鼠独立投稿：在「自捏键鼠」编辑器点「投稿这套」，下载 zip 并在打开的表单里提交；通过后进键盘广场（与宠物分开审核）。', view: 'keyboards', action: '去投稿' },
     ],
   },
@@ -5760,6 +5843,8 @@ requestAnimationFrame(() => engine.resize());
 maybeStartWorkshopTour();
 if (params.get('render') === '3d') void setRenderMode('3d');
 window.addEventListener('beforeunload', () => {
+  // 停止演示打字定时器，避免卸载后回调访问已销毁的引擎。
+  stopTypingDemo();
   // 立即落盘草稿与画板工程，避免 250/650ms 防抖还没触发就关页面丢内容。
   window.clearTimeout(draftSaveTimer);
   // 只有本页确有未落盘编辑才强制写；空标签 force 写会反盖另一标签更新的草稿。

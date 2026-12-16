@@ -253,6 +253,18 @@ interface KbParticle {
   spin: number;
 }
 
+/** 打字粒子爆发：按键落下瞬间迸出的发光碎屑（键盘局部坐标，抛物线飞散）。 */
+interface KbBurstParticle {
+  bornAt: number;
+  life: number;
+  x0: number;
+  y0: number;
+  vx: number;
+  vy: number;
+  spin: number;
+  size: number;
+}
+
 /** 亚克力立牌图片缓存：同一 data URL 只加载一次，加载完成后由调用方重绘。 */
 const standeeImgCache = new Map<string, HTMLImageElement>();
 function getStandeeImg(src: string, onLoad: () => void): HTMLImageElement | null {
@@ -429,6 +441,10 @@ export class KeyShibaEngine {
   /** 键盘灯光漂浮粒子（气泡/花瓣）：无状态参数化，位置由出生时间推算。 */
   private kbParticles: KbParticle[] = [];
   private kbParticleNextAt = 0;
+  /** 打字粒子爆发（burst）：固定池循环复用，按键落下时迸发。 */
+  private kbBurstParticles: KbBurstParticle[] = [];
+  private kbBurstColors: string[] = [];
+  private kbBurstCursor = 0;
   private matCacheCanvas: HTMLCanvasElement | null = null;
   private matCacheKey = '';
   private lastActionAt = 0;
@@ -2706,6 +2722,12 @@ export class KeyShibaEngine {
         }
       }
     }
+    // 打字粒子爆发：预分配固定池，运行期零 GC 抖动。
+    for (let i = 0; i < 72; i += 1) {
+      this.kbBurstParticles.push({
+        bornAt: -1, life: 0.7, x0: 0, y0: 0, vx: 0, vy: 0, spin: 0, size: 3,
+      });
+    }
 
     this.leftPaw = {
       side: 'left',
@@ -3719,6 +3741,9 @@ export class KeyShibaEngine {
       return;
     }
 
+    // 打字粒子爆发（burst 灯光）：真实的一次按压才迸发。
+    this.spawnKeyBurst(spec, now);
+
     const prevAnyKeyAt = this.lastAnyKeyAt;
     this.lastAnyKeyAt = now;
     this.recentKeyTimes.push(now);
@@ -4298,6 +4323,82 @@ export class KeyShibaEngine {
       rowPos = rY + rSpan - (rSpan < 1 ? rSpan / 2 : 0.68);
     }
     return this.projectKeyboardPoint(uClamped, rowPos);
+  }
+
+  /** 在按键的键盘局部坐标处迸发一簇发光碎屑（仅 burst 灯光效果启用）。 */
+  private spawnKeyBurst(spec: KeySpec, nowMs: number): void {
+    const kbSkin = resolveDeskSkin(this.keyboardSkinId);
+    const lighting = kbSkin.lighting;
+    if (!lighting || lighting.effect !== 'burst') return;
+    // 全局坐标 → 键盘局部坐标（抵消 translate + rotate）
+    const pt = this.getKeyWorldCenter(spec);
+    const dx = pt.x - this.kbCenterX;
+    const dy = pt.y - this.kbCenterY;
+    const cos = Math.cos(-this.kbTiltRad);
+    const sin = Math.sin(-this.kbTiltRad);
+    const lx = dx * cos - dy * sin;
+    const ly = dx * sin + dy * cos;
+    const hex = lighting.color.replace('#', '');
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const tint = `rgb(${Math.min(255, r + 40)},${Math.min(255, g + 40)},${Math.min(255, b + 40)})`;
+    for (let n = 0; n < 9; n += 1) {
+      const idx = this.kbBurstCursor;
+      const p = this.kbBurstParticles[idx];
+      this.kbBurstCursor = (idx + 1) % this.kbBurstParticles.length;
+      const angle = (n / 9) * Math.PI * 2 + Math.random() * 0.4;
+      const speed = 28 + Math.random() * 34;
+      p.bornAt = nowMs * 0.001;
+      p.life = 0.5 + Math.random() * 0.45;
+      p.x0 = lx + Math.cos(angle) * 3;
+      p.y0 = ly - 4;
+      p.vx = Math.cos(angle) * speed;
+      p.vy = -30 - Math.random() * 30; // 局部坐标 y 向下为正，负=向上
+      p.spin = (Math.random() - 0.5) * 9;
+      p.size = 2.6 + Math.random() * 2.8;
+      this.kbBurstColors[idx] = tint;
+    }
+  }
+
+  /** 在键盘局部坐标系绘制并推进打字爆发粒子。 */
+  private drawKeyBursts(ctx: CanvasRenderingContext2D, nowMs: number): void {
+    if (this.kbBurstParticles.length === 0) return;
+    const t = nowMs * 0.001;
+    const gravity = 180;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < this.kbBurstParticles.length; i += 1) {
+      const p = this.kbBurstParticles[i];
+      if (p.bornAt < 0) continue;
+      const age = t - p.bornAt;
+      if (age >= p.life) {
+        p.bornAt = -1;
+        continue;
+      }
+      const prog = age / p.life;
+      const x = p.x0 + p.vx * age;
+      const y = p.y0 + p.vy * age + 0.5 * gravity * age * age;
+      const alpha = (1 - prog) * (1 - prog);
+      const size = p.size * (1 - 0.4 * prog);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(p.spin * age);
+      ctx.globalAlpha = alpha * 0.95;
+      ctx.fillStyle = this.kbBurstColors[i] ?? '#ffffff';
+      // 菱形碎屑 + 柔和辉光
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur = size * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -size);
+      ctx.lineTo(size * 0.5, 0);
+      ctx.lineTo(0, size);
+      ctx.lineTo(-size * 0.5, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   private clampToKeyboardSurface(pt: Vec2): Vec2 {
@@ -9681,6 +9782,8 @@ export class KeyShibaEngine {
           for (const { key, press } of pressedKeys) drawKeyCapLight(key, press, nowMs, lighting);
         }
         if (lighting) drawAmbientLighting(nowMs, lighting);
+        // burst 粒子在键盘局部坐标系绘制，置于光照之上。
+        if (this.kbBurstParticles.length) this.drawKeyBursts(ctx, nowMs);
       }
     } else {
       // Interactive tail-picker mode: draw live highlights & hover outlines

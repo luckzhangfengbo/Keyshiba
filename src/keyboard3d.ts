@@ -360,6 +360,21 @@ interface LightParticle3D {
   spin: number;
 }
 
+/** 打字粒子爆发：按键落下瞬间从键帽迸出的发光碎屑，抛物线飞散后淡出。 */
+interface BurstParticle3D {
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  bornAt: number;
+  life: number;
+  x0: number;
+  y0: number;
+  z0: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  spin: number;
+  size: number;
+}
+
 function hslToRgb01(h: number, s: number, l: number): [number, number, number] {
   const f = (n: number): number => {
     const k = (n + h * 12) % 12;
@@ -416,6 +431,35 @@ function makePetalSpriteTexture(colorHex: string): THREE.CanvasTexture {
     g.beginPath();
     g.ellipse(27, 27, 10, 5, -0.6, 0, Math.PI * 2);
     g.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 发光碎屑精灵：白色径向光点（带十字星芒），颜色交给材质 color，配 AdditiveBlending。 */
+function makeBurstSpriteTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 64;
+  cv.height = 64;
+  const g = cv.getContext('2d');
+  if (g) {
+    const cx = 32;
+    const cy = 32;
+    const halo = g.createRadialGradient(cx, cy, 0, cx, cy, 30);
+    halo.addColorStop(0, 'rgba(255,255,255,1)');
+    halo.addColorStop(0.22, 'rgba(255,255,255,0.85)');
+    halo.addColorStop(0.55, 'rgba(255,255,255,0.22)');
+    halo.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = halo;
+    g.fillRect(0, 0, 64, 64);
+    // 细十字星芒，增强“迸发”观感
+    g.strokeStyle = 'rgba(255,255,255,0.55)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(cx, 8); g.lineTo(cx, 56);
+    g.moveTo(8, cy); g.lineTo(56, cy);
+    g.stroke();
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -930,6 +974,11 @@ export class KeyboardAndMouse3D {
   private lighting: DeskLighting | null = null;
   private lightParticles: LightParticle3D[] = [];
   private lightParticleNextAt = 0;
+  // 打字粒子爆发（effect='burst'）：固定池循环复用，按键落下时迸发。
+  private burstParticles: BurstParticle3D[] = [];
+  private burstTexture: THREE.CanvasTexture | null = null;
+  private burstGeo: THREE.PlaneGeometry | null = null;
+  private burstCursor = 0;
   private ledInst: THREE.InstancedMesh | null = null;
   private ledGeo: THREE.SphereGeometry | null = null;
   private ledMat: THREE.MeshBasicMaterial | null = null;
@@ -2716,6 +2765,10 @@ export class KeyboardAndMouse3D {
     // boardGroup 已被 rebuildBoard 清空重建，这里只重置引用与池
     this.lightParticles.length = 0;
     this.lightParticleNextAt = 0;
+    this.burstParticles.length = 0;
+    this.burstTexture = null;
+    this.burstGeo = null;
+    this.burstCursor = 0;
     this.ledInst = null;
     this.ledGeo = null;
     this.ledMat = null;
@@ -2814,6 +2867,66 @@ export class KeyboardAndMouse3D {
         });
       }
     }
+
+    if (lighting.effect === 'burst') {
+      // 按键迸发的发光碎屑：固定 64 个 mesh 循环复用，空闲时隐藏不绘制。
+      this.burstTexture = makeBurstSpriteTexture();
+      this.burstGeo = new THREE.PlaneGeometry(0.09, 0.09);
+      this.boardDisposables.push(this.burstTexture, this.burstGeo);
+      for (let i = 0; i < 64; i += 1) {
+        const mat = new THREE.MeshBasicMaterial({
+          map: this.burstTexture,
+          color: lighting.color,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        this.boardDisposables.push(mat);
+        const mesh = new THREE.Mesh(this.burstGeo, mat);
+        mesh.visible = false;
+        mesh.renderOrder = 26;
+        this.boardGroup.add(mesh);
+        this.burstParticles.push({
+          mesh,
+          bornAt: -1,
+          life: 0.7 + Math.random() * 0.45,
+          x0: 0, y0: 0, z0: 0,
+          vx: 0, vy: 0, vz: 0,
+          spin: 0,
+          size: 0.06 + Math.random() * 0.06,
+        });
+      }
+    }
+  }
+
+  /** 按键落下瞬间在其键帽上方迸发一簇发光碎屑（仅 burst 效果启用）。 */
+  private spawnKeyBurst(k: KeyEntry3D, nowMs: number): void {
+    const lighting = this.lighting;
+    if (!lighting || lighting.effect !== 'burst' || this.burstParticles.length === 0) return;
+    const [r, gn, b] = hexToRgb01(lighting.color);
+    const capTopY = this.boardH + 0.008 + this.capH - k.depth;
+    // 每键迸发 7 枚，环形散布 + 向上初速，避免与邻键完全重合。
+    for (let n = 0; n < 7; n += 1) {
+      const p = this.burstParticles[this.burstCursor];
+      this.burstCursor = (this.burstCursor + 1) % this.burstParticles.length;
+      const angle = (n / 7) * Math.PI * 2 + Math.random() * 0.5;
+      const radial = 0.12 + Math.random() * 0.16;
+      p.bornAt = nowMs * 0.001;
+      p.life = 0.55 + Math.random() * 0.5;
+      p.x0 = k.x + Math.cos(angle) * 0.012;
+      p.y0 = capTopY + 0.01;
+      p.z0 = k.z + Math.sin(angle) * 0.012;
+      p.vx = Math.cos(angle) * radial;
+      p.vy = 0.28 + Math.random() * 0.24;
+      p.vz = Math.sin(angle) * radial;
+      p.spin = (Math.random() - 0.5) * 8;
+      p.size = 0.055 + Math.random() * 0.06;
+      const mat = p.mesh.material as THREE.MeshBasicMaterial;
+      // 主色饱和，中心少量提亮，避免整体泛白冲淡颜色。
+      mat.color.setRGB(Math.min(1, r + 0.18), Math.min(1, gn + 0.18), Math.min(1, b + 0.18));
+      p.mesh.visible = true;
+    }
   }
 
   /** 每帧更新键盘灯光：霓虹呼吸 / 灯珠明灭 / 粒子漂浮 / 极光逐键染色。 */
@@ -2850,6 +2963,30 @@ export class KeyboardAndMouse3D {
         this.ledInst.setColorAt(i, this.lightTmpCol);
       }
       if (this.ledInst.instanceColor) this.ledInst.instanceColor.needsUpdate = true;
+    }
+
+    if (this.burstParticles.length) {
+      const gravity = 1.05;
+      for (const p of this.burstParticles) {
+        if (p.bornAt < 0 || !p.mesh.visible) continue;
+        const age = t - p.bornAt;
+        if (age >= p.life) {
+          p.bornAt = -1;
+          p.mesh.visible = false;
+          continue;
+        }
+        const prog = age / p.life;
+        const x = p.x0 + p.vx * age;
+        const y = p.y0 + p.vy * age - 0.5 * gravity * age * age;
+        const z = p.z0 + p.vz * age;
+        const mat = p.mesh.material as THREE.MeshBasicMaterial;
+        // 出生即最亮，随后平滑淡出；缩放随寿命轻微收缩，模拟碎屑燃尽。
+        mat.opacity = Math.max(0, (1 - prog) * (1 - prog)) * 0.95 * k;
+        const scale = p.size * (1 - 0.45 * prog) / 0.09;
+        p.mesh.scale.set(scale, scale, 1);
+        p.mesh.position.set(x, y, z);
+        p.mesh.rotation.z = p.spin * age;
+      }
     }
 
     if (this.lightParticles.length) {
@@ -3063,6 +3200,10 @@ export class KeyboardAndMouse3D {
     if (k.down !== down) {
       k.down = down;
       this.activeKeys.add(k);
+      // 新的一次按下（非重复）才迸发粒子，避免按住键时持续喷发。
+      if (down && this.lighting?.effect === 'burst') {
+        this.spawnKeyBurst(k, performance.now());
+      }
     } else if (down) {
       this.activeKeys.add(k);
     }

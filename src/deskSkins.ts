@@ -73,7 +73,8 @@ export type DeskLightingEffect =
   | 'leds'
   | 'neon'
   | 'bubbles'
-  | 'petals';
+  | 'petals'
+  | 'burst';
 
 export const DESK_LIGHTING_EFFECTS: DeskLightingEffect[] = [
   'off',
@@ -84,6 +85,7 @@ export const DESK_LIGHTING_EFFECTS: DeskLightingEffect[] = [
   'neon',
   'bubbles',
   'petals',
+  'burst',
 ];
 
 /**

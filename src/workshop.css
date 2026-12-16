@@ -387,6 +387,17 @@ body {
   background: var(--accent-soft);
 }
 
+/* 演示打字开关：开启态用强调色实心，区别于普通 ghost 按钮 */
+#btn-typing-demo.active {
+  border-color: var(--accent);
+  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+#btn-typing-demo.active .ws-ico {
+  color: #fff;
+}
+
 .ws-btn-danger {
   background: #b91c1c;
   border-color: #b91c1c;
