@@ -695,6 +695,84 @@ pub fn normalize_tail_key_ids(raw: &[String]) -> Vec<String> {
     out
 }
 
+/// 桌面摆件开关（纯视觉，前端渲染；这里只负责持久化）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DeskPropsSettings {
+    pub cup: bool,
+    pub cup_style: String,
+    pub clock: bool,
+    pub lamp: bool,
+    pub lamp_shade: String,
+    pub plant: bool,
+    pub plant_planted_at: Option<u64>,
+    pub plant_watered_at: Option<u64>,
+    pub fish_tank: bool,
+}
+
+impl Default for DeskPropsSettings {
+    fn default() -> Self {
+        Self {
+            cup: false,
+            cup_style: default_desk_cup_style(),
+            clock: false,
+            lamp: false,
+            lamp_shade: default_desk_lamp_shade(),
+            plant: false,
+            plant_planted_at: None,
+            plant_watered_at: None,
+            fish_tank: false,
+        }
+    }
+}
+
+/// 环境氛围开关（下雪 / 雨天 / 浮尘 / 萤火虫 / 花瓣落叶）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AmbientSettings {
+    pub snow: bool,
+    pub rain: bool,
+    pub dust: bool,
+    pub fireflies: bool,
+    pub petals: bool,
+}
+
+impl Default for AmbientSettings {
+    fn default() -> Self {
+        Self {
+            snow: false,
+            rain: false,
+            dust: false,
+            fireflies: false,
+            petals: false,
+        }
+    }
+}
+
+pub fn default_desk_cup_style() -> String {
+    "cream".to_string()
+}
+
+pub fn default_desk_lamp_shade() -> String {
+    "warm".to_string()
+}
+
+pub fn normalize_desk_cup_style(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "glass" => "glass".to_string(),
+        "enamel" => "enamel".to_string(),
+        _ => default_desk_cup_style(),
+    }
+}
+
+pub fn normalize_desk_lamp_shade(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "mint" => "mint".to_string(),
+        "rose" => "rose".to_string(),
+        _ => default_desk_lamp_shade(),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -805,6 +883,10 @@ pub struct AppSettings {
     pub treat_flavor: String,
     #[serde(default)]
     pub treat_fed_count: u32,
+    #[serde(default)]
+    pub desk_props: DeskPropsSettings,
+    #[serde(default)]
+    pub ambient: AmbientSettings,
 }
 
 impl Default for AppSettings {
@@ -869,6 +951,8 @@ impl Default for AppSettings {
             language: default_language(),
             treat_flavor: default_treat_flavor(),
             treat_fed_count: 0,
+            desk_props: DeskPropsSettings::default(),
+            ambient: AmbientSettings::default(),
         }
     }
 }
@@ -940,6 +1024,8 @@ pub fn load_settings() -> AppSettings {
             parsed.language = normalize_language(&parsed.language);
             parsed.pause_hotkey = normalize_pause_hotkey(&parsed.pause_hotkey);
             parsed.treat_flavor = normalize_treat_flavor(&parsed.treat_flavor);
+            parsed.desk_props.cup_style = normalize_desk_cup_style(&parsed.desk_props.cup_style);
+            parsed.desk_props.lamp_shade = normalize_desk_lamp_shade(&parsed.desk_props.lamp_shade);
             return parsed;
         }
     }
@@ -1293,6 +1379,69 @@ mod tests {
         assert!(round_tripped.live_capture_enabled);
         assert_eq!(round_tripped.live_chroma_color, "magenta");
         assert!(round_tripped.live_hide_pet);
+    }
+
+    #[test]
+    fn desk_scene_defaults_normalize_and_round_trip() {
+        // 旧 settings.json 没有 deskProps / ambient：整组取默认（全部关闭）
+        let legacy = r#"{
+            "x": null,
+            "y": null,
+            "scale": 1.0,
+            "alwaysOnTop": true,
+            "clickThroughLocked": false,
+            "showKeyBubbles": true,
+            "soundEnabled": true,
+            "autostart": false
+        }"#;
+        let parsed: AppSettings = serde_json::from_str(legacy).expect("legacy json should parse");
+        assert_eq!(parsed.desk_props, DeskPropsSettings::default());
+        assert_eq!(parsed.ambient, AmbientSettings::default());
+        assert!(!parsed.desk_props.cup && !parsed.ambient.snow);
+
+        // 嵌套对象只给了一部分字段：其余子字段取默认，而不是整份配置解析失败
+        let partial = r#"{
+            "deskProps": { "cup": true, "cupStyle": "Enamel", "plantPlantedAt": 1700000000000 },
+            "ambient": { "snow": true, "rain": true }
+        }"#;
+        let v: serde_json::Value = serde_json::from_str(partial).unwrap();
+        let props: DeskPropsSettings = serde_json::from_value(v["deskProps"].clone()).unwrap();
+        let ambient: AmbientSettings = serde_json::from_value(v["ambient"].clone()).unwrap();
+        assert!(props.cup);
+        assert_eq!(props.cup_style, "Enamel");
+        assert!(!props.clock && !props.lamp && !props.plant && !props.fish_tank);
+        assert_eq!(props.lamp_shade, "warm");
+        assert_eq!(props.plant_planted_at, Some(1700000000000));
+        assert_eq!(props.plant_watered_at, None);
+        assert!(ambient.snow && ambient.rain);
+        assert!(!ambient.dust && !ambient.fireflies && !ambient.petals);
+
+        // 规范化只接受白名单，大小写与空白宽松
+        assert_eq!(normalize_desk_cup_style(" GLASS "), "glass");
+        assert_eq!(normalize_desk_cup_style("mug"), "cream");
+        assert_eq!(normalize_desk_lamp_shade("Rose"), "rose");
+        assert_eq!(normalize_desk_lamp_shade(""), "warm");
+
+        // camelCase 往返
+        let mut s = AppSettings::default();
+        s.desk_props.cup = true;
+        s.desk_props.cup_style = normalize_desk_cup_style("enamel");
+        s.desk_props.plant = true;
+        s.desk_props.plant_watered_at = Some(1700000000000);
+        s.ambient.fireflies = true;
+        let serialized = serde_json::to_value(&s).expect("settings should serialize");
+        assert_eq!(
+            serialized["deskProps"]["cupStyle"].as_str(),
+            Some("enamel")
+        );
+        assert_eq!(
+            serialized["deskProps"]["plantWateredAt"].as_u64(),
+            Some(1700000000000)
+        );
+        assert_eq!(serialized["ambient"]["fireflies"].as_bool(), Some(true));
+        let round: AppSettings = serde_json::from_value(serialized).expect("round-trip should parse");
+        assert_eq!(round.desk_props, s.desk_props);
+        assert_eq!(round.ambient, s.ambient);
     }
 
     #[test]

@@ -2091,6 +2091,8 @@ async fn update_settings(app: AppHandle, mut patch: AppSettings) -> Result<AppSe
         patch.language = config::normalize_language(&patch.language);
         patch.pause_hotkey = config::normalize_pause_hotkey(&patch.pause_hotkey);
         patch.treat_flavor = config::normalize_treat_flavor(&patch.treat_flavor);
+        patch.desk_props.cup_style = config::normalize_desk_cup_style(&patch.desk_props.cup_style);
+        patch.desk_props.lamp_shade = config::normalize_desk_lamp_shade(&patch.desk_props.lamp_shade);
         strip_skin_set_for_custom_cat(&mut patch);
         strip_legacy_skin_set_for_builtin_cat(&mut patch);
 

@@ -25,6 +25,16 @@ import {
 } from './catNameTag';
 import type { TreatFlavor } from './treatTypes';
 import {
+  DEFAULT_AMBIENT,
+  DEFAULT_DESK_PROPS,
+  isAmbientId,
+  isDeskPropId,
+  normalizeAmbient,
+  normalizeDeskProps,
+  type AmbientSettings,
+  type DeskPropsSettings,
+} from './deskScene';
+import {
   DEFAULT_FISHING_SNAPSHOT,
   FISHING_UNLIMITED_CASTS_TEST,
   KEYS_PER_FISHING_CAST,
@@ -112,6 +122,8 @@ interface AppSettings {
   language?: string;
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
+  deskProps?: DeskPropsSettings;
+  ambient?: AmbientSettings;
 }
 
 interface UpdateInfo {
@@ -159,13 +171,15 @@ interface DisplaySelectorState {
 }
 
 type MenuTabId = 'appearance' | 'interact' | 'system';
-type InteractSectionId = 'style' | 'keyboard' | 'peripherals' | 'emotions' | 'memories' | 'audio' | 'companion' | 'startup';
+type InteractSectionId = 'style' | 'desk' | 'ambient' | 'keyboard' | 'peripherals' | 'emotions' | 'memories' | 'audio' | 'companion' | 'startup';
 
 const BREED_COLLAPSED_STORAGE_KEY = 'keyshiba_breed_collapsed';
 const INTERACT_COLLAPSED_STORAGE_KEY = 'keyshiba_interact_collapsed_v3';
 
 const DEFAULT_INTERACT_COLLAPSED: Record<InteractSectionId, boolean> = {
   style: false,
+  desk: true,
+  ambient: true,
   keyboard: true,
   peripherals: true,
   emotions: true,
@@ -269,6 +283,8 @@ let settings: AppSettings = {
   language: 'auto',
   treatFlavor: 'chicken',
   treatFedCount: 0,
+  deskProps: { ...DEFAULT_DESK_PROPS },
+  ambient: { ...DEFAULT_AMBIENT },
 };
 
 function cloneDefaultFishingSnapshot(): FishingSnapshot {
@@ -1334,6 +1350,56 @@ function setToggleSwitch(id: string, on: boolean): void {
   el.setAttribute('aria-checked', on ? 'true' : 'false');
 }
 
+/** 桌面摆件 / 环境氛围：开关、子选项的显示与分段按钮高亮。 */
+function syncDeskSceneUI(): void {
+  const desk = normalizeDeskProps(settings.deskProps);
+  const ambient = normalizeAmbient(settings.ambient);
+  setToggleSwitch('sw-desk-cup', desk.cup);
+  setToggleSwitch('sw-desk-clock', desk.clock);
+  setToggleSwitch('sw-desk-lamp', desk.lamp);
+  setToggleSwitch('sw-desk-plant', desk.plant);
+  setToggleSwitch('sw-desk-fish-tank', desk.fishTank);
+  setToggleSwitch('sw-ambient-snow', ambient.snow);
+  setToggleSwitch('sw-ambient-rain', ambient.rain);
+  setToggleSwitch('sw-ambient-dust', ambient.dust);
+  setToggleSwitch('sw-ambient-fireflies', ambient.fireflies);
+  setToggleSwitch('sw-ambient-petals', ambient.petals);
+
+  document.getElementById('cup-style-row')?.classList.toggle('hidden', !desk.cup);
+  document.getElementById('lamp-shade-row')?.classList.toggle('hidden', !desk.lamp);
+  document.querySelectorAll<HTMLButtonElement>('[data-cupstyle]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.cupstyle === desk.cupStyle);
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-lampshade]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.lampshade === desk.lampShade);
+  });
+
+  const deskNames = [
+    desk.cup && t('menu.desk_cup'),
+    desk.clock && t('menu.desk_clock'),
+    desk.lamp && t('menu.desk_lamp'),
+    desk.plant && t('menu.desk_plant'),
+    desk.fishTank && t('menu.desk_fish_tank'),
+  ].filter((label): label is string => Boolean(label));
+  const ambientNames = [
+    ambient.snow && t('menu.ambient_snow'),
+    ambient.rain && t('menu.ambient_rain'),
+    ambient.dust && t('menu.ambient_dust'),
+    ambient.fireflies && t('menu.ambient_fireflies'),
+    ambient.petals && t('menu.ambient_petals'),
+  ].filter((label): label is string => Boolean(label));
+  const deskPill = document.getElementById('desk-props-summary-pill');
+  if (deskPill) {
+    deskPill.textContent = deskNames.join(' · ');
+    deskPill.classList.toggle('hidden', deskNames.length === 0);
+  }
+  const ambientPill = document.getElementById('ambient-summary-pill');
+  if (ambientPill) {
+    ambientPill.textContent = ambientNames.join(' · ');
+    ambientPill.classList.toggle('hidden', ambientNames.length === 0);
+  }
+}
+
 function syncPetRuntimeUI(): void {
   setToggleSwitch('sw-pet-visible', petRuntimeStatus.visible && !petRuntimeStatus.pausedGuard);
   setToggleSwitch('sw-pause-guard', petRuntimeStatus.pausedGuard);
@@ -1635,6 +1701,7 @@ function syncUI(): void {
     btn.classList.toggle('active', isActive);
     btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
   });
+  syncDeskSceneUI();
 
   renderMemoryCards();
 
@@ -1954,7 +2021,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-delbreed], [data-rendermode], [data-collar], [data-headphonemode], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
+      '[data-action], [data-emotion], [data-treatflavor], [data-fishreel], [data-fishplay], [data-breed], [data-delbreed], [data-rendermode], [data-collar], [data-headphonemode], [data-cupstyle], [data-lampshade], [data-deskprop], [data-ambient], [data-tabletmode], [data-gamepadmode], [data-eyegazemode], [data-hoverfade], [data-kblayout], [data-kborient], [data-pointer], [data-finish], [data-tailmode], [data-fpscap], [data-livechroma]',
     );
     if (!target) return;
 
@@ -2006,6 +2073,39 @@ async function bootstrap(): Promise<void> {
       const liveChromaAttr = target.dataset.livechroma;
       if (liveChromaAttr === 'blue' || liveChromaAttr === 'green' || liveChromaAttr === 'magenta') {
         void applySettingsPatch({ liveChromaColor: liveChromaAttr });
+        return;
+      }
+
+      const cupStyleAttr = target.dataset.cupstyle;
+      if (cupStyleAttr === 'cream' || cupStyleAttr === 'glass' || cupStyleAttr === 'enamel') {
+        void applySettingsPatch({ deskProps: { ...normalizeDeskProps(settings.deskProps), cupStyle: cupStyleAttr } });
+        return;
+      }
+
+      const lampShadeAttr = target.dataset.lampshade;
+      if (lampShadeAttr === 'warm' || lampShadeAttr === 'mint' || lampShadeAttr === 'rose') {
+        void applySettingsPatch({ deskProps: { ...normalizeDeskProps(settings.deskProps), lampShade: lampShadeAttr } });
+        return;
+      }
+
+      const deskPropId = target.dataset.deskprop;
+      if (isDeskPropId(deskPropId)) {
+        const next = normalizeDeskProps(settings.deskProps);
+        next[deskPropId] = !next[deskPropId];
+        // 第一次打开盆栽就是种下的那一刻。
+        if (deskPropId === 'plant' && next.plant && next.plantPlantedAt === null) {
+          next.plantPlantedAt = Date.now();
+          next.plantWateredAt = Date.now();
+        }
+        void applySettingsPatch({ deskProps: next });
+        return;
+      }
+
+      const ambientId = target.dataset.ambient;
+      if (isAmbientId(ambientId)) {
+        const next = normalizeAmbient(settings.ambient);
+        next[ambientId] = !next[ambientId];
+        void applySettingsPatch({ ambient: next });
         return;
       }
 

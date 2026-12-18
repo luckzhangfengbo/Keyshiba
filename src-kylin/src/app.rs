@@ -961,6 +961,8 @@ pub fn update_settings(app: &AppHandle, mut patch: AppSettings) -> AppSettings {
     patch.language = config::normalize_language(&patch.language);
     patch.pause_hotkey = config::normalize_pause_hotkey(&patch.pause_hotkey);
     patch.treat_flavor = config::normalize_treat_flavor(&patch.treat_flavor);
+    patch.desk_props.cup_style = config::normalize_desk_cup_style(&patch.desk_props.cup_style);
+    patch.desk_props.lamp_shade = config::normalize_desk_lamp_shade(&patch.desk_props.lamp_shade);
     patch.autostart_admin = false;
 
     let should_cancel_stage = {

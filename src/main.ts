@@ -21,6 +21,16 @@ import {
 import type { KeyShibaEngine, PeekEdge } from './catEngine';
 import { catAudio } from './audio';
 import danceMusicUrl from './assets/audio/dance/music.mp3?url';
+import {
+  ambientEquals,
+  DEFAULT_AMBIENT,
+  DEFAULT_DESK_PROPS,
+  deskPropsEquals,
+  normalizeAmbient,
+  normalizeDeskProps,
+  type AmbientSettings,
+  type DeskPropsSettings,
+} from './deskScene';
 import { debugLog } from './debugLog';
 import {
   AgentCompanionController,
@@ -149,6 +159,8 @@ interface AppSettings {
   language?: string;
   treatFlavor?: TreatFlavor;
   treatFedCount?: number;
+  deskProps?: DeskPropsSettings;
+  ambient?: AmbientSettings;
 }
 
 type InputEvent =
@@ -289,6 +301,8 @@ let settings: AppSettings = {
   language: 'auto',
   treatFlavor: 'tuna',
   treatFedCount: 0,
+  deskProps: { ...DEFAULT_DESK_PROPS },
+  ambient: { ...DEFAULT_AMBIENT },
 };
 
 let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
@@ -1553,6 +1567,11 @@ function wants3DNow(): boolean {
   );
 }
 
+/** 雪天自动围巾：用户没有选围巾颜色时，下雪期间自动围上红围巾（不写回设置）。 */
+function snowScarfOn(): boolean {
+  return normalizeAmbient(settings.ambient).snow;
+}
+
 function syncEngine3DState(): void {
   if (!engine3d) return;
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
@@ -1573,7 +1592,7 @@ function syncEngine3DState(): void {
     settings.collarColor === 'green' ||
     settings.collarColor === 'christmas'
       ? settings.collarColor
-      : 'none';
+      : snowScarfOn() ? 'red' : 'none';
 
   engine3d.showKeyBubbles = settings.showKeyBubbles;
   engine3d.setRenderStyle('3d');
@@ -1581,6 +1600,8 @@ function syncEngine3DState(): void {
     engine3d.setCatSkin(displayCat);
   }
   engine3d.setCollar(activeCat?.id === 'dafeiyu' ? 'none' : collar);
+  engine3d.setDeskProps(normalizeDeskProps(settings.deskProps));
+  engine3d.setAmbient(normalizeAmbient(settings.ambient));
   engine3d.setNameTag(
     buildNameTagConfigForCat({
       catId: activeCat?.id ?? settings.catBreed,
@@ -1631,7 +1652,7 @@ function syncEngine2DState(): void {
     settings.collarColor === 'green' ||
     settings.collarColor === 'christmas'
       ? settings.collarColor
-      : 'none';
+      : snowScarfOn() ? 'red' : 'none';
   const eyeGazeMode: 'screen' | 'window' = settings.eyeGazeMode === 'window' ? 'window' : 'screen';
   const fpsCapNum = settings.fpsCap === 30 ? 30 : settings.fpsCap === 60 ? 60 : 0;
 
@@ -1657,6 +1678,8 @@ function syncEngine2DState(): void {
   engine.onTrackpad(lastPadPoints);
   engine.setKeyboardConfig(kbLayout, kbOrient, settings.whiteKeyboard === true);
   engine.setDeskSkin(normalizeDeskSkinId(settings.keyboardSkin), normalizeDeskSkinId(settings.mouseSkin));
+  engine.setDeskProps(normalizeDeskProps(settings.deskProps));
+  engine.setAmbient(normalizeAmbient(settings.ambient));
   engine.setTailKeyConfig(tailMode, tailIds);
   engine.setPrivacyMode(privacyActive);
   engine.setCrownVisible(fishingSnapshot.crownUnlocked && fishingSnapshot.wearCrown);
@@ -2152,7 +2175,7 @@ function syncMenuUI(): void {
     settings.collarColor === 'green' ||
     settings.collarColor === 'christmas'
       ? settings.collarColor
-      : 'none';
+      : snowScarfOn() ? 'red' : 'none';
   const isDafeiyu = settings.catBreed === 'dafeiyu';
   const eyeGazeMode: 'screen' | 'window' = settings.eyeGazeMode === 'window' ? 'window' : 'screen';
   if (isDafeiyu && treatModeActive) {
@@ -2621,7 +2644,16 @@ async function confirmTailPicker(): Promise<void> {
   syncMenuUI();
 }
 
-async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
+async function applySettingsPatch(patchIn: Partial<AppSettings>): Promise<void> {
+  let patch = patchIn;
+  // 第一次打开盆栽就算种下：补上种植时间，之后按真实天数生长。
+  const deskNow = normalizeDeskProps(patch.deskProps ?? settings.deskProps);
+  if (deskNow.plant && deskNow.plantPlantedAt === null) {
+    patch = {
+      ...patch,
+      deskProps: { ...deskNow, plantPlantedAt: Date.now(), plantWateredAt: patch.deskProps?.plantWateredAt ?? Date.now() },
+    };
+  }
   if (patch.renderMode === '3d') {
     webgl3dUnavailable = false;
   }
@@ -4288,6 +4320,20 @@ async function bootstrap(): Promise<void> {
     const downX = e.clientX;
     const downY = e.clientY;
     const downAt = performance.now();
+
+    // 点到盆栽 = 浇一次水（不拖动窗口，也不触发按键）
+    const clickedProp =
+      active3d && engine3d
+        ? engine3d.hitTestDeskPropAtClientPoint(downX, downY)
+        : engine?.hitTestDeskPropAtClientPoint(downX, downY) ?? null;
+    if (clickedProp === 'plant') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (active3d && engine3d) engine3d.waterPlant();
+      else engine?.waterPlant();
+      void applySettingsPatch({ deskProps: { ...normalizeDeskProps(settings.deskProps), plantWateredAt: Date.now() } });
+      return;
+    }
 
     // Direct desktop keyboard click: animates keycap depression, paw/tail strike, bubble & typing SFX
     // without injecting any real OS keystroke! Moving >= 6px seamlessly transitions into pet drag.

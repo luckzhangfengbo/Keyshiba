@@ -459,6 +459,116 @@
               </div>
             </div>
           </section>
+
+          <!-- Card 4: Desk props (cup / clock / lamp / plant / fish tank) -->
+          <section class="menu-card collapsible-section is-collapsed" id="desk-props-card" data-collapse-card="desk">
+            <button
+              class="card-head section-collapse-head"
+              data-collapse-toggle="desk"
+              type="button"
+              aria-expanded="false"
+              data-i18n-title="menu.section_toggle_title"
+              title="展开 / 折叠"
+            >
+              <span class="card-title-group">
+                <span class="card-title" data-i18n="menu.section_desk_props">桌面摆件</span>
+                <span class="section-summary-pill hidden" id="desk-props-summary-pill"></span>
+              </span>
+              <span class="card-head-right">
+                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6"></path>
+                </svg>
+              </span>
+            </button>
+
+            <div class="section-collapse-body">
+              <button class="toggle-row" data-deskprop="cup" type="button" role="switch" aria-checked="false" id="sw-desk-cup" data-i18n-title="menu.desk_cup_hint" title="配色跟随键鼠皮肤；打字后会冒热气，猫偶尔过来喝一口">
+                <span class="toggle-label" data-i18n="menu.desk_cup">猫爪杯</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <div class="setting-row sub-setting-indent hidden" id="cup-style-row">
+                <span class="setting-label" data-i18n="menu.desk_cup_style">杯型</span>
+                <div class="seg-control seg-3">
+                  <button class="seg-btn" data-cupstyle="cream" data-i18n="menu.desk_cup_cream" type="button">奶油杯</button>
+                  <button class="seg-btn" data-cupstyle="glass" data-i18n="menu.desk_cup_glass" type="button">玻璃杯</button>
+                  <button class="seg-btn" data-cupstyle="enamel" data-i18n="menu.desk_cup_enamel" type="button">搪瓷杯</button>
+                </div>
+              </div>
+
+              <button class="toggle-row" data-deskprop="clock" type="button" role="switch" aria-checked="false" id="sw-desk-clock" data-i18n-title="menu.desk_clock_hint" title="辉光管显示真实时间">
+                <span class="toggle-label" data-i18n="menu.desk_clock">辉光管时钟</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+
+              <button class="toggle-row" data-deskprop="lamp" type="button" role="switch" aria-checked="false" id="sw-desk-lamp" data-i18n-title="menu.desk_lamp_hint" title="18 点后自动亮起">
+                <span class="toggle-label" data-i18n="menu.desk_lamp">小台灯</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <div class="setting-row sub-setting-indent hidden" id="lamp-shade-row">
+                <span class="setting-label" data-i18n="menu.desk_lamp_shade">灯罩</span>
+                <div class="seg-control seg-3">
+                  <button class="seg-btn" data-lampshade="warm" data-i18n="menu.desk_lamp_warm" type="button">暖白</button>
+                  <button class="seg-btn" data-lampshade="mint" data-i18n="menu.desk_lamp_mint" type="button">薄荷</button>
+                  <button class="seg-btn" data-lampshade="rose" data-i18n="menu.desk_lamp_rose" type="button">玫瑰</button>
+                </div>
+              </div>
+
+              <button class="toggle-row" data-deskprop="plant" type="button" role="switch" aria-checked="false" id="sw-desk-plant" data-i18n-title="menu.desk_plant_hint" title="按真实天数慢慢长大；点一下桌上的盆栽浇水">
+                <span class="toggle-label" data-i18n="menu.desk_plant">小盆栽</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+
+              <button class="toggle-row" data-deskprop="fishTank" type="button" role="switch" aria-checked="false" id="sw-desk-fish-tank" data-i18n-title="menu.desk_fish_tank_hint" title="小鱼来回游，水面有波光">
+                <span class="toggle-label" data-i18n="menu.desk_fish_tank">小鱼缸</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Card 5: Ambient scene (snow / rain / dust / fireflies / petals) -->
+          <section class="menu-card collapsible-section is-collapsed" id="ambient-card" data-collapse-card="ambient">
+            <button
+              class="card-head section-collapse-head"
+              data-collapse-toggle="ambient"
+              type="button"
+              aria-expanded="false"
+              data-i18n-title="menu.section_toggle_title"
+              title="展开 / 折叠"
+            >
+              <span class="card-title-group">
+                <span class="card-title" data-i18n="menu.section_ambient">环境氛围</span>
+                <span class="section-summary-pill hidden" id="ambient-summary-pill"></span>
+              </span>
+              <span class="card-head-right">
+                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6"></path>
+                </svg>
+              </span>
+            </button>
+
+            <div class="section-collapse-body">
+              <button class="toggle-row" data-ambient="snow" type="button" role="switch" aria-checked="false" id="sw-ambient-snow" data-i18n-title="menu.ambient_snow_hint" title="键帽和桌垫慢慢积雪，猫走过会留下爪印">
+                <span class="toggle-label" data-i18n="menu.ambient_snow">下雪</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <button class="toggle-row" data-ambient="rain" type="button" role="switch" aria-checked="false" id="sw-ambient-rain" data-i18n-title="menu.ambient_rain_hint" title="细密雨丝，画面偏冷色">
+                <span class="toggle-label" data-i18n="menu.ambient_rain">雨天</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <button class="toggle-row" data-ambient="dust" type="button" role="switch" aria-checked="false" id="sw-ambient-dust" data-i18n-title="menu.ambient_dust_hint" title="光束里慢慢飘的细小浮尘">
+                <span class="toggle-label" data-i18n="menu.ambient_dust">浮尘光斑</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <button class="toggle-row" data-ambient="fireflies" type="button" role="switch" aria-checked="false" id="sw-ambient-fireflies" data-i18n-title="menu.ambient_fireflies_hint" title="只在夜间出现，一明一暗">
+                <span class="toggle-label" data-i18n="menu.ambient_fireflies">萤火虫</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <button class="toggle-row" data-ambient="petals" type="button" role="switch" aria-checked="false" id="sw-ambient-petals" data-i18n-title="menu.ambient_petals_hint" title="春天樱花，秋天落叶，其余月份新叶">
+                <span class="toggle-label" data-i18n="menu.ambient_petals">樱花与落叶</span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+            </div>
+          </section>
         </div>
 
         <!-- Tab 2: Interact (Fishing, Future Piano, Treats, Expressions, Input, Sound & Companion) -->
