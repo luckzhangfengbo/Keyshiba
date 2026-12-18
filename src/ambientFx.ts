@@ -37,6 +37,8 @@ export interface PawPrint {
   cover: number;
   /** 已存在的秒数，越久越容易被新雪盖住 */
   age: number;
+  /** true = 这串脚印一直留到雪停（“猫走过来坐下”的那串），不会被新雪盖住 */
+  keep?: boolean;
 }
 
 /** 各类粒子的上限数量（countScale = 1 时）。 */
@@ -159,9 +161,9 @@ export class AmbientSim {
   }
 
   /** 猫爪踩到积雪上：留一枚印。雪太薄（< 0.12）时留不住。 */
-  stampPaw(x: number, y: number, angle = 0): void {
+  stampPaw(x: number, y: number, angle = 0, keep = false): void {
     if (this.cover < 0.12) return;
-    this.prints.push({ x, y, angle, cover: this.cover, age: 0 });
+    this.prints.push({ x, y, angle, cover: this.cover, age: 0, keep });
     // 只保留最近 28 枚，避免长时间运行后越积越多。
     if (this.prints.length > 28) this.prints.splice(0, this.prints.length - 28);
   }
@@ -217,8 +219,8 @@ export class AmbientSim {
     else this.cool = Math.max(0, this.cool - dt / RAIN_TINT_SEC);
 
     for (const pr of this.prints) pr.age += dt;
-    // 超过 90 秒的印会被新雪盖住；雪化光时所有印一起消失
-    this.prints = this.prints.filter((pr) => pr.age < 90 && this.cover > 0.001);
+    // 猫挪动身子踩出的印超过 90 秒会被新雪盖住；走进来的那串留到雪停。雪化光时所有印一起消失
+    this.prints = this.prints.filter((pr) => (pr.keep || pr.age < 90) && this.cover > 0.001);
 
     // ---- 逐类运动 ----
     for (const p of this.particles) {

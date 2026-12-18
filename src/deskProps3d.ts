@@ -196,11 +196,18 @@ export class DeskProps3D {
   private fishMeshes: THREE.Mesh[] = [];
   private bubbleMeshes: THREE.Mesh[] = [];
   private waterMat: THREE.MeshBasicMaterial | null = null;
+  private surfMat: THREE.MeshBasicMaterial | null = null;
   private time = 0;
 
   constructor() {
     this.root.name = 'desk-props';
     this.root.add(this.cupGroup, this.clockGroup, this.lampGroup, this.plantGroup, this.tankGroup);
+    // 窗口只有 420x440：按猫的身高（约 2）来定比例，摆件太小会认不出来
+    this.cupGroup.scale.setScalar(1.35);
+    this.plantGroup.scale.setScalar(1.3);
+    this.lampGroup.scale.setScalar(1.25);
+    this.clockGroup.scale.setScalar(1);
+    this.tankGroup.scale.setScalar(1.1);
   }
 
   // ------------------------------------------------------------------ 设置与布局
@@ -235,7 +242,7 @@ export class DeskProps3D {
 
   /** 杯口位置（deskGroup 局部坐标），猫喝水时朝这里低头。 */
   cupAnchor(out: THREE.Vector3): THREE.Vector3 {
-    return out.copy(this.cupGroup.position).setY(CUP_H + 0.02);
+    return out.copy(this.cupGroup.position).setY(CUP_H * 1.35 + 0.02);
   }
 
   // ------------------------------------------------------------------ 构建工具
@@ -266,6 +273,7 @@ export class DeskProps3D {
     this.rippleMat = null;
     this.leafMat = null;
     this.waterMat = null;
+    this.surfMat = null;
     this.lastClockKey = '';
   }
 
@@ -412,12 +420,12 @@ export class DeskProps3D {
   private buildClock(): void {
     const pal = this.palette;
     const g = this.clockGroup;
-    const W = 0.36;
-    const D = 0.11;
+    const W = 0.4;
+    const D = 0.12;
     const base = makeRoundedSlabGeo(W, D, 0.024, 0.02, 0);
-    const body = makeRoundedSlabGeo(W - 0.02, D - 0.016, 0.088, 0.022, 0.024);
+    const body = makeRoundedSlabGeo(W - 0.02, D - 0.016, 0.1, 0.022, 0.024);
     // 顶面一条高光细条，做出木壳 / 塑料壳的厚度
-    const top = makeRoundedSlabGeo(W - 0.05, D - 0.05, 0.004, 0.012, 0.112);
+    const top = makeRoundedSlabGeo(W - 0.05, D - 0.05, 0.004, 0.012, 0.124);
     g.add(
       this.solid([
         { geo: base, color: pal.deep },
@@ -427,76 +435,95 @@ export class DeskProps3D {
     );
     // 四根辉光管：半透明橙色玻璃筒
     const tubeMat = this.track(new THREE.MeshBasicMaterial({ color: '#ff9a4a', transparent: true, opacity: 0.34, depthWrite: false }));
-    const tubeGeo = this.track(new THREE.CylinderGeometry(0.03, 0.03, 0.078, 14, 1, true));
+    const tubeGeo = this.track(new THREE.CylinderGeometry(0.035, 0.035, 0.088, 14, 1, true));
     for (let i = 0; i < 4; i++) {
       const t = new THREE.Mesh(tubeGeo, tubeMat);
-      t.position.set(-0.126 + i * 0.084, 0.068, 0);
+      t.position.set(-0.135 + i * 0.09, 0.076, 0);
       t.renderOrder = 4;
       g.add(t);
     }
     this.nixie = nixieTexture();
     this.track(this.nixie.tex);
     const faceMat = this.track(new THREE.MeshBasicMaterial({ map: this.nixie.tex, transparent: false }));
-    const face = new THREE.Mesh(this.track(new THREE.PlaneGeometry(0.33, 0.093)), faceMat);
-    face.position.set(0, 0.068, D / 2 - 0.006);
+    const face = new THREE.Mesh(this.track(new THREE.PlaneGeometry(0.36, 0.11)), faceMat);
+    face.position.set(0, 0.076, D / 2 - 0.006);
     face.renderOrder = 5;
     g.add(face);
-    this.shadow(g, 0, 0.01, 0.2, 0.5);
+    this.shadow(g, 0, 0.01, 0.26, 0.5);
   }
 
   private buildLamp(): void {
     const pal = this.palette;
     const g = this.lampGroup;
-    const base = new THREE.CylinderGeometry(0.095, 0.105, 0.028, 24);
-    base.translate(0, 0.014, 0);
-    const stem = new THREE.CylinderGeometry(0.012, 0.012, 0.37, 10);
-    stem.translate(0, 0.028 + 0.185, 0);
-    const joint = new THREE.SphereGeometry(0.024, 12, 10);
-    joint.translate(0, 0.41, 0);
-    const shade = new THREE.ConeGeometry(0.135, 0.14, 24, 1, true);
-    shade.translate(0, 0.475, 0);
+    const base = new THREE.CylinderGeometry(0.1, 0.125, 0.036, 28);
+    base.translate(0, 0.018, 0);
+    // 底座上的一圈细腰线，让底座有分量
+    const baseBand = new THREE.TorusGeometry(0.104, 0.007, 6, 28);
+    baseBand.rotateX(Math.PI / 2);
+    baseBand.translate(0, 0.036, 0);
+    const stem = new THREE.CylinderGeometry(0.011, 0.011, 0.39, 10);
+    stem.translate(0, 0.036 + 0.195, 0);
+    const joint = new THREE.SphereGeometry(0.022, 12, 10);
+    joint.translate(0, 0.436, 0);
+    // 灯罩：小口大底的钟形，比尖顶圆锥更像台灯
+    const shade = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.045, 0.43),
+        new THREE.Vector2(0.07, 0.448),
+        new THREE.Vector2(0.125, 0.5),
+        new THREE.Vector2(0.165, 0.565),
+        new THREE.Vector2(0.175, 0.582),
+        new THREE.Vector2(0.168, 0.586),
+        new THREE.Vector2(0.118, 0.522),
+        new THREE.Vector2(0.052, 0.47),
+        new THREE.Vector2(0.04, 0.462),
+      ],
+      32,
+    );
     g.add(
       this.solid([
         { geo: base, color: pal.deep },
+        { geo: baseBand, color: pal.secondary },
         { geo: stem, color: pal.secondary },
         { geo: joint, color: pal.deep },
-        { geo: shade, color: pal.secondary },
+        { geo: shade, color: pal.primary },
       ]),
     );
-    // 灯罩下沿的一圈亮边 + 灯泡：亮灯时才显现
-    const rim = new THREE.TorusGeometry(0.132, 0.007, 6, 24);
+    // 灯罩口沿的一圈亮边 + 灯泡：亮灯时才显现
+    const rim = new THREE.TorusGeometry(0.171, 0.006, 6, 28);
     rim.rotateX(Math.PI / 2);
-    rim.translate(0, 0.406, 0);
-    const bulb = new THREE.SphereGeometry(0.034, 12, 10);
-    bulb.translate(0, 0.4, 0);
+    rim.translate(0, 0.584, 0);
+    const bulb = new THREE.SphereGeometry(0.032, 12, 10);
+    bulb.translate(0, 0.47, 0);
     this.bulbMat = this.track(new THREE.MeshBasicMaterial({ color: pal.lampGlow, transparent: true, opacity: 0, depthWrite: false }));
     const bulbMesh = new THREE.Mesh(this.track(bulb), this.bulbMat);
     bulbMesh.renderOrder = 6;
     g.add(this.solid([{ geo: rim, color: pal.lampGlow }], 0.1), bulbMesh);
 
     // 光锥：顶亮底暗的开口锥体，叠加混合
-    const coneGeo = new THREE.ConeGeometry(0.27, 0.39, 24, 6, true);
-    coneGeo.translate(0, 0.205, 0);
+    const coneGeo = new THREE.ConeGeometry(0.3, 0.46, 24, 6, true);
+    coneGeo.translate(0, 0.23, 0);
     coneFade(coneGeo, pal.lampGlow);
     this.coneMat = this.track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     const cone = new THREE.Mesh(this.track(coneGeo), this.coneMat);
+    cone.position.y = 0.006;
     cone.renderOrder = 7;
     g.add(cone);
-    this.poolMat = this.glow(g, 0, 0, 0, 0.36, pal.lampGlow, true);
-    this.shadow(g, 0, 0, 0.17);
+    this.poolMat = this.glow(g, 0, 0, 0, 0.4, pal.lampGlow, true);
+    this.shadow(g, 0, 0, 0.19);
   }
 
   private buildPlant(stage: number): void {
     const pal = this.palette;
     const g = this.plantGroup;
-    const pot = new THREE.CylinderGeometry(0.078, 0.056, 0.1, 20);
-    pot.translate(0, 0.056, 0);
-    const lip = new THREE.CylinderGeometry(0.084, 0.08, 0.018, 20);
-    lip.translate(0, 0.103, 0);
-    const saucer = new THREE.CylinderGeometry(0.094, 0.086, 0.012, 20);
-    saucer.translate(0, 0.006, 0);
-    const soil = new THREE.CylinderGeometry(0.072, 0.072, 0.01, 20);
-    soil.translate(0, 0.11, 0);
+    const pot = new THREE.CylinderGeometry(0.09, 0.064, 0.115, 20);
+    pot.translate(0, 0.064, 0);
+    const lip = new THREE.CylinderGeometry(0.097, 0.092, 0.02, 20);
+    lip.translate(0, 0.12, 0);
+    const saucer = new THREE.CylinderGeometry(0.107, 0.098, 0.013, 20);
+    saucer.translate(0, 0.0065, 0);
+    const soil = new THREE.CylinderGeometry(0.084, 0.084, 0.01, 20);
+    soil.translate(0, 0.128, 0);
     g.add(
       this.solid([
         { geo: saucer, color: pal.secondary },
@@ -505,23 +532,23 @@ export class DeskProps3D {
         { geo: soil, color: '#3b2a1e' },
       ]),
     );
-    this.shadow(g, 0, 0, 0.13);
+    this.shadow(g, 0, 0, 0.15);
 
     // 叶子：每个pivot = 一根细茎 + 一片压扁的球，阶段越高叶越多、越高
-    const count = [2, 4, 6, 8][stage] ?? 2;
-    const height = [0.07, 0.11, 0.15, 0.18][stage] ?? 0.07;
+    const count = [3, 5, 7, 9][stage] ?? 3;
+    const height = [0.1, 0.16, 0.22, 0.26][stage] ?? 0.1;
     this.leafMat = this.track(new THREE.MeshBasicMaterial({ color: LEAF_HEALTHY }));
     const leafGeo = this.track(new THREE.SphereGeometry(1, 10, 8));
     for (let i = 0; i < count; i++) {
       const pivot = new THREE.Group();
-      pivot.position.y = 0.112;
+      pivot.position.y = 0.13;
       const ang = (i / count) * Math.PI * 2 + 0.4;
       const len = height * (0.7 + 0.3 * ((i * 37) % 5) / 4);
-      const stemGeo = new THREE.CylinderGeometry(0.0035, 0.005, len, 6);
+      const stemGeo = new THREE.CylinderGeometry(0.004, 0.006, len, 6);
       stemGeo.translate(0, len / 2, 0);
       const stem = new THREE.Mesh(this.track(stemGeo), this.track(new THREE.MeshBasicMaterial({ color: '#4c8f48' })));
       const leaf = new THREE.Mesh(leafGeo, this.leafMat);
-      leaf.scale.set(0.036, 0.011, 0.052);
+      leaf.scale.set(0.05, 0.012, 0.075);
       leaf.position.y = len;
       leaf.rotation.y = -ang;
       pivot.add(stem, leaf);
@@ -534,8 +561,8 @@ export class DeskProps3D {
     }
     if (stage >= 3) {
       // 成熟后开一朵小花
-      const flower = new THREE.SphereGeometry(0.016, 8, 6);
-      flower.translate(0, 0.112 + height + 0.01, 0);
+      const flower = new THREE.SphereGeometry(0.018, 8, 6);
+      flower.translate(0, 0.13 + height + 0.012, 0);
       g.add(this.solid([{ geo: flower, color: pal.secondary }], 0.2));
     }
     // 浇水时溅起的小水珠
@@ -553,59 +580,88 @@ export class DeskProps3D {
   private buildTank(): void {
     const pal = this.palette;
     const g = this.tankGroup;
-    const W = 0.3;
-    const H = 0.17;
-    const D = 0.16;
-    const bottom = makeRoundedSlabGeo(W + 0.012, D + 0.012, 0.016, 0.02, 0);
-    const rimA = new THREE.BoxGeometry(W + 0.012, 0.012, 0.012);
-    rimA.translate(0, H, D / 2);
-    const rimB = rimA.clone();
-    rimB.translate(0, 0, -D);
-    const rimC = new THREE.BoxGeometry(0.012, 0.012, D + 0.012);
-    rimC.translate(W / 2, H, 0);
-    const rimD = rimC.clone();
-    rimD.translate(-W, 0, 0);
-    const gravel = new THREE.BoxGeometry(W - 0.012, 0.022, D - 0.012);
-    gravel.translate(0, 0.027, 0);
-    const weedA = new THREE.CylinderGeometry(0.004, 0.006, 0.08, 6);
-    weedA.rotateZ(0.18);
-    weedA.translate(-0.09, 0.07, -0.02);
-    const weedB = new THREE.CylinderGeometry(0.004, 0.006, 0.062, 6);
-    weedB.rotateZ(-0.22);
-    weedB.translate(-0.07, 0.062, 0.02);
+    const W = 0.34;
+    const H = 0.25;
+    const D = 0.18;
+    const T = 0.016;
+    // 缸体比水高出一截，留出水面以上的空气层，一眼能看出“一缸水”
+    const waterH = 0.175;
+    const y0 = 0.028;
+    const bottom = makeRoundedSlabGeo(W + 0.022, D + 0.022, 0.028, 0.02, 0);
+    const frame: Part[] = [];
+    const bar = (sx: number, sy: number, sz: number, x: number, y: number, z: number): void => {
+      const geo = new THREE.BoxGeometry(sx, sy, sz);
+      geo.translate(x, y, z);
+      frame.push({ geo, color: pal.deep });
+    };
+    // 顶部一圈边框 + 四根立柱：深色框把透明缸体“框”出来
+    bar(W + T, T, T, 0, y0 + H, D / 2);
+    bar(W + T, T, T, 0, y0 + H, -D / 2);
+    bar(T, T, D + T, W / 2, y0 + H, 0);
+    bar(T, T, D + T, -W / 2, y0 + H, 0);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) bar(T, H, T, (sx * W) / 2, y0 + H / 2, (sz * D) / 2);
+    }
+    // 缸口一条偏亮的高光，做出玻璃的厚度
+    bar(W + T, 0.004, 0.006, 0, y0 + H + T / 2 + 0.002, D / 2);
+    const gravel = new THREE.BoxGeometry(W - T, 0.03, D - T);
+    gravel.translate(0, y0 + 0.015, 0);
+    const pebbles: Part[] = [];
+    const pebbleColors = ['#d9c6a3', '#b9a48a', '#e6d7bd', '#c7a98c'];
+    for (let i = 0; i < 7; i++) {
+      const geo = new THREE.SphereGeometry(0.012 + (i % 3) * 0.003, 7, 5);
+      geo.scale(1, 0.6, 0.85);
+      geo.translate(-0.12 + i * 0.04, y0 + 0.031, ((i * 7) % 5 - 2) * 0.016);
+      pebbles.push({ geo, color: pebbleColors[i % pebbleColors.length] });
+    }
+    const weed = (h: number, tilt: number, x: number, z: number, color: string): Part => {
+      const geo = new THREE.CylinderGeometry(0.004, 0.007, h, 6);
+      geo.rotateZ(tilt);
+      geo.translate(x, y0 + 0.03 + h / 2, z);
+      return { geo, color };
+    };
     g.add(
       this.solid([
         { geo: bottom, color: pal.deep },
-        { geo: rimA, color: pal.deep },
-        { geo: rimB, color: pal.deep },
-        { geo: rimC, color: pal.deep },
-        { geo: rimD, color: pal.deep },
-        { geo: gravel, color: mixHex(pal.secondary, '#c9b79a', 0.5) },
-        { geo: weedA, color: '#4f9a55' },
-        { geo: weedB, color: '#63ae5f' },
+        ...frame,
+        { geo: gravel, color: '#cdb896' },
+        ...pebbles,
+        weed(0.13, 0.16, -0.11, -0.03, '#3f8f4c'),
+        weed(0.1, -0.2, -0.085, 0.02, '#63ae5f'),
+        weed(0.085, 0.26, -0.125, 0.03, '#57a257'),
+        weed(0.07, -0.12, 0.12, -0.03, '#63ae5f'),
       ]),
     );
-    this.shadow(g, 0, 0, 0.2, 0.6);
+    this.shadow(g, 0, 0, 0.24, 0.62);
 
-    const water = new THREE.BoxGeometry(W - 0.016, 0.11, D - 0.016);
-    water.translate(0, 0.016 + 0.055, 0);
-    const waterMat = this.track(new THREE.MeshBasicMaterial({ color: '#5fb9d8', transparent: true, opacity: 0.38, depthWrite: false }));
-    const waterMesh = new THREE.Mesh(this.track(water), waterMat);
+    // 水体：偏实的蓝，和透明的缸壁区分开
+    const water = new THREE.BoxGeometry(W - T, waterH, D - T);
+    water.translate(0, y0 + waterH / 2, 0);
+    this.waterMat = this.track(new THREE.MeshBasicMaterial({ color: '#55b4e0', transparent: true, opacity: 0.5, depthWrite: false }));
+    const waterMesh = new THREE.Mesh(this.track(water), this.waterMat);
     waterMesh.renderOrder = 3;
-    const glassMat = this.track(new THREE.MeshBasicMaterial({ color: '#cfe9f5', transparent: true, opacity: 0.2, depthWrite: false }));
+    const glassMat = this.track(new THREE.MeshBasicMaterial({ color: '#d6eef8', transparent: true, opacity: 0.17, depthWrite: false }));
     const glass = new THREE.Mesh(this.track(new THREE.BoxGeometry(W, H, D)), glassMat);
-    glass.position.y = H / 2 + 0.016;
+    glass.position.y = y0 + H / 2;
     glass.renderOrder = 6;
     g.add(waterMesh, glass);
 
-    // 水面波光：一块随两条错开正弦起伏的叠加高光
-    this.waterMat = this.track(new THREE.MeshBasicMaterial({ color: '#eafaff', transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
-    const surfGeo = new THREE.PlaneGeometry(W - 0.03, D - 0.03);
-    surfGeo.rotateX(-Math.PI / 2);
-    surfGeo.translate(0, 0.016 + 0.108, 0);
-    const surf = new THREE.Mesh(this.track(surfGeo), this.waterMat);
-    surf.renderOrder = 4;
-    g.add(surf);
+    // 水面：一条亮边 + 随两条错开正弦起伏的波光
+    const surface = new THREE.PlaneGeometry(W - T, D - T);
+    surface.rotateX(-Math.PI / 2);
+    surface.translate(0, y0 + waterH, 0);
+    this.surfMat = this.track(new THREE.MeshBasicMaterial({ color: '#eafaff', transparent: true, opacity: 0.5, depthWrite: false }));
+    const surfMesh = new THREE.Mesh(this.track(surface), this.surfMat);
+    surfMesh.renderOrder = 4;
+    g.add(surfMesh);
+    const line = new THREE.BoxGeometry(W - T, 0.004, 0.004);
+    line.translate(0, y0 + waterH, D / 2 - T / 2);
+    const lineMesh = new THREE.Mesh(
+      this.track(line),
+      this.track(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false })),
+    );
+    lineMesh.renderOrder = 4;
+    g.add(lineMesh);
 
     // 两条小鱼：橙色 + 白底橙斑
     const fishColors: Array<[string, string]> = [
@@ -614,13 +670,17 @@ export class DeskProps3D {
     ];
     for (let i = 0; i < 2; i++) {
       const bodyGeo = new THREE.SphereGeometry(1, 10, 8);
-      bodyGeo.scale(0.022, 0.011, 0.007);
-      const tailGeo = new THREE.ConeGeometry(0.009, 0.016, 4);
+      bodyGeo.scale(0.03, 0.014, 0.008);
+      const finGeo = new THREE.ConeGeometry(0.008, 0.014, 4);
+      finGeo.rotateX(Math.PI);
+      finGeo.translate(0.004, 0.016, 0);
+      const tailGeo = new THREE.ConeGeometry(0.011, 0.02, 4);
       tailGeo.rotateZ(Math.PI / 2);
-      tailGeo.translate(-0.026, 0, 0);
+      tailGeo.translate(-0.036, 0, 0);
       const fish = this.solid(
         [
           { geo: bodyGeo, color: fishColors[i][0] },
+          { geo: finGeo, color: fishColors[i][1] },
           { geo: tailGeo, color: fishColors[i][1] },
         ],
         0.2,
@@ -634,7 +694,7 @@ export class DeskProps3D {
     for (let i = 0; i < 3; i++) {
       const b = new THREE.Mesh(bubbleGeo, bubbleMat);
       b.renderOrder = 5;
-      b.position.set(0.08 - i * 0.03, 0.04, 0.01 * i);
+      b.position.set(0.1 - i * 0.03, 0.04, 0.01 * i);
       g.add(b);
       this.bubbleMeshes.push(b);
     }
@@ -726,19 +786,19 @@ export class DeskProps3D {
       for (let i = 0; i < this.fishMeshes.length; i++) {
         const f = this.fishMeshes[i];
         const p = fishPose(this.time, i);
-        f.position.set((p.x - 0.5) * 0.2, 0.05 + (0.5 - p.y) * 0.07, i === 0 ? 0.012 : -0.016);
+        f.position.set((p.x - 0.5) * 0.24, 0.068 + (0.5 - p.y) * 0.1, i === 0 ? 0.03 : -0.028);
         f.rotation.y = p.flip ? Math.PI : 0;
       }
       for (let i = 0; i < this.bubbleMeshes.length; i++) {
         const b = this.bubbleMeshes[i];
         const u = (this.time * 0.26 + i * 0.37) % 1;
-        b.position.y = 0.04 + u * 0.11;
+        b.position.y = 0.07 + u * 0.12;
         b.visible = u > 0.05;
       }
-      if (this.waterMat) {
+      if (this.surfMat) {
         const s1 = Math.sin(this.time * 1.6) * 0.5 + 0.5;
         const s2 = Math.sin(this.time * 2.3 + 1.7) * 0.5 + 0.5;
-        this.waterMat.opacity = 0.1 + 0.26 * s1 * s2;
+        this.surfMat.opacity = 0.3 + 0.3 * s1 * s2;
       }
     }
   }

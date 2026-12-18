@@ -34,6 +34,7 @@ import {
 } from './deskProps2d';
 import {
   DEFAULT_DESK_PROPS,
+  DESK_PROP_SCALE_2D,
   deskPropSlots2d,
   deskScenePalette,
   isNightHour,
@@ -1292,7 +1293,8 @@ export class KeyShibaEngine {
       if (!(this.deskPropsCfg as unknown as Record<string, boolean>)[id]) continue;
       const at = layout[id];
       const box = PROP_HIT_2D[id];
-      if (Math.abs(lx - at.x) <= box.w / 2 + 4 && ly >= at.y - box.h - 4 && ly <= at.y + 4) return id;
+      const k = DESK_PROP_SCALE_2D;
+      if (Math.abs(lx - at.x) <= (box.w / 2) * k + 4 && ly >= at.y - box.h * k - 4 && ly <= at.y + 4) return id;
     }
     return null;
   }
@@ -1404,22 +1406,52 @@ export class KeyShibaEngine {
     // 爪印：雪铺到能留印的厚度时，先补一串“走过来坐下”的脚印
     const cover = this.ambientSim.snowCover;
     const mat = this.matRectLogical;
+    const ground = this.snowGround2d();
     if (!snowOn && cover < 0.02) this.snowTrailLaid = false;
-    if (cover >= 0.12 && !this.snowTrailLaid && mat) {
+    if (cover >= 0.12 && !this.snowTrailLaid) {
       this.snowTrailLaid = true;
-      for (let i = 0; i < 6; i++) {
-        const x = this.catCenterX - 78 + i * 13 - mat.x;
-        const y = this.catBaseY - 6 + (i % 2 === 0 ? -5 : 5) - mat.y;
-        if (x > 4 && y > 4) this.ambientSim.stampPaw(x, y, 0.5);
+      if (mat) {
+        for (let i = 0; i < 6; i++) {
+          const x = this.catCenterX - 78 + i * 13 - ground.x;
+          const y = this.catBaseY - 6 + (i % 2 === 0 ? -5 : 5) - ground.y;
+          if (x > 4 && y > 4) this.ambientSim.stampPaw(x, y, 0.5, true);
+        }
+      } else {
+        // 没有桌垫：脚印贴着鼠标左侧、从键盘前沿向上走到猫的身边（猫身子后面的部分看不到，
+        // 左下角的盆栽上方也留空，不然会被盆栽盖住）
+        const kbBottom = this.kbCenterY + this.kbHeight / 2;
+        const kbTop = this.kbCenterY - this.kbHeight / 2;
+        for (let i = 0; i < 5; i++) {
+          const u = i / 4;
+          const x = 15 + u * 13 + (i % 2 === 0 ? -3 : 3) - ground.x;
+          const y = kbBottom - 2 - u * (kbBottom - 2 - (kbTop - 2)) - ground.y;
+          this.ambientSim.stampPaw(x, y, (i % 2 === 0 ? -0.12 : 0.12), true);
+        }
       }
     }
     const act = this.idleAct;
     if (act && act !== this.snowStampedAct && mat && cover >= 0.12) {
       this.snowStampedAct = act;
       for (const paw of [this.leftPaw, this.rightPaw]) {
-        this.ambientSim.stampPaw(paw.pos.x - mat.x, paw.pos.y + 6 - mat.y, 0);
+        this.ambientSim.stampPaw(paw.pos.x - ground.x, paw.pos.y + 6 - ground.y, 0);
       }
     }
+  }
+
+  /**
+   * 积雪所在的区域：有桌垫就是桌垫；没有桌垫（默认）时贴着键盘铺一块——
+   * 左边一直延伸到窗口边缘给脚印，上沿压着键盘后沿，下沿超出键盘前沿一点，四边渐隐。
+   */
+  private snowGround2d(): { x: number; y: number; w: number; h: number; feather?: boolean } {
+    const mat = this.matRectLogical;
+    if (mat) return mat;
+    return {
+      x: 0,
+      y: this.kbCenterY - this.kbHeight / 2 - 2,
+      w: this.kbCenterX + this.kbWidth / 2 + 20,
+      h: this.kbHeight + 28,
+      feather: true,
+    };
   }
 
   private drawDeskScene2d(ctx: CanvasRenderingContext2D, front: boolean): void {
@@ -1434,12 +1466,21 @@ export class KeyShibaEngine {
     }
     const pal = this.deskScenePaletteNow();
     const layout = this.deskLayout2d();
-    if (p.lamp) drawLamp2d(ctx, layout.lamp.x, layout.lamp.y, pal, this.lampOn);
+    // 摆件整体放大：以各自的落点为中心缩放，画法里的尺寸保持原样
+    const scaled = (at: { x: number; y: number }, draw: () => void): void => {
+      ctx.save();
+      ctx.translate(at.x, at.y);
+      ctx.scale(DESK_PROP_SCALE_2D, DESK_PROP_SCALE_2D);
+      ctx.translate(-at.x, -at.y);
+      draw();
+      ctx.restore();
+    };
+    if (p.lamp) scaled(layout.lamp, () => drawLamp2d(ctx, layout.lamp.x, layout.lamp.y, pal, this.lampOn));
     if (p.clock) {
       const t = nixieTime(now);
-      drawClock2d(ctx, layout.clock.x, layout.clock.y, pal, t.digits, t.colon);
+      scaled(layout.clock, () => drawClock2d(ctx, layout.clock.x, layout.clock.y, pal, t.digits, t.colon));
     }
-    if (p.fishTank) drawTank2d(ctx, layout.fishTank.x, layout.fishTank.y, pal, this.sceneTime, fishPose);
+    if (p.fishTank) scaled(layout.fishTank, () => drawTank2d(ctx, layout.fishTank.x, layout.fishTank.y, pal, this.sceneTime, fishPose));
 
     // 雨天冷色调：只给已经画好的桌面层“降温”，不碰透明背景
     const cool = this.ambientSim.coolAmount;
@@ -1450,31 +1491,28 @@ export class KeyShibaEngine {
       ctx.fillRect(-4000, -4000, 12000, 12000);
       ctx.restore();
     }
-    // 积雪：桌垫范围内盖一层雪，爪印是雪上的洞
+    // 积雪：积雪区域（桌垫或键盘四周）盖一层雪，爪印是雪上的洞
     const snow = this.ambientSim.snowCover;
-    const mat = this.matRectLogical ?? {
-      x: this.kbCenterX - this.kbWidth / 2 - 20,
-      y: this.kbCenterY - this.kbHeight / 2 - 20,
-      w: this.kbWidth + 40,
-      h: this.kbHeight + 44,
-    };
+    const mat = this.snowGround2d();
     if (snow > 0.004) {
-      this.snowLayer.paint(snow, mat.w, mat.h, this.ambientSim.pawPrints, (pr) => ({ x: pr.x, y: pr.y, angle: pr.angle }));
+      this.snowLayer.paint(snow, mat.w, mat.h, this.ambientSim.pawPrints, (pr) => ({ x: pr.x, y: pr.y, angle: pr.angle }), Boolean(mat.feather));
       this.snowLayer.draw(ctx, mat.x, mat.y, mat.w, mat.h);
     }
     if (p.plant) {
-      drawPlant2d(
-        ctx,
-        layout.plant.x,
-        layout.plant.y,
-        pal,
-        plantGrowthStage(p.plantPlantedAt, now.getTime()),
-        this.plantDroop,
-        this.splashT,
+      scaled(layout.plant, () =>
+        drawPlant2d(
+          ctx,
+          layout.plant.x,
+          layout.plant.y,
+          pal,
+          plantGrowthStage(p.plantPlantedAt, now.getTime()),
+          this.plantDroop,
+          this.splashT,
+        ),
       );
     }
     if (p.cup) {
-      drawCup2d(ctx, layout.cup.x, layout.cup.y, p.cupStyle, pal, this.cupSteam.list, this.sceneTime, this.rippleT);
+      scaled(layout.cup, () => drawCup2d(ctx, layout.cup.x, layout.cup.y, p.cupStyle, pal, this.cupSteam.list, this.sceneTime, this.rippleT));
     }
     // 猫后面那一半粒子先画，猫前面那一半在收尾时再画
     drawAmbientParticles2d(ctx, this.ambientSim.particlesList, W, H, this.ambientSim.season, this.sceneTime, false);

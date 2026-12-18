@@ -11,7 +11,7 @@
 
 import * as THREE from 'three';
 import { AmbientSim, type AmbientParticleKind, type AmbientParticle } from './ambientFx';
-import type { AmbientSettings } from './deskScene';
+import type { AmbientSettings, DeskGroundRect } from './deskScene';
 
 /** 粒子盒子的世界尺寸（deskGroup 局部坐标）。 */
 const BOX_W = 3.9;
@@ -32,11 +32,11 @@ interface LayerSpec {
 }
 
 const LAYERS: Readonly<Record<AmbientParticleKind, LayerSpec>> = {
-  snow: { size: 0.052, zNear: 0.55, zSpan: 1.0, additive: false, yMin: 0.02, yMax: 0.98, color: '#ffffff' },
-  rain: { size: 0.2, zNear: 0.7, zSpan: 0.8, additive: false, yMin: 0, yMax: 1, color: '#bcd4e8' },
-  dust: { size: 0.03, zNear: 0.2, zSpan: 0.7, additive: true, yMin: 0.2, yMax: 0.86, color: '#fff3d6' },
-  firefly: { size: 0.085, zNear: 0.25, zSpan: 0.55, additive: true, yMin: 0.1, yMax: 0.9, color: '#d8ff8a' },
-  petal: { size: 0.075, zNear: 0.6, zSpan: 0.9, additive: false, yMin: 0.02, yMax: 0.98, color: '#ffffff' },
+  snow: { size: 0.058, zNear: 0.55, zSpan: 1.0, additive: false, yMin: 0.02, yMax: 0.98, color: '#ffffff' },
+  rain: { size: 0.36, zNear: 0.7, zSpan: 0.8, additive: false, yMin: 0, yMax: 1, color: '#7f97b8' },
+  dust: { size: 0.052, zNear: 0.2, zSpan: 0.7, additive: true, yMin: 0.2, yMax: 0.86, color: '#fff3d6' },
+  firefly: { size: 0.13, zNear: 0.25, zSpan: 0.55, additive: true, yMin: 0.1, yMax: 0.9, color: '#d8ff8a' },
+  petal: { size: 0.17, zNear: 0.6, zSpan: 0.9, additive: false, yMin: 0.02, yMax: 0.98, color: '#ffffff' },
 };
 
 function makeSprite(kind: AmbientParticleKind, season: string): THREE.CanvasTexture {
@@ -68,13 +68,14 @@ function makeSprite(kind: AmbientParticleKind, season: string): THREE.CanvasText
       break;
     }
     case 'rain': {
-      // 竖直的细雨丝：中间亮、两端透明
-      const grad = g.createLinearGradient(0, 4, 0, 60);
+      // 竖直的雨丝：中间亮、两端透明。在 420 宽的窗口里一根只有两三个像素宽，
+      // 所以画得比看起来需要的更宽更实，浅色壁纸上才看得见
+      const grad = g.createLinearGradient(0, 2, 0, 62);
       grad.addColorStop(0, 'rgba(255,255,255,0)');
-      grad.addColorStop(0.5, 'rgba(255,255,255,0.9)');
+      grad.addColorStop(0.5, 'rgba(255,255,255,0.95)');
       grad.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = grad;
-      g.fillRect(30.5, 4, 3, 56);
+      g.fillRect(29.5, 2, 5, 60);
       break;
     }
     case 'dust':
@@ -87,13 +88,21 @@ function makeSprite(kind: AmbientParticleKind, season: string): THREE.CanvasText
     case 'petal': {
       g.translate(32, 32);
       if (season === 'sakura') {
-        g.fillStyle = '#ffc9dc';
+        g.fillStyle = '#ff9ec3';
         g.beginPath();
-        g.ellipse(0, 0, 15, 10, 0, 0, Math.PI * 2);
+        // 花瓣形：一端有个小缺口
+        g.moveTo(0, -18);
+        g.bezierCurveTo(17, -14, 17, 12, 0, 18);
+        g.bezierCurveTo(-17, 12, -17, -14, 0, -18);
         g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.5)';
+        g.globalCompositeOperation = 'destination-out';
         g.beginPath();
-        g.ellipse(-4, -3, 6, 3.5, 0, 0, Math.PI * 2);
+        g.ellipse(0, -20, 4.5, 4, 0, 0, Math.PI * 2);
+        g.fill();
+        g.globalCompositeOperation = 'source-over';
+        g.fillStyle = 'rgba(255,255,255,0.55)';
+        g.beginPath();
+        g.ellipse(-4, 1, 6, 8, 0.2, 0, Math.PI * 2);
         g.fill();
       } else if (season === 'leaf') {
         g.fillStyle = '#e08a3c';
@@ -122,6 +131,28 @@ function makeSprite(kind: AmbientParticleKind, season: string): THREE.CanvasText
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+/** 四边渐隐的透明度贴图：中间不透明，向四条边线性淡出到完全透明。 */
+function featherAlphaTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  const band = (x0: number, y0: number, x1: number, y1: number): void => {
+    const grad = g.createLinearGradient(x0, y0, x1, y1);
+    grad.addColorStop(0, '#000000');
+    grad.addColorStop(0.17, '#ffffff');
+    grad.addColorStop(0.83, '#ffffff');
+    grad.addColorStop(1, '#000000');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+  };
+  band(0, 0, 128, 0);
+  g.globalCompositeOperation = 'multiply';
+  band(0, 0, 0, 128);
+  g.globalCompositeOperation = 'source-over';
+  return new THREE.CanvasTexture(c);
 }
 
 const POINT_VERT = `
@@ -239,7 +270,7 @@ class ParticleLayer {
           a = 0.55 + 0.4 * p.size;
           break;
         case 'rain':
-          a = 0.3 + 0.2 * p.seed;
+          a = 0.38 + 0.22 * p.seed;
           break;
         case 'dust':
           a = 0.1 + 0.3 * (0.5 + 0.5 * Math.sin(time * 1.4 + p.phase));
@@ -286,6 +317,8 @@ export class AmbientFx3D {
   private snowTex: THREE.CanvasTexture | null = null;
   private coolMesh: THREE.Mesh | null = null;
   private coolMat: THREE.MeshBasicMaterial | null = null;
+  private coolAlpha: THREE.CanvasTexture | null = null;
+  private coolFeathered = false;
   private lastPainted = -1;
   private lastPrintCount = -1;
   private lastPrintAge = -1;
@@ -304,20 +337,21 @@ export class AmbientFx3D {
     this.sim.setSettings(settings);
   }
 
-  /** 爪印：传入 deskGroup 局部坐标。 */
-  stampPaw(x: number, z: number, angle = 0): void {
-    this.sim.stampPaw(x, z, angle);
+  /** 爪印：传入 deskGroup 局部坐标。keep = 留到雪停。 */
+  stampPaw(x: number, z: number, angle = 0, keep = false): void {
+    this.sim.stampPaw(x, z, angle, keep);
     this.lastPainted = -1;
   }
 
   /**
-   * @param matRect 桌垫矩形；没有桌垫时用键盘前的一块替代区域
+   * @param groundRect 积雪所在的桌面区域：有桌垫就是桌垫本身；没有桌垫时用
+   *                   deskScene.snowGroundRect 给出的一圈边缘渐隐的替代区域
    * @param pixelScale 把世界尺寸换算成像素的点大小系数
    */
   update(
     dt: number,
     now: Date,
-    matRect: { x: number; z: number; w: number; d: number } | null,
+    groundRect: DeskGroundRect | null,
     pixelScale: number,
   ): { snow: number; cool: number } {
     this.time += dt;
@@ -333,8 +367,8 @@ export class AmbientFx3D {
     }
     const snow = this.sim.snowCover;
     const cool = this.sim.coolAmount;
-    this.paintSnow(snow, matRect);
-    this.syncCool(cool, matRect);
+    this.paintSnow(snow, groundRect);
+    this.syncCool(cool, groundRect);
     return { snow, cool };
   }
 
@@ -342,20 +376,20 @@ export class AmbientFx3D {
     return this.sim.particlesList.filter((p) => p.kind === kind);
   }
 
-  private ensureSnowPlane(matRect: { x: number; z: number; w: number; d: number }): void {
+  private ensureSnowPlane(rect: DeskGroundRect): void {
     const geo = this.snowMesh?.geometry as THREE.PlaneGeometry | undefined;
-    if (geo && Math.abs(geo.parameters.width - matRect.w) < 0.001 && Math.abs(geo.parameters.height - matRect.d) < 0.001) {
-      this.snowMesh!.position.set(matRect.x, 0.0024, matRect.z);
+    if (geo && Math.abs(geo.parameters.width - rect.w) < 0.001 && Math.abs(geo.parameters.height - rect.d) < 0.001) {
+      this.snowMesh!.position.set(rect.x, 0.0024, rect.z);
       return;
     }
     if (this.snowMesh) {
       this.root.remove(this.snowMesh);
       (this.snowMesh.geometry as THREE.BufferGeometry).dispose();
     }
-    const nextGeo = new THREE.PlaneGeometry(matRect.w, matRect.d);
+    const nextGeo = new THREE.PlaneGeometry(rect.w, rect.d);
     this.snowCanvas = document.createElement('canvas');
     this.snowCanvas.width = 512;
-    this.snowCanvas.height = Math.max(48, Math.round((512 * matRect.d) / matRect.w));
+    this.snowCanvas.height = Math.max(48, Math.round((512 * rect.d) / rect.w));
     this.snowTex?.dispose();
     this.snowTex = new THREE.CanvasTexture(this.snowCanvas);
     this.snowTex.colorSpace = THREE.SRGBColorSpace;
@@ -363,21 +397,21 @@ export class AmbientFx3D {
     this.snowMat = new THREE.MeshBasicMaterial({ map: this.snowTex, transparent: true, depthWrite: false, opacity: 1 });
     const m = new THREE.Mesh(nextGeo, this.snowMat);
     m.rotation.x = -Math.PI / 2;
-    m.position.set(matRect.x, 0.0024, matRect.z);
+    m.position.set(rect.x, 0.0024, rect.z);
     m.renderOrder = 3;
     this.root.add(m);
     this.snowMesh = m;
     this.lastPainted = -1;
   }
 
-  /** 画桌垫积雪：确定性撒点，雪越多点越密；爪印用 destination-out 抠掉。 */
-  private paintSnow(cover: number, matRect: { x: number; z: number; w: number; d: number } | null): void {
-    const wantVisible = cover > 0.004 && matRect !== null;
+  /** 画积雪：确定性撒点，雪越多点越密；爪印用 destination-out 抠掉。 */
+  private paintSnow(cover: number, rect: DeskGroundRect | null): void {
+    const wantVisible = cover > 0.004 && rect !== null;
     if (!wantVisible) {
       if (this.snowMesh) this.snowMesh.visible = false;
       return;
     }
-    this.ensureSnowPlane(matRect);
+    this.ensureSnowPlane(rect);
     const mesh = this.snowMesh as THREE.Mesh;
     const cv = this.snowCanvas as HTMLCanvasElement;
     const prints = this.sim.pawPrints;
@@ -397,8 +431,10 @@ export class AmbientFx3D {
     const W = cv.width;
     const H = cv.height;
     g.clearRect(0, 0, W, H);
-    // 整体一层很淡的雪底，让桌垫颜色“退”下去一点
-    g.fillStyle = `rgba(236,242,250,\${(0.16 * cover).toFixed(3)})`;
+    g.globalCompositeOperation = 'source-over';
+    // 整体一层很淡的雪底，让底下的颜色“退”下去一点
+    const base = rect.feather ? 0.62 : 0.16;
+    g.fillStyle = `rgba(240,246,252,${(base * cover).toFixed(3)})`;
     g.fillRect(0, 0, W, H);
     // 确定性伪随机：同一颗雪点每次都落在同一处，雪只是越积越多，不会闪
     let seed = 20241218;
@@ -406,15 +442,15 @@ export class AmbientFx3D {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    const total = 2600;
+    const total = rect.feather ? 6200 : 2600;
     const count = Math.floor(total * Math.pow(cover, 0.8));
     for (let i = 0; i < total; i++) {
       const x = rand() * W;
       const y = rand() * H;
-      const r = 0.7 + rand() * 1.9;
-      const a = 0.35 + rand() * 0.5;
+      const r = 0.8 + rand() * 1.8;
+      const a = 0.4 + rand() * 0.5;
       if (i >= count) continue;
-      g.fillStyle = `rgba(255,255,255,\${a.toFixed(3)})`;
+      g.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
       g.beginPath();
       g.arc(x, y, r, 0, Math.PI * 2);
       g.fill();
@@ -422,17 +458,18 @@ export class AmbientFx3D {
     // 爪印：从雪里抠出脚掌 + 三根脚趾
     g.globalCompositeOperation = 'destination-out';
     for (const pr of prints) {
-      const u = Math.min(1, pr.cover / 0.35);
-      const fade = Math.max(0, 1 - pr.age / 90);
+      // 留到雪停的那串脚印按“现在的雪量”算深度：踩下时雪还薄，之后雪越厚印越清楚
+      const u = Math.min(1, (pr.keep ? cover : pr.cover) / 0.35);
+      const fade = pr.keep ? 1 : Math.max(0, 1 - pr.age / 90);
       const k = u * fade;
       if (k <= 0.01) continue;
-      const cx = ((pr.x - (matRect.x - matRect.w / 2)) / matRect.w) * W;
-      const cy = ((pr.y - (matRect.z - matRect.d / 2)) / matRect.d) * H;
-      const s = (W / matRect.w) * 0.075;
+      const cx = ((pr.x - (rect.x - rect.w / 2)) / rect.w) * W;
+      const cy = ((pr.y - (rect.z - rect.d / 2)) / rect.d) * H;
+      const s = (W / rect.w) * (rect.feather ? 0.15 : 0.105);
       g.save();
       g.translate(cx, cy);
       g.rotate(-pr.angle);
-      g.fillStyle = `rgba(0,0,0,\${(0.85 * k).toFixed(3)})`;
+      g.fillStyle = `rgba(0,0,0,${(0.96 * k).toFixed(3)})`;
       g.beginPath();
       g.ellipse(0, s * 0.18, s * 0.42, s * 0.34, 0, 0, Math.PI * 2);
       g.fill();
@@ -448,12 +485,31 @@ export class AmbientFx3D {
       g.restore();
     }
     g.globalCompositeOperation = 'source-over';
+    if (rect.feather) {
+      // 没有桌垫：整块雪地向四边渐隐（横向、纵向各乘一次线性渐变 = 四角也跟着淡出），
+      // 窗口边缘看不到生硬的边界
+      const band = (x0: number, y0: number, x1: number, y1: number, m: number): void => {
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        const u = m / len;
+        const grad = g.createLinearGradient(x0, y0, x1, y1);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(u, 'rgba(0,0,0,1)');
+        grad.addColorStop(1 - u, 'rgba(0,0,0,1)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, W, H);
+      };
+      g.globalCompositeOperation = 'destination-in';
+      band(0, 0, W, 0, W * 0.17);
+      band(0, 0, 0, H, H * 0.14);
+      g.globalCompositeOperation = 'source-over';
+    }
     if (this.snowTex) this.snowTex.needsUpdate = true;
   }
 
-  /** 雨天冷色调：桌垫上盖一层很淡的蓝灰，键帽的冷色由键盘自己的 uCool 处理。 */
-  private syncCool(cool: number, matRect: { x: number; z: number; w: number; d: number } | null): void {
-    if (cool <= 0.004 || !matRect) {
+  /** 雨天冷色调：桌面上盖一层很淡的蓝灰，键帽的冷色由键盘自己的 uCool 处理。 */
+  private syncCool(cool: number, rect: DeskGroundRect | null): void {
+    if (cool <= 0.004 || !rect) {
       if (this.coolMesh) this.coolMesh.visible = false;
       return;
     }
@@ -468,9 +524,17 @@ export class AmbientFx3D {
     }
     const m = this.coolMesh;
     m.visible = true;
-    m.scale.set(matRect.w, matRect.d, 1);
-    m.position.set(matRect.x, 0.0028, matRect.z);
-    if (this.coolMat) this.coolMat.opacity = 0.17 * cool;
+    m.scale.set(rect.w, rect.d, 1);
+    m.position.set(rect.x, 0.0028, rect.z);
+    if (rect.feather !== this.coolFeathered) {
+      // 没有桌垫时用径向渐变做透明度贴图，和积雪地面一样向四周渐隐
+      this.coolFeathered = Boolean(rect.feather);
+      this.coolAlpha?.dispose();
+      this.coolAlpha = this.coolFeathered ? featherAlphaTexture() : null;
+      this.coolMat!.alphaMap = this.coolAlpha;
+      this.coolMat!.needsUpdate = true;
+    }
+    if (this.coolMat) this.coolMat.opacity = 0.2 * cool;
   }
 
   dispose(): void {
@@ -481,6 +545,7 @@ export class AmbientFx3D {
     this.snowTex?.dispose();
     if (this.coolMesh) (this.coolMesh.geometry as THREE.BufferGeometry).dispose();
     this.coolMat?.dispose();
+    this.coolAlpha?.dispose();
     this.root.removeFromParent();
   }
 }

@@ -128,46 +128,73 @@ test('isPlantThirsty：3 天没浇水就蔫，浇水时间优先于种植时间'
 
 // ---------------------------------------------------------------- 布局与配色
 
-test('3D 布局：右侧一列在键盘右缘之外，杯子和盆栽在猫身边、键盘后沿之前', () => {
+test('3D 布局：右侧一列在键盘右缘之外，矮摆件不放在键盘后面', () => {
   const board = { centerX: 0.24, centerZ: 1.08, width: 2.39, depth: 0.89, right: 1.44 };
   const backEdge = board.centerZ - board.depth / 2;
+  const frontEdge = board.centerZ + board.depth / 2;
+  const leftEdge = board.centerX - board.width / 2;
   const l3 = scene.deskPropSlots3d(board, false);
   for (const [name, at] of Object.entries(l3)) {
     assert.ok(Number.isFinite(at.x) && Number.isFinite(at.z), `${name} 坐标应为有限值`);
   }
   assert.ok(l3.lamp.x > board.right && l3.clock.x > board.right && l3.fishTank.x > board.right, '台灯 / 时钟 / 鱼缸应排在键盘右缘之外');
   assert.equal(scene.deskPropSlots3d(board, false).lamp.x, board.right + scene.DESK_PROP_COL_GAP, '桌垫让出的宽度正好放下右侧一列');
-  assert.ok(l3.lamp.z < l3.clock.z && l3.clock.z < l3.fishTank.z, '右侧一列从后到前：台灯 → 时钟 → 鱼缸');
-  assert.ok(l3.cup.z < backEdge && l3.cup.z > backEdge - 0.26, '杯子在猫的右前方、桌垫后缘之内');
-  assert.ok(l3.cup.x > board.centerX, '杯子在猫的右手边');
-  assert.ok(l3.plant.x < board.centerX - board.width / 2, '盆栽在键盘左外侧');
-  assert.ok(l3.plant.z < backEdge, '盆栽在键盘后沿之前');
+  assert.ok(l3.lamp.z < l3.fishTank.z && l3.fishTank.z < l3.clock.z, '右侧一列从后到前：台灯 → 鱼缸 → 时钟（矮的在最前，才不会被高的挡住）');
+  assert.ok(scene.DESK_PROP_COL_GAP <= 0.3, '右侧一列要留在 420 宽的窗口以内');
+
+  // 机位仰角只有 24.5°：键盘后面的矮东西会被整排挡住，杯子和盆栽都不能放在键盘后面
+  assert.ok(l3.cup.z > frontEdge, '杯子在键盘前沿之前（靠观众这一侧）');
+  assert.ok(l3.cup.x < leftEdge, '杯子在鼠标下方、键盘左缘之外');
+  assert.ok(l3.plant.x < leftEdge, '盆栽在键盘左外侧');
 
   // 宽键盘（108）与窄键盘（65）都不能让杯子压进键区
   for (const width of [2.39, 2.52]) {
     const wide = scene.deskPropSlots3d({ ...board, width, right: 0.24 + width / 2, depth: 1.22 }, false);
-    assert.ok(wide.cup.z < 1.08 - 1.22 / 2, `宽 ${width} 的键盘：杯子不应压到键位`);
-    assert.ok(wide.cup.z - 0.116 > 1.08 - 1.22 / 2 - 0.26, `宽 ${width} 的键盘：杯子不应掉出桌垫后缘`);
+    assert.ok(wide.cup.z > 1.08 + 1.22 / 2, `宽 ${width} 的键盘：杯子不应压到键位`);
   }
   // 开触控板时盆栽往前挪一点，给触控板让位
   const withPad = scene.deskPropSlots3d(board, true);
   assert.ok(withPad.plant.z > l3.plant.z, '开触控板后盆栽应前移');
 });
 
-test('2D 布局：右侧一列在键盘右缘之外，杯子和盆栽在左前角', () => {
+test('没有桌垫时的积雪地面与脚印：都在窗口以内，脚印落在雪地里并且不会被键盘挡住', () => {
+  const board = { centerX: 0.24, centerZ: 1.08, width: 2.39, depth: 0.89, right: 1.44 };
+  const ground = scene.snowGroundRect(board);
+  assert.equal(ground.feather, true, '没有桌垫时雪地四边渐隐，不铺满透明窗口');
+  // 窗口 420 宽大约对应桌面坐标 -2.0 .. 1.8
+  assert.ok(ground.x - ground.w / 2 >= -1.95 && ground.x + ground.w / 2 <= 1.8, '雪地左右不出窗口');
+  const trail = scene.snowTrail3d(board);
+  assert.equal(trail.length, 5);
+  for (const p of trail) {
+    assert.ok(p.x >= ground.x - ground.w / 2 + 0.3 && p.x <= ground.x + ground.w / 2 - 0.3, `脚印 x=${p.x} 应在雪地的实雪区`);
+    assert.ok(p.z >= ground.z - ground.d / 2 + 0.15 && p.z <= ground.z + ground.d / 2 - 0.15, `脚印 z=${p.z} 应在雪地的实雪区`);
+  }
+  const frontEdge = board.centerZ + board.depth / 2;
+  const leftEdge = board.centerX - board.width / 2;
+  assert.ok(trail.every((p) => p.z < frontEdge && p.x < leftEdge), '脚印都在键盘左前方，不会被键盘挡住');
+  assert.ok(trail[4].x > trail[0].x && trail[4].z > trail[0].z, '脚印从左后方走向键盘左前角');
+});
+
+test('2D 布局：右侧一列在键盘右缘之外，最下面一排不压键位', () => {
   const input = { matRight: 412, kbCenterY: 353, kbHeight: 74, wristRest: true, logicalH: 440 };
+  const kbRight = 214 + 133;
+  const k = scene.DESK_PROP_SCALE_2D;
+  assert.ok(k > 1, '2D 摆件整体放大（原始尺寸太小）');
   const l2 = scene.deskPropSlots2d(input);
   for (const [name, at] of Object.entries(l2)) {
     assert.ok(Number.isFinite(at.x) && Number.isFinite(at.y), `${name} 坐标应为有限值`);
   }
-  assert.ok(l2.lamp.x > 214 + 133 && l2.clock.x > 214 + 133 && l2.fishTank.x > 214 + 133, '2D 右侧一列同样在键盘右缘之外');
+  assert.ok(l2.lamp.x > kbRight && l2.clock.x > kbRight && l2.fishTank.x > kbRight, '2D 右侧一列同样在键盘右缘之外');
   assert.ok(l2.lamp.y < l2.clock.y && l2.clock.y < l2.fishTank.y, '2D 右侧一列从上到下：台灯 → 时钟 → 鱼缸');
-  assert.ok(l2.cup.x < 89 && l2.plant.x < l2.cup.x, '杯子和盆栽在腕托左端之外');
-  assert.ok(l2.cup.y > 353 + 37 + 26, '杯子在腕托前面');
-  for (const at of Object.values(l2)) assert.ok(at.y <= input.logicalH - 8, '摆件底边不应掉出画面');
-  // 没有腕托时前排整体上移，不会被压到画面底边之外
+  assert.ok(l2.lamp.x + (30 * k) / 2 <= 420, '台灯不出窗口右缘');
+  assert.ok(l2.fishTank.x - (56 * k) / 2 >= kbRight, '鱼缸整体在键盘右端之外（带腕托也不会钻到腕托下面）');
+  assert.ok(l2.plant.x < l2.cup.x && l2.cup.x + (24 * k) / 2 < 214 - 133, '盆栽和杯子在左下角，都在键盘左端之外');
+  // 最下面一排贴着窗口底部，盆栽放大后也不会掉出画面
+  assert.ok(l2.plant.y - 36 * k >= 0, '盆栽顶边在画面内');
+  for (const at of Object.values(l2)) assert.ok(at.y <= input.logicalH - 4, '摆件底边不应掉出画面');
+  // 没有腕托时落点不变
   const noWrist = scene.deskPropSlots2d({ ...input, wristRest: false });
-  assert.ok(noWrist.cup.y < l2.cup.y);
+  assert.deepEqual(noWrist, l2);
 });
 
 test('deskScenePalette / mixHex：跟随皮肤取色，非法颜色回落', () => {
@@ -277,6 +304,24 @@ test('AmbientSim：雪太薄留不下爪印，爪印数量有上限', () => {
   assert.equal(sim.pawPrints.length, 28, '最多保留 28 枚');
   const last = sim.pawPrints[sim.pawPrints.length - 1];
   assert.ok(last.x > 0.9, '保留的是最近的爪印');
+});
+
+test('爪印：猫挪动踩出的印 90 秒后被新雪盖住，“走过来”的那串留到雪停', () => {
+  const sim = new ambient.AmbientSim();
+  sim.setSettings({ snow: true, rain: false, dust: false, fireflies: false, petals: false });
+  const run = (s, sec) => {
+    for (let i = 0; i < sec * 20; i++) s.step(0.05, { hour: 14, month: 12 });
+  };
+  run(sim, 12);
+  sim.stampPaw(0.1, 0.1, 0);
+  sim.stampPaw(0.2, 0.2, 0, true);
+  run(sim, 95);
+  assert.equal(sim.pawPrints.length, 1, '普通爪印被新雪盖住，保留下来的那枚还在');
+  assert.equal(sim.pawPrints[0].keep, true);
+  assert.ok(sim.pawPrints[0].age > 90);
+  sim.setSettings({ snow: false, rain: false, dust: false, fireflies: false, petals: false });
+  run(sim, 30);
+  assert.equal(sim.pawPrints.length, 0, '雪化光后所有爪印一起消失');
 });
 
 // ---------------------------------------------------------------- 摆件小动画

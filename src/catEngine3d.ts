@@ -72,7 +72,7 @@ import {
 import { DeskProps3D } from './deskProps3d';
 import { AmbientFx3D } from './ambientFx3d';
 import { CupSteamSim } from './ambientFx';
-import { DEFAULT_DESK_PROPS, isNightHour, type AmbientSettings, type DeskPropId, type DeskPropsSettings } from './deskScene';
+import { DEFAULT_DESK_PROPS, isNightHour, snowGroundRect, snowTrail3d, type AmbientSettings, type DeskPropId, type DeskPropsSettings } from './deskScene';
 
 export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green' | 'christmas';
 
@@ -7439,7 +7439,9 @@ export class KeyShibaEngine3D {
       const buf = this.renderer.getDrawingBufferSize(this.tmpVec2);
       const pixelScale = (buf.y * 0.5) / Math.tan((this.camera.fov * Math.PI) / 360);
       const matRect = this.desk.getDeskMatRect();
-      const { snow } = this.ambientFx.update(dt, now, matRect, pixelScale);
+      // 没有桌垫（默认）时也要有雪地和爪印：用键盘四周一圈边缘渐隐的替代区域
+      const ground = matRect ?? snowGroundRect(this.desk.getBoardMetrics());
+      const { snow } = this.ambientFx.update(dt, now, ground, pixelScale);
       this.desk.setKeycapSnow(snow);
       this.desk.setKeycapCool(this.ambientFx.sim.coolAmount);
 
@@ -7459,17 +7461,22 @@ export class KeyShibaEngine3D {
       // 爪印：雪铺到能留印的厚度时，先补一串“走过来坐下”的脚印
       const cover = this.ambientFx.sim.snowCover;
       if (!this.ambientFx.sim.getSettings().snow && cover < 0.02) this.snowTrailLaid = false;
-      if (cover >= 0.12 && !this.snowTrailLaid && matRect) {
+      if (cover >= 0.12 && !this.snowTrailLaid && ground) {
         this.snowTrailLaid = true;
-        for (let i = 0; i < 6; i++) {
-          const x = this.homePos.x - 1.0 + i * 0.15;
-          const z = this.homePos.z + 0.5 + (i % 2 === 0 ? -0.07 : 0.07);
-          if (x > matRect.x - matRect.w / 2 && x < matRect.x + matRect.w / 2) this.ambientFx.stampPaw(x, z, 0.5);
+        if (matRect) {
+          for (let i = 0; i < 6; i++) {
+            const x = this.homePos.x - 1.0 + i * 0.15;
+            const z = this.homePos.z + 0.5 + (i % 2 === 0 ? -0.07 : 0.07);
+            if (x > matRect.x - matRect.w / 2 && x < matRect.x + matRect.w / 2) this.ambientFx.stampPaw(x, z, 0.5, true);
+          }
+        } else {
+          // 没有桌垫：脚印从窗口左缘走到键盘左前角（再往后会被键盘挡住）
+          for (const p of snowTrail3d(this.desk.getBoardMetrics())) this.ambientFx.stampPaw(p.x, p.z, -2.2, true);
         }
       }
-      // 伸懒腰 / 踩奶 / 打盹时猫会挪动身子，后爪在雪上再踩出两枚
+      // 伸懒腰 / 踩奶 / 打盹时猫会挪动身子，后爪在雪上再踩出两枚（只在铺了桌垫、后爪下方有雪时）
       const act = this.idleAct;
-      if (act && act !== this.snowStampedAct && (act.kind === 'stretch' || act.kind === 'knead' || act.kind === 'doze') && matRect && cover >= 0.12) {
+      if (matRect && act && act !== this.snowStampedAct && (act.kind === 'stretch' || act.kind === 'knead' || act.kind === 'doze') && cover >= 0.12) {
         this.snowStampedAct = act;
         for (let i = 0; i < this.hindPaws.length; i++) {
           const hp = this.hindPaws[i];

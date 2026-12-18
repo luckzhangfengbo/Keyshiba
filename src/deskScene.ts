@@ -182,27 +182,70 @@ export interface DeskBoardBox {
   right: number;
 }
 
-export const DESK_PROP_COL_GAP = 0.36;
+/** 右侧一列摆件与键盘右缘的间距。窗口只有 420 宽，这一列两边各只剩几个像素。 */
+export const DESK_PROP_COL_GAP = 0.28;
+
+/** 桌面上的一块矩形区域（deskGroup 局部坐标，y=0 为桌面）。 */
+export interface DeskGroundRect {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  /** true = 边缘渐隐（没有桌垫时的积雪地面，不能铺满透明窗口） */
+  feather?: boolean;
+}
+
+/**
+ * 没有桌垫时的积雪地面：围着键盘的一圈，左右各让出一截、前面多留一点给爪印。
+ * 面积限制在窗口以内，四边渐隐，看起来像键盘周围落了一层雪。
+ */
+export function snowGroundRect(board: DeskBoardBox): DeskGroundRect {
+  return {
+    x: board.centerX - 0.34,
+    z: board.centerZ + 0.35,
+    w: board.width + 1.2,
+    d: board.depth + 1.2,
+    feather: true,
+  };
+}
+
+/**
+ * 没有桌垫时，“猫从左边走过来坐下”的一串脚印：从鼠标左前方斜着走到键盘左前角，
+ * 再往后就被键盘挡住了。左右脚交替。
+ */
+export function snowTrail3d(board: DeskBoardBox): Array<{ x: number; z: number }> {
+  const left = board.centerX - board.width / 2;
+  const front = board.centerZ + board.depth / 2;
+  const pts = [
+    [left - 0.58, front - 0.5],
+    [left - 0.46, front - 0.38],
+    [left - 0.34, front - 0.27],
+    [left - 0.23, front - 0.17],
+    [left - 0.12, front - 0.08],
+  ];
+  return pts.map(([x, z], i) => ({ x, z: z + (i % 2 === 0 ? -0.05 : 0.05) }));
+}
 
 /**
  * 3D 摆件落点（deskGroup 局部坐标，y=0 为桌面）。
  *
- * 键盘前沿不能放高东西：机位仰角只有 24.5°，会挡住空格那一排键。所以
- * 台灯 / 时钟 / 鱼缸排成右侧一列（桌垫会相应向右让出一截），杯子放在猫的右前方、
- * 盆栽放在左后角——都在键盘后沿之前、猫的身边，既不压键位也不挡视线。
+ * 机位仰角只有 24.5°：放在键盘后面的东西，高度不到约 0.5 就会被键盘整排挡住，
+ * 所以矮摆件不能放在键盘后面。台灯 / 时钟 / 鱼缸排成右侧一列（桌垫会相应向右
+ * 让出一截）；杯子放在键盘前缘、鼠标的正下方；盆栽放在鼠标左后方——都不压键位，
+ * 也不挡猫。
  */
 export function deskPropSlots3d(board: DeskBoardBox, padEnabled: boolean): Record<DeskPropId, DeskSlot> {
   const colX = board.right + DESK_PROP_COL_GAP;
   const backEdge = board.centerZ - board.depth / 2;
+  const frontEdge = board.centerZ + board.depth / 2;
+  const left = board.centerX - board.width / 2;
   return {
-    lamp: { x: colX, z: board.centerZ - 0.5 },
-    clock: { x: colX, z: board.centerZ + 0.04 },
-    fishTank: { x: colX, z: board.centerZ + 0.56 },
-    cup: { x: board.centerX + board.width * 0.18, z: backEdge - 0.13 },
-    plant: {
-      x: Math.min(-1.3, board.centerX - board.width / 2 - 0.36),
-      z: backEdge - (padEnabled ? 0.1 : 0.14),
-    },
+    lamp: { x: colX, z: board.centerZ - 0.58 },
+    // 矮的放最前面：时钟只有 0.12 高，排在鱼缸后面会被整块挡住
+    clock: { x: colX, z: board.centerZ + 0.6 },
+    fishTank: { x: colX, z: board.centerZ + 0.1 },
+    cup: { x: left - 0.375, z: frontEdge + 0.45 },
+    plant: { x: Math.min(-1.3, left - 0.34), z: backEdge - (padEnabled ? 0.26 : 0.3) },
   };
 }
 
@@ -217,16 +260,27 @@ export interface DeskSlots2dInput {
   logicalH: number;
 }
 
+/**
+ * 2D 摆件整体缩放。420x440 的窗口里，原始尺寸（杯 24px、盆栽 36px）小到认不出来，
+ * 放大到 1.25 倍后和猫的比例才合适；下面的落点按放大后的尺寸预留空间。
+ */
+export const DESK_PROP_SCALE_2D = 1.25;
+
 export function deskPropSlots2d(input: DeskSlots2dInput): Record<DeskPropId, { x: number; y: number }> {
   const halfH = input.kbHeight / 2;
-  const front = input.kbCenterY + halfH + (input.wristRest ? 26 : 0) + 4;
-  const bottom = (y: number): number => Math.min(input.logicalH - 10, y);
+  // 键盘前沿（含腕托）；摆件按放大后的高度放在这条线以下，不会压到键位
+  const front = input.kbCenterY + halfH + (input.wristRest ? 26 : 0);
+  const colX = input.matRight - 28;
+  // 最下面一排（盆栽 / 杯子 / 鱼缸）的底边：贴着窗口底部往上 4px。
+  // 盆栽放大后 45px 高，顶边刚好落在键盘前沿以下，不会压到键位或腕托
+  const low = input.logicalH - 4;
   return {
-    lamp: { x: input.matRight - 30, y: input.kbCenterY - halfH - 4 },
-    clock: { x: input.matRight - 31, y: input.kbCenterY + 6 },
-    fishTank: { x: input.matRight - 36, y: Math.min(input.logicalH - 8, front + 24) },
-    cup: { x: 62, y: Math.min(input.logicalH - 12, front + 22) },
-    plant: { x: 28, y: bottom(front + 20) },
+    lamp: { x: colX, y: input.kbCenterY - halfH - 2 },
+    clock: { x: colX, y: input.kbCenterY + 3 },
+    fishTank: { x: colX, y: low },
+    // 杯子和盆栽都在键盘左端之外：带腕托的皮肤前沿会多出 26px，压在下面会看不全
+    cup: { x: 62, y: low },
+    plant: { x: 20, y: low },
   };
 }
 

@@ -32,36 +32,38 @@ export function drawAmbientParticles2d(
     }
     switch (p.kind) {
       case 'snow': {
-        g.fillStyle = `rgba(255,255,255,${(0.55 + 0.4 * p.size).toFixed(3)})`;
+        g.fillStyle = `rgba(255,255,255,${(0.6 + 0.4 * p.size).toFixed(3)})`;
         g.beginPath();
-        g.arc(x, y, 1.1 + p.size * 1.2, 0, Math.PI * 2);
+        g.arc(x, y, 1.3 + p.size * 1.5, 0, Math.PI * 2);
         g.fill();
         break;
       }
       case 'rain': {
-        g.strokeStyle = `rgba(188,212,232,${(0.3 + 0.25 * p.seed).toFixed(3)})`;
-        g.lineWidth = 1;
+        // 中等深浅的蓝灰色：浅色和深色壁纸上都看得见
+        g.strokeStyle = `rgba(127,151,184,${(0.42 + 0.26 * p.seed).toFixed(3)})`;
+        g.lineWidth = 1.5;
+        g.lineCap = 'round';
         g.beginPath();
         g.moveTo(x, y);
-        g.lineTo(x - 1.4, y - 12);
+        g.lineTo(x - 2, y - 17);
         g.stroke();
         break;
       }
       case 'dust': {
-        const a = 0.1 + 0.3 * (0.5 + 0.5 * Math.sin(time * 1.4 + p.phase));
+        const a = 0.14 + 0.36 * (0.5 + 0.5 * Math.sin(time * 1.4 + p.phase));
         g.fillStyle = `rgba(255,243,214,${a.toFixed(3)})`;
         g.beginPath();
-        g.arc(x, y, 0.9 + p.size * 1.1, 0, Math.PI * 2);
+        g.arc(x, y, 1.3 + p.size * 1.5, 0, Math.PI * 2);
         g.fill();
         break;
       }
       case 'firefly': {
         const blink = 0.5 + 0.5 * Math.sin(time * 1.7 + p.phase);
         const a = 0.08 + 0.92 * blink * blink * blink;
-        const r = 1.6 + p.size * 1.6 * (0.6 + 0.4 * blink);
-        g.fillStyle = `rgba(216,255,138,${(a * 0.35).toFixed(3)})`;
+        const r = 2.1 + p.size * 2 * (0.6 + 0.4 * blink);
+        g.fillStyle = `rgba(216,255,138,${(a * 0.4).toFixed(3)})`;
         g.beginPath();
-        g.arc(x, y, r * 2.6, 0, Math.PI * 2);
+        g.arc(x, y, r * 2.8, 0, Math.PI * 2);
         g.fill();
         g.fillStyle = `rgba(245,255,200,${a.toFixed(3)})`;
         g.beginPath();
@@ -74,33 +76,35 @@ export function drawAmbientParticles2d(
         g.translate(x, y);
         g.rotate(p.rot);
         if (season === 'sakura') {
-          g.fillStyle = '#ffc9dc';
+          g.fillStyle = '#ff9ec3';
           g.beginPath();
-          g.ellipse(0, 0, 3, 2, 0, 0, Math.PI * 2);
+          g.moveTo(0, -5.2);
+          g.bezierCurveTo(5, -4, 5, 3.6, 0, 5.2);
+          g.bezierCurveTo(-5, 3.6, -5, -4, 0, -5.2);
           g.fill();
-          g.fillStyle = 'rgba(255,255,255,0.55)';
+          g.fillStyle = 'rgba(255,255,255,0.6)';
           g.beginPath();
-          g.ellipse(-0.8, -0.6, 1.2, 0.6, 0, 0, Math.PI * 2);
+          g.ellipse(-1.3, 0.3, 1.4, 2.1, 0.2, 0, Math.PI * 2);
           g.fill();
         } else if (season === 'leaf') {
           g.fillStyle = '#e08a3c';
           g.beginPath();
-          g.moveTo(0, -3.4);
-          g.quadraticCurveTo(3.2, 0, 0, 3.4);
-          g.quadraticCurveTo(-3.2, 0, 0, -3.4);
+          g.moveTo(0, -4.6);
+          g.quadraticCurveTo(4.4, 0, 0, 4.6);
+          g.quadraticCurveTo(-4.4, 0, 0, -4.6);
           g.fill();
           g.strokeStyle = 'rgba(120,60,20,0.55)';
-          g.lineWidth = 0.6;
+          g.lineWidth = 0.7;
           g.beginPath();
-          g.moveTo(0, -2.6);
-          g.lineTo(0, 2.6);
+          g.moveTo(0, -3.6);
+          g.lineTo(0, 3.6);
           g.stroke();
         } else {
           g.fillStyle = '#a9dd8f';
           g.beginPath();
-          g.moveTo(0, -3.2);
-          g.quadraticCurveTo(2.8, 0, 0, 3.2);
-          g.quadraticCurveTo(-2.8, 0, 0, -3.2);
+          g.moveTo(0, -4.4);
+          g.quadraticCurveTo(3.8, 0, 0, 4.4);
+          g.quadraticCurveTo(-3.8, 0, 0, -4.4);
           g.fill();
         }
         g.restore();
@@ -128,7 +132,14 @@ export class SnowLayer2d {
   private rectH = 0;
 
   /** 爪印坐标使用积雪层自身的像素坐标（0..rectW, 0..rectH）。 */
-  paint(cover: number, rectW: number, rectH: number, prints: readonly PawPrint[], printMapper: (pr: PawPrint) => { x: number; y: number; angle: number } | null): void {
+  paint(
+    cover: number,
+    rectW: number,
+    rectH: number,
+    prints: readonly PawPrint[],
+    printMapper: (pr: PawPrint) => { x: number; y: number; angle: number } | null,
+    feather = false,
+  ): void {
     const scale = 2;
     const key = `${Math.round(rectW)}x${Math.round(rectH)}`;
     this.rectW = rectW;
@@ -153,14 +164,14 @@ export class SnowLayer2d {
     g.setTransform(scale, 0, 0, scale, 0, 0);
     const w = W / scale;
     const h = H / scale;
-    g.fillStyle = `rgba(236,242,250,${(0.16 * cover).toFixed(3)})`;
+    g.fillStyle = `rgba(236,242,250,${((feather ? 0.5 : 0.16) * cover).toFixed(3)})`;
     g.fillRect(0, 0, w, h);
     let seed = 20241218;
     const rand = (): number => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    const total = Math.round((w * h) / 26);
+    const total = Math.round((w * h) / (feather ? 14 : 26));
     const count = Math.floor(total * Math.pow(cover, 0.8));
     for (let i = 0; i < total; i++) {
       const x = rand() * w;
@@ -177,19 +188,19 @@ export class SnowLayer2d {
     for (const pr of prints) {
       const at = printMapper(pr);
       if (!at) continue;
-      const k = Math.min(1, pr.cover / 0.35) * Math.max(0, 1 - pr.age / 90);
+      const k = Math.min(1, (pr.keep ? cover : pr.cover) / 0.35) * (pr.keep ? 1 : Math.max(0, 1 - pr.age / 90));
       if (k <= 0.01) continue;
       g.save();
       g.translate(at.x, at.y);
       g.rotate(at.angle);
       g.fillStyle = `rgba(0,0,0,${(0.85 * k).toFixed(3)})`;
       g.beginPath();
-      g.ellipse(0, 2.2, 2.8, 2.2, 0, 0, Math.PI * 2);
+      g.ellipse(0, 3.6, 4.6, 3.6, 0, 0, Math.PI * 2);
       g.fill();
       for (const [tx, ty, tr] of [
-        [-2.3, -1.7, 1.15],
-        [0, -2.7, 1.2],
-        [2.3, -1.7, 1.15],
+        [-3.8, -2.8, 1.9],
+        [0, -4.4, 2],
+        [3.8, -2.8, 1.9],
       ]) {
         g.beginPath();
         g.arc(tx, ty, tr, 0, Math.PI * 2);
@@ -198,6 +209,24 @@ export class SnowLayer2d {
       g.restore();
     }
     g.globalCompositeOperation = 'source-over';
+    if (feather) {
+      // 没有桌垫：雪地贴着键盘铺，四边渐隐，透明桌面上看不到生硬的矩形边界
+      const band = (x0: number, y0: number, x1: number, y1: number, m: number): void => {
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        const u = Math.min(0.45, m / len);
+        const grad = g.createLinearGradient(x0, y0, x1, y1);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(u, 'rgba(0,0,0,1)');
+        grad.addColorStop(1 - u, 'rgba(0,0,0,1)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, w, h);
+      };
+      g.globalCompositeOperation = 'destination-in';
+      band(0, 0, w, 0, 5);
+      band(0, 0, 0, h, 5);
+      g.globalCompositeOperation = 'source-over';
+    }
   }
 
   draw(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
