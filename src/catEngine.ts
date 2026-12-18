@@ -21,6 +21,28 @@ import {
   type DeskStandeeFrame,
 } from './deskSkins';
 import { deskArtKey, paintDeskMatCanvas } from './deskMatMotifs';
+import { AmbientSim, CupSteamSim, fishPose, nixieTime } from './ambientFx';
+import { drawAmbientParticles2d, SnowLayer2d } from './ambientFx2d';
+import {
+  drawClock2d,
+  drawCup2d,
+  drawLamp2d,
+  drawPlant2d,
+  drawTank2d,
+  PROP_HIT_2D,
+  type DeskPropsLayout2d,
+} from './deskProps2d';
+import {
+  DEFAULT_DESK_PROPS,
+  deskPropSlots2d,
+  deskScenePalette,
+  isNightHour,
+  isPlantThirsty,
+  plantGrowthStage,
+  type AmbientSettings,
+  type DeskPropId,
+  type DeskPropsSettings,
+} from './deskScene';
 import { paintMacBookLegend } from './macbookLegend';
 import {
   drawClickMark,
@@ -419,6 +441,12 @@ const TAIL_PAT_WINDUP_GAP_MS = 260;
 // per keystroke flips the whole tail silhouette, so the blend factor is smoothed instead.
 const TAIL_CROSS_BLEND_RATE = 9;
 
+/** 0→1 的平滑过渡，超出范围自动截断。 */
+function smooth01(u: number): number {
+  const t = Math.max(0, Math.min(1, u));
+  return t * t * (3 - 2 * t);
+}
+
 export class KeyShibaEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -447,6 +475,28 @@ export class KeyShibaEngine {
   private kbBurstCursor = 0;
   private matCacheCanvas: HTMLCanvasElement | null = null;
   private matCacheKey = '';
+  private matRectLogical: { x: number; y: number; w: number; h: number } | null = null;
+
+  // ---------- 桌面摆件 + 环境氛围 ----------
+  private readonly ambientSim = new AmbientSim();
+  private deskPropsCfg: DeskPropsSettings = { ...DEFAULT_DESK_PROPS };
+  private readonly cupSteam = new CupSteamSim();
+  private readonly snowLayer = new SnowLayer2d();
+  private sceneTime = 0;
+  private lampOn = 0;
+  private plantDroop = 0;
+  private splashT = 0;
+  private rippleT = 0;
+  private drinkStart = -1;
+  private drinkAmt = 0;
+  private drinkSipFired = false;
+  private nextDrinkAt = 40;
+  private snowGazeAmt = 0;
+  private snowGazeX = 0;
+  private snowGazeY = -0.2;
+  private snowGazePickAt = 0;
+  private snowTrailLaid = false;
+  private snowStampedAct: IdleFidget | null = null;
   private lastActionAt = 0;
   private lastAmbientAt = 0;
   private deepSleepSinceMs = 0;
@@ -1225,6 +1275,209 @@ export class KeyShibaEngine {
       2 * boundX * scaleX,
       2 * boundY * scaleY,
     );
+  }
+
+  /** 点到了哪个桌面摆件（没点到 / 摆件没开时返回 null）。 */
+  public hitTestDeskPropAtClientPoint(clientX: number, clientY: number): DeskPropId | null {
+    if (this.privacyMode || this.peekAmount > 0.35 || this.isDragging) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return null;
+    const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
+    if (uniformScale <= 0.001) return null;
+    const lx = ((clientX - rect.left) * (this.canvas.width / rect.width) - offsetX) / uniformScale;
+    const ly = ((clientY - rect.top) * (this.canvas.height / rect.height) - offsetY) / uniformScale;
+    const layout = this.deskLayout2d();
+    for (const id of Object.keys(layout) as Array<keyof DeskPropsLayout2d>) {
+      if (id !== 'cup' && id !== 'plant') continue;
+      if (!(this.deskPropsCfg as unknown as Record<string, boolean>)[id]) continue;
+      const at = layout[id];
+      const box = PROP_HIT_2D[id];
+      if (Math.abs(lx - at.x) <= box.w / 2 + 4 && ly >= at.y - box.h - 4 && ly <= at.y + 4) return id;
+    }
+    return null;
+  }
+
+  /** 设置面板：桌面摆件开关与款式。 */
+  public setDeskProps(settings: DeskPropsSettings): void {
+    this.deskPropsCfg = { ...settings };
+    if (!settings.cup) this.drinkStart = -1;
+  }
+
+  /** 设置面板：环境氛围开关。 */
+  public setAmbient(settings: AmbientSettings): void {
+    this.ambientSim.setSettings(settings);
+  }
+
+  /** 用户点了盆栽：叶子上溅起水珠。 */
+  public waterPlant(): void {
+    this.splashT = 1;
+  }
+
+  private deskSceneAnimated(): boolean {
+    const p = this.deskPropsCfg;
+    return this.ambientSim.active || p.cup || p.clock || p.lamp || p.plant || p.fishTank;
+  }
+
+  /** 2D 摆件落点：台灯 / 时钟 / 鱼缸排在键盘右侧，杯子和盆栽在左前角。 */
+  /** 落点计算在共享层 deskPropSlots2d：2D / 3D / 测试用的是同一份。 */
+  private deskLayout2d(): DeskPropsLayout2d {
+    const mat = this.matRectLogical;
+    return deskPropSlots2d({
+      matRight: mat ? mat.x + mat.w : this.logicalW - 8,
+      kbCenterY: this.kbCenterY,
+      kbHeight: this.kbHeight,
+      wristRest: Boolean(resolveDeskSkin(this.keyboardSkinId).wristRest),
+      logicalH: this.logicalH,
+    });
+  }
+
+  private deskScenePaletteNow() {
+    const pal = resolveKeyboardPalette(this.keyboardSkinId, this.keyboardLayout === 'macbook', this.whiteKeyboard);
+    const accent = pal.orangeTop !== pal.capTop ? pal.orangeTop : pal.modTop !== pal.capTop ? pal.modTop : pal.capTop;
+    return deskScenePalette(accent, this.deskPropsCfg.lampShade);
+  }
+
+  /** 每帧推进摆件小动画、氛围粒子与喝水 / 盯雪状态；全部关闭时直接返回。 */
+  private updateDeskScene(dt: number): void {
+    if (!this.deskSceneAnimated()) {
+      this.snowGazeAmt = 0;
+      return;
+    }
+    this.sceneTime += dt;
+    const p = this.deskPropsCfg;
+    const now = new Date();
+    this.ambientSim.step(dt, { hour: now.getHours(), month: now.getMonth() + 1 });
+    this.cupSteam.step(dt);
+
+    if (p.lamp) {
+      const target = isNightHour(now.getHours()) ? 1 : 0;
+      this.lampOn += (target - this.lampOn) * (1 - Math.exp(-3 * dt));
+    }
+    if (p.plant) {
+      const thirsty = isPlantThirsty(p, now.getTime()) ? 1 : 0;
+      this.plantDroop += (thirsty - this.plantDroop) * (1 - Math.exp(-0.8 * dt));
+      this.splashT = Math.max(0, this.splashT - dt * 1.3);
+    }
+
+    // 猫偶尔去喝一口：空闲、清醒、没在玩零食时触发
+    if (this.drinkStart >= 0) {
+      const u = (this.elapsed - this.drinkStart) / 3.4;
+      this.drinkAmt = u >= 1 ? 0 : smooth01(u / 0.25) * (1 - smooth01((u - 0.72) / 0.28));
+      this.rippleT = this.drinkAmt > 0.3 ? 1 : Math.max(0, this.rippleT - dt * 1.5);
+      if (u >= 0.3 && !this.drinkSipFired) {
+        this.drinkSipFired = true;
+        this.cupSteam.onSip();
+      }
+      if (u >= 1) this.drinkStart = -1;
+    } else {
+      this.drinkAmt = 0;
+      this.rippleT = Math.max(0, this.rippleT - dt * 1.5);
+      if (
+        p.cup &&
+        this.elapsed >= this.nextDrinkAt &&
+        !this.idleAct &&
+        !this.treatActive &&
+        this.sleepAmount < 0.2 &&
+        !this.privacyMode &&
+        this.catBreed !== 'dafeiyu'
+      ) {
+        this.drinkStart = this.elapsed;
+        this.drinkSipFired = false;
+        this.nextDrinkAt = this.elapsed + 55 + Math.random() * 75;
+      }
+    }
+
+    // 雪天猫盯雪：没有别的小动作时，视线跟着一片雪花慢慢往下走
+    const snowOn = this.ambientSim.getSettings().snow;
+    const wantGaze = snowOn && !this.idleAct && this.drinkAmt < 0.02 && this.sleepAmount < 0.3;
+    this.snowGazeAmt += ((wantGaze ? 1 : 0) - this.snowGazeAmt) * (1 - Math.exp(-2.2 * dt));
+    if (wantGaze && this.elapsed >= this.snowGazePickAt) {
+      this.snowGazePickAt = this.elapsed + 1.9;
+      const flakes = this.ambientSim.particlesList.filter((f) => f.kind === 'snow' && f.y < 0.6);
+      const f = flakes[Math.floor(Math.random() * flakes.length)];
+      if (f) {
+        this.snowGazeX = Math.max(-0.9, Math.min(0.9, (f.x - 0.5) * 1.7));
+        this.snowGazeY = Math.max(-0.8, Math.min(0.2, -0.7 + f.y));
+      }
+    }
+
+    // 爪印：雪铺到能留印的厚度时，先补一串“走过来坐下”的脚印
+    const cover = this.ambientSim.snowCover;
+    const mat = this.matRectLogical;
+    if (!snowOn && cover < 0.02) this.snowTrailLaid = false;
+    if (cover >= 0.12 && !this.snowTrailLaid && mat) {
+      this.snowTrailLaid = true;
+      for (let i = 0; i < 6; i++) {
+        const x = this.catCenterX - 78 + i * 13 - mat.x;
+        const y = this.catBaseY - 6 + (i % 2 === 0 ? -5 : 5) - mat.y;
+        if (x > 4 && y > 4) this.ambientSim.stampPaw(x, y, 0.5);
+      }
+    }
+    const act = this.idleAct;
+    if (act && act !== this.snowStampedAct && mat && cover >= 0.12) {
+      this.snowStampedAct = act;
+      for (const paw of [this.leftPaw, this.rightPaw]) {
+        this.ambientSim.stampPaw(paw.pos.x - mat.x, paw.pos.y + 6 - mat.y, 0);
+      }
+    }
+  }
+
+  private drawDeskScene2d(ctx: CanvasRenderingContext2D, front: boolean): void {
+    if (!this.deskSceneAnimated()) return;
+    const p = this.deskPropsCfg;
+    const W = this.logicalW;
+    const H = this.logicalH;
+    const now = new Date();
+    if (front) {
+      drawAmbientParticles2d(ctx, this.ambientSim.particlesList, W, H, this.ambientSim.season, this.sceneTime, true);
+      return;
+    }
+    const pal = this.deskScenePaletteNow();
+    const layout = this.deskLayout2d();
+    if (p.lamp) drawLamp2d(ctx, layout.lamp.x, layout.lamp.y, pal, this.lampOn);
+    if (p.clock) {
+      const t = nixieTime(now);
+      drawClock2d(ctx, layout.clock.x, layout.clock.y, pal, t.digits, t.colon);
+    }
+    if (p.fishTank) drawTank2d(ctx, layout.fishTank.x, layout.fishTank.y, pal, this.sceneTime, fishPose);
+
+    // 雨天冷色调：只给已经画好的桌面层“降温”，不碰透明背景
+    const cool = this.ambientSim.coolAmount;
+    if (cool > 0.004) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = `rgba(79,116,160,${(0.17 * cool).toFixed(3)})`;
+      ctx.fillRect(-4000, -4000, 12000, 12000);
+      ctx.restore();
+    }
+    // 积雪：桌垫范围内盖一层雪，爪印是雪上的洞
+    const snow = this.ambientSim.snowCover;
+    const mat = this.matRectLogical ?? {
+      x: this.kbCenterX - this.kbWidth / 2 - 20,
+      y: this.kbCenterY - this.kbHeight / 2 - 20,
+      w: this.kbWidth + 40,
+      h: this.kbHeight + 44,
+    };
+    if (snow > 0.004) {
+      this.snowLayer.paint(snow, mat.w, mat.h, this.ambientSim.pawPrints, (pr) => ({ x: pr.x, y: pr.y, angle: pr.angle }));
+      this.snowLayer.draw(ctx, mat.x, mat.y, mat.w, mat.h);
+    }
+    if (p.plant) {
+      drawPlant2d(
+        ctx,
+        layout.plant.x,
+        layout.plant.y,
+        pal,
+        plantGrowthStage(p.plantPlantedAt, now.getTime()),
+        this.plantDroop,
+        this.splashT,
+      );
+    }
+    if (p.cup) {
+      drawCup2d(ctx, layout.cup.x, layout.cup.y, p.cupStyle, pal, this.cupSteam.list, this.sceneTime, this.rippleT);
+    }
+    // 猫后面那一半粒子先画，猫前面那一半在收尾时再画
+    drawAmbientParticles2d(ctx, this.ambientSim.particlesList, W, H, this.ambientSim.season, this.sceneTime, false);
   }
 
   public hitTestKeyAtClientPoint(clientX: number, clientY: number): KeySpec | null {
@@ -3010,6 +3263,9 @@ export class KeyShibaEngine {
       Math.abs(this.faceTurnSpring.v) > 0.05;
     if (hasAmbientMotion) return 'ambient';
 
+    // 桌面摆件 / 环境氛围在动时，最低保持 ambient 档（约 22 FPS），不进入更慢的 idle / sleep 档。
+    if (this.deskSceneAnimated()) return 'ambient';
+
     return 'idle';
   }
 
@@ -3708,6 +3964,7 @@ export class KeyShibaEngine {
   // ---- Input event handlers ----
 
   public onKeyDown(vk: number, repeat: boolean, fromDirectClick = false): void {
+    this.cupSteam.onTyping();
     if (this.fishing2dHook) return;
     if (this.privacyMode) {
       if (!repeat) this.onPrivacyTyping();
@@ -5084,6 +5341,7 @@ export class KeyShibaEngine {
     this.headTilt = this.headTiltSpring.step(desiredHeadTilt, dt) + wakeShake + this.boopShake + dizzyRecoveryShake;
 
     this.petEnergy = Math.max(0, this.petEnergy - dt * (this.cursorOverCat ? 0.22 : 1.15));
+    this.updateDeskScene(dt);
     this.lastDt = dt;
     const wantSquint =
       (this.petEnergy > 0.3 || this.chinAmount > 0.25 || this.kneadAmount > 0.3) &&
@@ -5414,6 +5672,16 @@ export class KeyShibaEngine {
       const mouth = this.getTreatMouth2D();
       targetGazeX = Math.tanh((this.treatTipX - mouth.x) / 76);
       targetGazeY = Math.tanh((this.treatTipY - (mouth.y - 18)) / 74);
+    }
+    if (this.drinkAmt > 0.01) {
+      // 朝杯子那边看过去：杯子在左前角
+      const k = this.drinkAmt;
+      targetGazeX = targetGazeX * (1 - k) + -0.95 * k;
+      targetGazeY = targetGazeY * (1 - k) + (0.55 + Math.sin(this.elapsed * 13) * 0.08) * k;
+    } else if (this.snowGazeAmt > 0.02) {
+      const k = this.snowGazeAmt * 0.85;
+      targetGazeX = targetGazeX * (1 - k) + this.snowGazeX * k;
+      targetGazeY = targetGazeY * (1 - k) + this.snowGazeY * k;
     }
     this.eyeLookX = Math.max(-1.05, Math.min(1.05, this.eyeXSpring.step(targetGazeX, dt)));
     this.eyeLookY = Math.max(-1.05, Math.min(1.05, this.eyeYSpring.step(targetGazeY, dt)));
@@ -6023,6 +6291,7 @@ export class KeyShibaEngine {
         this.drawWristRest(ctx);
         this.drawKeyboard(ctx);
         if (!this.tabletActive && this.mouseVisible) this.drawPadClick(ctx);
+        this.drawDeskScene2d(ctx, false);
         ctx.restore();
       }
     }
@@ -6137,6 +6406,9 @@ export class KeyShibaEngine {
       this.drawKeyBubbles(ctx);
       this.drawMouseBadges(ctx);
     }
+
+    // 环境氛围：飘在猫前面的那一半粒子最后画
+    this.drawDeskScene2d(ctx, true);
 
     ctx.restore();
   }
@@ -9018,6 +9290,7 @@ export class KeyShibaEngine {
     if (!skin.mat) {
       this.matCacheCanvas = null;
       this.matCacheKey = '';
+      this.matRectLogical = null;
       return;
     }
     const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
@@ -9060,6 +9333,7 @@ export class KeyShibaEngine {
     const matB = Math.min(viewB - edgePad, Math.max(kbB, mB) + wristH + margin);
     const matW = Math.max(1, matR - matL);
     const matH = Math.max(1, matB - matT);
+    this.matRectLogical = { x: matL, y: matT, w: matW, h: matH };
 
     const nextKey = `${this.keyboardSkinId}|${Math.round(matW)}|${Math.round(matH)}|${cacheScale}|${deskArtKey(skin.mat.artImage)}`;
     if (!this.matCacheCanvas || this.matCacheKey !== nextKey) {

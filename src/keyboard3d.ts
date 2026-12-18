@@ -929,15 +929,19 @@ function createInstancedKeyTopMaterial(atlasTex: THREE.CanvasTexture): THREE.Sha
   return new THREE.ShaderMaterial({
     uniforms: {
       uAtlas: { value: atlasTex },
+      uCool: { value: 0 },
     },
     vertexShader: `
       attribute vec4 aUvRect;
       attribute vec3 aTint;
+      attribute float aSnow;
       varying vec2 vAtlasUv;
       varying vec3 vTint;
+      varying float vSnow;
       void main() {
         vAtlasUv = aUvRect.xy + uv * aUvRect.zw;
         vTint = aTint;
+        vSnow = aSnow;
         vec4 mvPosition = vec4(position, 1.0);
         #ifdef USE_INSTANCING
           mvPosition = instanceMatrix * mvPosition;
@@ -948,10 +952,16 @@ function createInstancedKeyTopMaterial(atlasTex: THREE.CanvasTexture): THREE.Sha
     `,
     fragmentShader: `
       uniform sampler2D uAtlas;
+      uniform float uCool;
       varying vec2 vAtlasUv;
       varying vec3 vTint;
+      varying float vSnow;
       void main() {
         vec4 texel = texture2D(uAtlas, vAtlasUv);
+        // 雨天冷色调：整片键帽偏向蓝灰，幅度很小，只是“降温”。
+        texel.rgb = mix(texel.rgb, texel.rgb * vec3(0.84, 0.93, 1.10), clamp(uCool, 0.0, 1.0));
+        // 键帽积雪：独立的 aSnow 属性把键面混成雪白，不碰下面的按压/灯光染色。
+        texel.rgb = mix(texel.rgb, vec3(0.965, 0.975, 1.0), clamp(vSnow, 0.0, 1.0) * 0.9);
         // aTint <= 1 为乘性染色（按压/单色流光）；> 1 的部分作为叠加辉光，
         // 让深色键帽也能被青粉紫彩虹持续扫亮（对齐 2D 的 lighter 叠加）。
         vec3 baseTint = min(vTint, vec3(1.0));
@@ -992,6 +1002,13 @@ export class KeyboardAndMouse3D {
   private topInstanced: THREE.InstancedMesh | null = null;
   private topTintAttr: THREE.InstancedBufferAttribute | null = null;
   private topTintArray: Float32Array | null = null;
+  private topSnowAttr: THREE.InstancedBufferAttribute | null = null;
+  private topSnowArray: Float32Array | null = null;
+  private keySnowSeeds: Float32Array = new Float32Array(0);
+  private appliedSnowCover = -1;
+  private snowCover = 0;
+  private matExtraRight = 0;
+  private boardDepth = 0.95;
   private boardDisposables: Array<{ dispose(): void }> = [];
 
   // ---------- 键盘灯光效果（工坊自捏键鼠 lighting 驱动，off 时全部为 null） ----------
@@ -2527,6 +2544,7 @@ export class KeyboardAndMouse3D {
     const splitU = split ? Math.floor(layout.totalUnits * 0.62) : -1;
     const splitX = split ? (splitU - layout.totalUnits * 0.5) * U : 0;
     this.boardWidth = W;
+    this.boardDepth = D;
     this.boardH = (mac ? 0.042 : 0.112) * kbShape.height3d;
     this.capH = mac ? 0.016 : layoutId === '108' ? 0.048 : layoutId === '98' ? 0.052 : 0.056;
 
@@ -2644,6 +2662,13 @@ export class KeyboardAndMouse3D {
     tintAttr.setUsage(THREE.DynamicDrawUsage);
     topGeo.setAttribute('aUvRect', uvAttr);
     topGeo.setAttribute('aTint', tintAttr);
+    // 每颗键帽固定一个“落雪难易度”种子，让积雪边缘参差而不是整片同时变白。
+    const snow = new Float32Array(keyCount);
+    const snowAttr = new THREE.InstancedBufferAttribute(snow, 1);
+    snowAttr.setUsage(THREE.DynamicDrawUsage);
+    topGeo.setAttribute('aSnow', snowAttr);
+    this.keySnowSeeds = new Float32Array(keyCount);
+    for (let si = 0; si < keyCount; si++) this.keySnowSeeds[si] = Math.random();
 
     const topMat = createInstancedKeyTopMaterial(atlas.tex);
     const topInst = new THREE.InstancedMesh(topGeo, topMat, keyCount);
@@ -2721,6 +2746,9 @@ export class KeyboardAndMouse3D {
     this.topInstanced = topInst;
     this.topTintAttr = tintAttr;
     this.topTintArray = tints;
+    this.topSnowAttr = snowAttr;
+    this.topSnowArray = snow;
+    this.appliedSnowCover = -1;
     this.boardGroup.add(sideInst, topInst);
 
     // Privacy dark frosted shield over the 3D keyboard
@@ -3183,7 +3211,8 @@ export class KeyboardAndMouse3D {
       const padFar = this.pad.enabled ? padBox.min.z - 0.15 : Infinity;
       const padNear = this.pad.enabled ? padBox.max.z + 0.15 : -Infinity;
       const left = Math.min(this.mouseHome.x - 0.36, padL);
-      const right = this.boardGroup.position.x + boardW / 2 + 0.20;
+      // 右侧摆件（台灯 / 时钟 / 鱼缸）上桌时桌垫向右让出一截，摆件才不会悬在桌垫外。
+      const right = this.boardGroup.position.x + boardW / 2 + 0.20 + this.matExtraRight;
       const zNear = Math.max(
         this.boardGroup.position.z + D / 2 + 0.32,
         padNear,
@@ -3240,6 +3269,81 @@ export class KeyboardAndMouse3D {
 
   public getBoardWidth(): number {
     return this.boardWidth;
+  }
+
+  public getBoardDepth(): number {
+    return this.boardDepth;
+  }
+
+  /** 键盘皮肤里最有辨识度的一抹颜色，桌面摆件跟着它配色。 */
+  public getSkinAccent(): string {
+    const pal = resolveKeyboardPalette(this.keyboardSkinId, this.layoutId === 'macbook', this.whiteKeyboard);
+    if (pal.orangeTop !== pal.capTop) return pal.orangeTop;
+    if (pal.modTop !== pal.capTop) return pal.modTop;
+    return pal.capTop;
+  }
+
+  /** 桌垫需要向右额外让出的宽度；变化时重建桌垫（只在开关摆件时发生）。 */
+  public setMatExtraRight(extra: number): void {
+    const v = Math.max(0, extra);
+    if (Math.abs(v - this.matExtraRight) < 0.001) return;
+    this.matExtraRight = v;
+    this.rebuildBoard(this.layoutId, this.orientation, this.whiteKeyboard, true);
+  }
+
+  /** 当前桌垫在桌面上的矩形（deskGroup 局部坐标）；皮肤没有桌垫时返回 null。 */
+  public getDeskMatRect(): { x: number; z: number; w: number; d: number } | null {
+    const m = this.deskMatMesh;
+    if (!m) return null;
+    m.geometry.computeBoundingBox();
+    const bb = m.geometry.boundingBox as THREE.Box3;
+    return { x: m.position.x, z: m.position.z, w: bb.max.x - bb.min.x, d: bb.max.y - bb.min.y };
+  }
+
+  /** 雨天冷色调权重（0–1），通过键帽着色器的 uCool 生效。 */
+  public setKeycapCool(amount: number): void {
+    const inst = this.topInstanced;
+    const mat = inst?.material;
+    if (mat instanceof THREE.ShaderMaterial && mat.uniforms.uCool) {
+      mat.uniforms.uCool.value = Math.max(0, Math.min(1, amount));
+    }
+  }
+
+  /** 桌面场景要用的键盘几何：中心、右缘、前沿（均为 deskGroup 局部坐标）。 */
+  public getBoardMetrics(): { centerX: number; centerZ: number; right: number; frontZ: number; width: number; depth: number } {
+    return {
+      centerX: this.boardGroup.position.x,
+      centerZ: this.boardGroup.position.z,
+      right: this.boardGroup.position.x + this.boardWidth / 2,
+      frontZ: this.boardGroup.position.z + this.boardDepth / 2,
+      width: this.boardWidth,
+      depth: this.boardDepth,
+    };
+  }
+
+  /** 键帽积雪量（0–1）。传 0 即恢复原样；数值没变时 update 里零开销。 */
+  public setKeycapSnow(cover: number): void {
+    this.snowCover = Math.max(0, Math.min(1, cover));
+  }
+
+  public getKeycapSnow(): number {
+    return this.snowCover;
+  }
+
+  private refreshKeycapSnow(): void {
+    const arr = this.topSnowArray;
+    const attr = this.topSnowAttr;
+    if (!arr || !attr) return;
+    if (this.appliedSnowCover === this.snowCover) return;
+    this.appliedSnowCover = this.snowCover;
+    // 靠后的键（z 小）更早积雪：模拟风吹来的雪先落在远端。
+    const halfD = Math.max(0.1, this.boardDepth / 2);
+    for (const key of this.keysByIndex) {
+      const back = 0.5 - key.z / (halfD * 2);
+      const v = this.snowCover * (1.25 + back * 0.5) - this.keySnowSeeds[key.index] * 0.45;
+      arr[key.index] = Math.max(0, Math.min(1, v));
+    }
+    attr.needsUpdate = true;
   }
 
   public resolveKey(vk: number): KeyEntry3D | null {
@@ -3478,6 +3582,8 @@ export class KeyboardAndMouse3D {
         this.topTintAttr.needsUpdate = true;
       }
     }
+
+    this.refreshKeycapSnow();
 
     // 键盘灯光：霓虹呼吸 / 灯珠明灭 / 漂浮粒子 / 极光逐键染色（off 时零开销）
     if (this.lighting) {
