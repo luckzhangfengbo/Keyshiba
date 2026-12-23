@@ -17,21 +17,21 @@ fn normalize_size(size: u16) -> u16 {
 macro_rules! define_skin_assets {
     ($name:ident, $dir:literal) => {
         static $name: &[(&str, &str, &[u8])] = &[
-            ("Arrow", "Arrow.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/Arrow.cur")) as &[u8]),
-            ("Help", "Help.ani", include_bytes!(concat!("../cursor-skins/", $dir, "/Help.ani")) as &[u8]),
-            ("AppStarting", "AppStarting.ani", include_bytes!(concat!("../cursor-skins/", $dir, "/AppStarting.ani")) as &[u8]),
-            ("Wait", "Wait.ani", include_bytes!(concat!("../cursor-skins/", $dir, "/Wait.ani")) as &[u8]),
-            ("Crosshair", "Crosshair.ani", include_bytes!(concat!("../cursor-skins/", $dir, "/Crosshair.ani")) as &[u8]),
-            ("IBeam", "IBeam.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/IBeam.cur")) as &[u8]),
-            ("NWPen", "NWPen.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/NWPen.cur")) as &[u8]),
-            ("No", "No.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/No.cur")) as &[u8]),
-            ("SizeNS", "SizeNS.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/SizeNS.cur")) as &[u8]),
-            ("SizeWE", "SizeWE.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/SizeWE.cur")) as &[u8]),
-            ("SizeNWSE", "SizeNWSE.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/SizeNWSE.cur")) as &[u8]),
-            ("SizeNESW", "SizeNESW.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/SizeNESW.cur")) as &[u8]),
-            ("SizeAll", "SizeAll.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/SizeAll.cur")) as &[u8]),
-            ("UpArrow", "UpArrow.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/UpArrow.cur")) as &[u8]),
-            ("Hand", "Hand.cur", include_bytes!(concat!("../cursor-skins/", $dir, "/Hand.cur")) as &[u8]),
+            ("Arrow", "Arrow.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/Arrow.cur.z")) as &[u8]),
+            ("Help", "Help.ani", include_bytes!(concat!("../cursor-skins-z/", $dir, "/Help.ani.z")) as &[u8]),
+            ("AppStarting", "AppStarting.ani", include_bytes!(concat!("../cursor-skins-z/", $dir, "/AppStarting.ani.z")) as &[u8]),
+            ("Wait", "Wait.ani", include_bytes!(concat!("../cursor-skins-z/", $dir, "/Wait.ani.z")) as &[u8]),
+            ("Crosshair", "Crosshair.ani", include_bytes!(concat!("../cursor-skins-z/", $dir, "/Crosshair.ani.z")) as &[u8]),
+            ("IBeam", "IBeam.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/IBeam.cur.z")) as &[u8]),
+            ("NWPen", "NWPen.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/NWPen.cur.z")) as &[u8]),
+            ("No", "No.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/No.cur.z")) as &[u8]),
+            ("SizeNS", "SizeNS.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/SizeNS.cur.z")) as &[u8]),
+            ("SizeWE", "SizeWE.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/SizeWE.cur.z")) as &[u8]),
+            ("SizeNWSE", "SizeNWSE.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/SizeNWSE.cur.z")) as &[u8]),
+            ("SizeNESW", "SizeNESW.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/SizeNESW.cur.z")) as &[u8]),
+            ("SizeAll", "SizeAll.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/SizeAll.cur.z")) as &[u8]),
+            ("UpArrow", "UpArrow.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/UpArrow.cur.z")) as &[u8]),
+            ("Hand", "Hand.cur", include_bytes!(concat!("../cursor-skins-z/", $dir, "/Hand.cur.z")) as &[u8]),
         ];
     };
 }
@@ -44,6 +44,14 @@ define_skin_assets!(SKIN_SANG_QI, "sang-qi");
 define_skin_assets!(SKIN_WANG_ZHAOJUN, "wang-zhaojun");
 define_skin_assets!(SKIN_DA_QIAO, "da-qiao");
 define_skin_assets!(SKIN_DORIA, "doria");
+define_skin_assets!(SKIN_FENG_BAOBAO_PIXEL, "feng-baobao-pixel");
+define_skin_assets!(SKIN_FENG_BAOBAO, "feng-baobao");
+define_skin_assets!(SKIN_ZHANG_CHULAN, "zhang-chulan");
+define_skin_assets!(SKIN_WANG_YE, "wang-ye");
+define_skin_assets!(SKIN_ZHUGE_QING, "zhuge-qing");
+define_skin_assets!(SKIN_XIA_HE, "xia-he");
+define_skin_assets!(SKIN_XUE_FAN, "xue-fan");
+define_skin_assets!(SKIN_ZHANG_ZHIWEI, "zhang-zhiwei");
 
 fn assets_for(skin: &str) -> Option<&'static [(&'static str, &'static str, &'static [u8])]> {
     match skin {
@@ -55,6 +63,14 @@ fn assets_for(skin: &str) -> Option<&'static [(&'static str, &'static str, &'sta
         "wang-zhaojun" => Some(SKIN_WANG_ZHAOJUN),
         "da-qiao" => Some(SKIN_DA_QIAO),
         "doria" => Some(SKIN_DORIA),
+        "feng-baobao-pixel" => Some(SKIN_FENG_BAOBAO_PIXEL),
+        "feng-baobao" => Some(SKIN_FENG_BAOBAO),
+        "zhang-chulan" => Some(SKIN_ZHANG_CHULAN),
+        "wang-ye" => Some(SKIN_WANG_YE),
+        "zhuge-qing" => Some(SKIN_ZHUGE_QING),
+        "xia-he" => Some(SKIN_XIA_HE),
+        "xue-fan" => Some(SKIN_XUE_FAN),
+        "zhang-zhiwei" => Some(SKIN_ZHANG_ZHIWEI),
         _ => None,
     }
 }
@@ -62,6 +78,16 @@ fn assets_for(skin: &str) -> Option<&'static [(&'static str, &'static str, &'sta
 /// 运行时把内置的多尺寸 CUR/ANI 缩放到用户选择的单一尺寸。
 /// 内置素材为 32bpp BGRA（自底向上）+ 1bpp AND mask，热点按设计画布等比缩放。
 mod scale {
+    pub fn unpack(raw: &[u8]) -> Result<Vec<u8>, String> {
+        use flate2::read::ZlibDecoder;
+        use std::io::Read;
+        let mut out = Vec::new();
+        ZlibDecoder::new(raw)
+            .read_to_end(&mut out)
+            .map_err(|e| format!("解压指针素材失败: {e}"))?;
+        Ok(out)
+    }
+
     fn u16_at(b: &[u8], o: usize) -> Option<u16> {
         let raw = b.get(o..o + 2)?;
         Some(u16::from_le_bytes([raw[0], raw[1]]))
@@ -505,12 +531,9 @@ mod win {
 
     pub fn refresh_cursors() {
         unsafe {
-            SystemParametersInfoW(
-                SPI_SETCURSORS,
-                0,
-                std::ptr::null_mut(),
-                SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
-            );
+            // SPI_SETCURSORS 不能带 SPIF_UPDATEINIFILE（会返回 FALSE 并放弃刷新），
+            // 只广播 SPIF_SENDCHANGE 即可让系统重新加载方案并通知已打开的窗口。
+            SystemParametersInfoW(SPI_SETCURSORS, 0, std::ptr::null_mut(), SPIF_SENDCHANGE);
         }
     }
 
@@ -614,10 +637,11 @@ mod win {
         let size = normalize_size(size);
         let mut scaled = Vec::with_capacity(assets.len());
         for (role, file_name, bytes) in assets {
+            let raw = scale::unpack(bytes)?;
             let data = if file_name.ends_with(".ani") {
-                scale::ani(bytes, size)?
+                scale::ani(&raw, size)?
             } else {
-                scale::cur(bytes, size)?
+                scale::cur(&raw, size)?
             };
             scaled.push((*role, *file_name, data));
         }
@@ -716,14 +740,19 @@ mod tests {
 
     #[test]
     fn scaled_cur_matches_requested_size() {
-        for skin in ["gongsun-li", "nailong", "nailong-2d", "dongfang-yao", "sang-qi", "wang-zhaojun", "da-qiao", "doria"] {
+        for skin in [
+            "gongsun-li", "nailong", "nailong-2d", "dongfang-yao", "sang-qi", "wang-zhaojun", "da-qiao", "doria",
+            "feng-baobao-pixel", "feng-baobao", "zhang-chulan", "wang-ye", "zhuge-qing",
+            "xia-he", "xue-fan", "zhang-zhiwei",
+        ] {
             let assets = assets_for(skin).unwrap();
             for (role, file_name, raw) in assets {
                 if !file_name.ends_with(".cur") {
                     continue;
                 }
                 for size in [MIN_SIZE, DEFAULT_SIZE, MAX_SIZE] {
-                    let out = scale::cur(raw, size).unwrap_or_else(|e| panic!("{skin} {role}: {e}"));
+                    let raw = scale::unpack(raw).unwrap_or_else(|e| panic!("{skin} {role}: {e}"));
+                    let out = scale::cur(&raw, size).unwrap_or_else(|e| panic!("{skin} {role}: {e}"));
                     assert_eq!(out[6] as u16, size, "{skin} {role} width");
                     assert_eq!(out[7] as u16, size, "{skin} {role} height");
                     assert_eq!(u16::from_le_bytes([out[4], out[5]]), 1, "single entry");
@@ -739,13 +768,18 @@ mod tests {
 
     #[test]
     fn scaled_ani_keeps_frames_and_reports_size() {
-        for skin in ["gongsun-li", "nailong", "nailong-2d", "dongfang-yao", "sang-qi", "wang-zhaojun", "da-qiao", "doria"] {
+        for skin in [
+            "gongsun-li", "nailong", "nailong-2d", "dongfang-yao", "sang-qi", "wang-zhaojun", "da-qiao", "doria",
+            "feng-baobao-pixel", "feng-baobao", "zhang-chulan", "wang-ye", "zhuge-qing",
+            "xia-he", "xue-fan", "zhang-zhiwei",
+        ] {
             let assets = assets_for(skin).unwrap();
             for (role, file_name, raw) in assets {
                 if !file_name.ends_with(".ani") {
                     continue;
                 }
-                let out = scale::ani(raw, 96).unwrap_or_else(|e| panic!("{skin} {role}: {e}"));
+                let raw = scale::unpack(raw).unwrap_or_else(|e| panic!("{skin} {role}: {e}"));
+                let out = scale::ani(&raw, 96).unwrap_or_else(|e| panic!("{skin} {role}: {e}"));
                 assert_eq!(&out[0..4], b"RIFF");
                 assert_eq!(&out[8..12], b"ACON");
                 let mut found = 0;

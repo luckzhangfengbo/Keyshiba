@@ -1,14 +1,14 @@
 <div align="center">
   <img src="src-tauri/icons/128x128.png" alt="KeyShiba 码字柴 · 奶黄团子柴头像" width="96" height="96" />
 
-  <h1>KeyShiba 码字柴 — 开源 2D / 3D 桌面打字伙伴 &amp; AI 编程伴侣</h1>
+  <h1>KeyShiba 码字柴 — 开源 2D / 3D 桌面打字伙伴 · AI 编程伴侣 &amp; 角色鼠标指针皮肤</h1>
 
   <a href="#workshop"><img src="docs/screenshots/workshop-hero.png" alt="宠物工坊：实时捏猫、佩戴饰品、社区预设与键鼠广场" width="820" /></a>
   <p><sub>上图：浏览器打开 <a href="https://luckzhangfengbo.github.io/Keyshiba/workshop/">宠物工坊</a> 即可捏猫、试戴社区饰品、一键换上广场作品；改完导出 <code>.kspet</code> 拖到桌面宠物身上即生效</sub></p>
 
   <p>
-    <strong>免费开源的透明置顶桌面宠物 · 按哪个键爪子就落在哪个键上 · 🧪 宠物工坊在线捏猫 + 121 预设 / 116 饰品 · 实时显示 AI Agent 任务进度 · 输密码自动捂眼 · OBS 免抠像直播源</strong><br />
-    <sub>轻量 Rust + Tauri v2 打造 · 2D 矢量手绘 / 3D 体积光影双引擎 · 65 / 98 / 108 / MacBook 四套真实键位 · 浏览器捏完拖张 .kspet 就上桌 · 右键即复制 MCP 配置 · 键盘敲满 500 下出海钓鱼</sub>
+    <strong>免费开源的透明置顶桌面宠物 · 按哪个键爪子就落在哪个键上 · 🧪 宠物工坊在线捏猫 + 121 预设 / 116 饰品 · 🖱️ 桌面光标一键换上角色 Windows 系统指针 · 实时显示 AI Agent 任务进度 · 输密码自动捂眼 · OBS 免抠像直播源</strong><br />
+    <sub>轻量 Rust + Tauri v2 打造 · 2D 矢量手绘 / 3D 体积光影双引擎 · 65 / 98 / 108 / MacBook 四套真实键位 · 16 套 128 px 高清动态角色指针 · 浏览器捏完拖张 .kspet 就上桌 · 右键即复制 MCP 配置 · 键盘敲满 500 下出海钓鱼</sub>
   </p>
 
   <p>
@@ -20,7 +20,7 @@
   <p>
     <a href="https://gitee.com/zhang_fengbo/keyshiba"><img src="https://img.shields.io/badge/Gitee-zhang_fengbo%2Fkeyshiba-C71D23?style=flat-square" alt="Gitee 仓库" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/version-1.0.6-orange?style=flat-square" alt="Version 1.0.6" />
+    <img src="https://img.shields.io/badge/version-1.0.11-orange?style=flat-square" alt="Version 1.0.11" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Platform-Win%20%7C%20Mac-818cf8?style=flat-square" alt="Cross Platform" />
     <img src="https://img.shields.io/badge/i18n-9%20languages-a78bfa?style=flat-square" alt="9 languages" />
@@ -33,6 +33,7 @@
     <a href="#mcp"><strong>✦ AI 伴侣 / MCP</strong></a> &nbsp;·&nbsp;
     <a href="#features"><strong>✨ 核心特性</strong></a> &nbsp;·&nbsp;
     <a href="#skins"><strong>🎨 皮肤套装</strong></a> &nbsp;·&nbsp;
+    <a href="#cursor"><strong>🖱️ 桌面光标</strong></a> &nbsp;·&nbsp;
     <a href="#install"><strong>📥 安装</strong></a> &nbsp;·&nbsp;
     <a href="#obs"><strong>🎥 OBS 源</strong></a> &nbsp;·&nbsp;
     <a href="#dev"><strong>🛠️ 开发者</strong></a> &nbsp;·&nbsp;
@@ -64,6 +65,7 @@
 | 进全屏游戏 / 打开重型 CAD | 自动识别前台应用；一键「暂停监听并隐藏」卸载底层钩子，护航强反作弊网游 |
 | 让 AI 写代码 | 头顶气泡实时显示 `💻 写代码` · `🧠 思考` · `⏳ 等你确认` · `✅ 完工` · `❌ 报错` |
 | 打开菜单换装 | 十一位伙伴换班 + 圣诞套装一键穿戴/一键脱下，键盘、鼠标、桌垫、挂饰、围巾、名牌全套可换 |
+| 打开菜单「光标」页 | 选一套角色指针点「应用」，直接替换 Windows 系统鼠标指针；点「还原系统指针」即可恢复原样 |
 | 打开 OBS | 添加浏览器源即享原生 Alpha 透明通道，免绿幕抠像 |
 
 > 想立刻验证上面的每一种行为，跑一遍 [开发者指南](#dev) 里的两条 dev 命令即可。
@@ -195,6 +197,9 @@
 **🙈 系统级隐私与反作弊护航**  
 密码框自动捂眼并停止按键采集；全屏游戏 / 重型 GPU 应用自动识别，托盘或菜单一键「暂停监听并隐藏」，可自定义全局快捷键。
 
+**🖱️ 16 套角色系统鼠标指针**  
+菜单「光标」页内置王者荣耀、异人之下、奶龙三大分组，11 枚静态 CUR + 4 枚 12 帧动态 ANI 覆盖全部 15 个 Windows 指针状态，原生 128 px 高清、分组可折叠、一键应用与还原，详见 [桌面光标](#cursor)。
+
 **🎥 OBS 原生透明源**  
 内置 `http://127.0.0.1:27421/obs` Alpha 透明源，免抠像直接作为直播浏览器源，支持「仅 OBS 显示」与视线锚点。
 
@@ -233,6 +238,53 @@
 
 - 🦄 **独角兽** · 🌸 **粉帽** · 🐸 **青蛙** · 🎩 **礼帽** · 💗 **墨镜** · 🎄 **圣诞**
 - 挂绳六色可选：晴空蓝 / 墨黑 / 森绿 / 岩灰 / 樱粉 / 蜜橙
+
+---
+
+<a id="cursor"></a>
+
+## 🖱️ 桌面光标：把角色做成 Windows 系统鼠标指针
+
+菜单「光标」Tab 是独立于桌面宠物的功能页：它不是悬浮在鼠标旁边跟着跑的小挂件，而是**真正替换 Windows 系统鼠标指针**——箭头与 Q 版角色合为一体，悬停、文本选择、链接、忙碌、缩放、不可用等状态各有专属造型，点击热点仍对齐箭头尖端或指尖，不遮挡也不影响任何点击操作。
+
+- **15 个标准指针状态**：`Arrow` 正常选择、`Help` 帮助选择、`AppStarting` 后台运行、`Wait` 忙碌、`Crosshair` 精确选择、`IBeam` 文本选择、`NWPen` 手写输入、`Hand` 链接选择、`No` 不可用、`SizeNS` / `SizeWE` / `SizeNWSE` / `SizeNESW` / `SizeAll` 缩放与移动、`UpArrow` 向上箭头。
+- **11 枚静态 CUR + 4 枚动态 ANI**：帮助、后台运行、忙碌、精确选择为 **12 帧循环动态指针**（问号跳动、星点旋转、星光环绕、角色呼吸浮动与打盹姿态），其余 11 枚为静态高清 CUR。
+- **128 px 原生高清**：静态 CUR 内置 `32 / 48 / 64 / 96 / 128` 五档原生尺寸，512 超采样渲染 + 精确尺寸直通，不二次放大发糊；菜单滑块可在 32–128 px 间实时调节，默认 128 px。
+- **一键应用 / 一键还原**：应用时先备份当前系统指针方案到应用数据目录，再写 `HKCU\Control Panel\Cursors` 并调用 `SystemParametersInfoW` 立即刷新；点「还原系统指针」完整恢复原样。
+- **分组折叠 + 套装预览**：按作品分组展示，点分组标题即可展开/收起；选中角色后顶部大图与下方 12 个状态缩略图同步预览，右侧显示当前已应用角色与尺寸。
+
+### 内置 16 套角色指针
+
+| 分组 | 皮肤 | 风格 |
+| --- | --- | --- |
+| 王者荣耀 | 公孙离 | 离恨烟 Q 版 · 国风指针 |
+| 王者荣耀 | 东方曜 | 云上拾星 · 星月指针 |
+| 王者荣耀 | 桑启 | 线条小狗 · 星蓝指针 |
+| 王者荣耀 | 王昭君 | 乞巧织情 · 粉紫指针 |
+| 王者荣耀 | 大乔 | 时之奇旅 · 柔粉指针 |
+| 王者荣耀 | 朵莉亚 | 神骥鸣幻洲 · 青金指针 |
+| 异人之下 | 冯宝宝像素 | 开源像素宝儿姐 · 蓝白指针 |
+| 异人之下 | 冯宝宝 | 宝儿姐 Q 版 · 蓝白指针 |
+| 异人之下 | 张楚岚 | 阳五雷 Q 版 · 雷蓝指针 |
+| 异人之下 | 王也 | 风后奇门 Q 版 · 道袍指针 |
+| 异人之下 | 诸葛青 | 武侯奇门 Q 版 · 蓝金指针 |
+| 异人之下 | 夏禾 | 刮骨刀 Q 版 · 粉玫指针 |
+| 异人之下 | 哭坟人 | 担幡买水 Q 版 · 青灰指针 |
+| 异人之下 | 老天师 | 金光咒 Q 版 · 鎏金指针 |
+| 奶龙 | 奶龙 | 3D 奶龙 · 暖黄指针 |
+| 奶龙 | 奶龙像素 | 2D 卡通 · 圆润指针 |
+
+> **素材来源与授权**：奶龙像素与冯宝宝像素分别来自开源项目 `Open-Mozao/NaiLong-Desktop-Pet`、`erich207/nailong-codex-pet` 与 `chenxin-dlut/codex-anime-pets`；公孙离形象来自 `Shellcenter/DeskTop-LiHen-yan`。其余 Q 版贴纸素材为本项目按角色特征生成的二创形象。相关 IP 与角色版权归各自权利人所有，仓库内素材仅供个人学习与本地使用；如需对外分发或商用，请自行确认授权并替换相应素材。
+>
+> **平台说明**：系统指针替换目前仅支持 Windows；macOS 下菜单会提示不支持。
+
+### 实现方式
+
+- `src/cursorSkins.ts`：皮肤目录、分组与预览图标路径。
+- `src/cursorMenu.ts`：分组折叠、选中/预览、大小滑块、应用与还原交互。
+- `src-tauri/src/cursor_skin.rs`：通过 `include_bytes!` 内嵌全部 CUR/ANI，按所选尺寸缩放后落盘、写注册表并刷新系统指针，同时负责备份与还原。
+- `scripts/gen-cursor-skins.mjs`：开发期素材生成器，把角色贴纸与箭头/符号合成后输出 15 枚预览 PNG 与 15 枚 CUR/ANI，白底自动抠图、512 超采样、12 帧动画循环。
+- `public/cursor-skins/`：前端预览 PNG 与 `manifest.json`；`src-tauri/cursor-skins/`：Rust 编译时内嵌的 CUR/ANI。
 
 <a id="workshop"></a>
 
@@ -388,6 +440,7 @@ npm run tauri:build    # 桌面应用打包
 | `./build.sh [web\|fast\|tauri\|dev\|clean]` | macOS 一键构建（缺省 `web`） |
 | `scripts/macos-codesign.sh` | macOS 发布签名脚本 |
 | `scripts/test-*.mjs` | 2D 数学、换班兼容、按键气泡、OBS 视线锚点、Agent 标签等冒烟测试 |
+| `node scripts/gen-cursor-skins.mjs` | 重新生成 16 套角色指针的预览 PNG、静态 CUR 与动态 ANI（写入 `public/cursor-skins/` 与 `src-tauri/cursor-skins/`，依赖 `.codebuddy/skills/yt-cursor-skin` 的 sharp 运行时） |
 | `node scripts/christmas-skin.test.mjs` | 圣诞套装专项回归（两套引擎 / 伙伴一致性 / 菜单联动 / 文案 / 桌面端白名单） |
 | `node scripts/halloween-skin.test.mjs` | 万圣节套装专项回归（注册 / 色板 / 纹样 / 2D-3D 渲染分支 / 9 语言 / 白名单） |
 
@@ -395,8 +448,11 @@ npm run tauri:build    # 桌面应用打包
 
 | 目录 | 内容 |
 | --- | --- |
-| `src/` | 前端与 2D 矢量 / 3D Three.js 渲染引擎、皮肤、换班、钓鱼、MCP 伴侣 UI |
-| `src-tauri/` | Rust / Tauri v2 桌面壳、全局键鼠捕获、MCP / OBS 本地服务、隐私与游戏检测 |
+| `src/` | 前端与 2D 矢量 / 3D Three.js 渲染引擎、皮肤、换班、钓鱼、MCP 伴侣 UI、桌面光标目录与菜单 |
+| `src-tauri/` | Rust / Tauri v2 桌面壳、全局键鼠捕获、MCP / OBS 本地服务、隐私与游戏检测、Windows 指针皮肤应用与还原 |
+| `public/cursor-skins/` | 16 套角色指针的 15 状态预览 PNG 与 `manifest.json` |
+| `src-tauri/cursor-skins/` | Rust `include_bytes!` 内嵌的静态 CUR / 动态 ANI 指针资源 |
+| `generated-images/` | 角色 Q 版贴纸源素材与开源像素精灵图裁切，供 `scripts/gen-cursor-skins.mjs` 合成 |
 | `locales/` | 9 种界面语言文案 |
 | `scripts/` | 构建、图标、签名与冒烟测试脚本 |
 | `promo/` | 宣传素材（如抖音竖屏展示页 `promo/douyin.html`，`npm run dev` 后访问即用） |

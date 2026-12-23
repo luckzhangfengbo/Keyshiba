@@ -1,0 +1,21 @@
+{
+  "id": "feng-baobao",
+  "name": "冯宝宝",
+  "icons": [
+    "Arrow",
+    "Help",
+    "AppStarting",
+    "Wait",
+    "Crosshair",
+    "IBeam",
+    "NWPen",
+    "No",
+    "SizeNS",
+    "SizeWE",
+    "SizeNWSE",
+    "SizeNESW",
+    "SizeAll",
+    "UpArrow",
+    "Hand"
+  ]
+}

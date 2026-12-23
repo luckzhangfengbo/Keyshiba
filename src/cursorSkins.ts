@@ -22,7 +22,7 @@ export const CURSOR_SKIN_ICONS: CursorSkinIcon[] = [
   { file: 'SizeAll', label: '移动' },
 ];
 
-export type CursorSkinGroupId = 'wzry' | 'nailong';
+export type CursorSkinGroupId = 'wzry' | 'yiren' | 'nailong';
 
 export interface CursorSkinGroup {
   id: CursorSkinGroupId;
@@ -31,6 +31,7 @@ export interface CursorSkinGroup {
 
 export const CURSOR_SKIN_GROUPS: CursorSkinGroup[] = [
   { id: 'wzry', name: '王者荣耀' },
+  { id: 'yiren', name: '异人之下' },
   { id: 'nailong', name: '奶龙' },
 ];
 
@@ -49,6 +50,14 @@ export const CURSOR_SKINS: CursorSkin[] = [
   { id: 'wang-zhaojun', name: '王昭君', desc: '乞巧织情 · 粉紫指针', accent: '#B46AD6', group: 'wzry' },
   { id: 'da-qiao', name: '大乔', desc: '时之奇旅 · 柔粉指针', accent: '#8E9CE4', group: 'wzry' },
   { id: 'doria', name: '朵莉亚', desc: '神骥鸣幻洲 · 青金指针', accent: '#2E9C8A', group: 'wzry' },
+  { id: 'feng-baobao-pixel', name: '冯宝宝像素', desc: '开源像素宝儿姐 · 蓝白指针', accent: '#4C7BB8', group: 'yiren' },
+  { id: 'feng-baobao', name: '冯宝宝', desc: '宝儿姐 Q 版 · 蓝白指针', accent: '#4B7CB8', group: 'yiren' },
+  { id: 'zhang-chulan', name: '张楚岚', desc: '阳五雷 Q 版 · 雷蓝指针', accent: '#3E7FD1', group: 'yiren' },
+  { id: 'wang-ye', name: '王也', desc: '风后奇门 Q 版 · 道袍指针', accent: '#6C8AAE', group: 'yiren' },
+  { id: 'zhuge-qing', name: '诸葛青', desc: '武侯奇门 Q 版 · 蓝金指针', accent: '#3C6FD1', group: 'yiren' },
+  { id: 'xia-he', name: '夏禾', desc: '刮骨刀 Q 版 · 粉玫指针', accent: '#E05892', group: 'yiren' },
+  { id: 'xue-fan', name: '哭坟人', desc: '担幡买水 Q 版 · 青灰指针', accent: '#5D7E7A', group: 'yiren' },
+  { id: 'zhang-zhiwei', name: '老天师', desc: '金光咒 Q 版 · 鎏金指针', accent: '#C9973A', group: 'yiren' },
   { id: 'nailong', name: '奶龙', desc: '3D 奶龙 · 暖黄指针', accent: '#E9A02F', group: 'nailong' },
   { id: 'nailong-2d', name: '奶龙像素', desc: '2D 卡通 · 圆润指针', accent: '#F4A623', group: 'nailong' },
 ];

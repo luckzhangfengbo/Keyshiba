@@ -1,6 +1,6 @@
 [package]
 name = "keyshiba-pet"
-version = "1.0.11"
+version = "1.0.12"
 description = "Cross-platform desktop cat typing & mouse companion for Windows and macOS"
 authors = ["橙虚得猿"]
 edition = "2021"
@@ -28,6 +28,7 @@ tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-ap
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.21"
+flate2 = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"

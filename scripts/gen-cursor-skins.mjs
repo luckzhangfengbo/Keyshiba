@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -565,6 +566,149 @@ const CHARS = [
       soft: '#E4F7F0',
     },
   },
+  {
+    id: 'feng-baobao-pixel',
+    name: '冯宝宝像素',
+    source: 'generated-images/baobao-pixel-main.png',
+    waitSource: 'generated-images/baobao-pixel-sleep.png',
+    portraitRect: [116, 22, 136, 226],
+    charScale: 1.08,
+    palette: {
+      ink: '#26334D',
+      fill: '#EAF2FF',
+      arrowGrad: ['#FFF9EC', '#BCD8F5'],
+      accent: '#4C7BB8',
+      accent2: '#F2C95A',
+      spark: '#FFD66B',
+      soft: '#EAF2FF',
+    },
+  },
+  {
+    id: 'feng-baobao',
+    name: '冯宝宝',
+    source: 'generated-images/baobao-q.png',
+    waitSource: 'generated-images/baobao-sleep.png',
+    cutWhite: true,
+    portraitRect: [96, 30, 160, 192],
+    charScale: 1.14,
+    palette: {
+      ink: '#23324B',
+      fill: '#FFF9EE',
+      arrowGrad: ['#FFF9EC', '#C9DDF5'],
+      accent: '#4B7CB8',
+      accent2: '#F2C95A',
+      spark: '#FFD56B',
+      soft: '#EAF3FF',
+    },
+  },
+  {
+    id: 'zhang-chulan',
+    name: '张楚岚',
+    source: 'generated-images/chulan-main.png',
+    waitSource: 'generated-images/chulan-sleep.png',
+    cutWhite: true,
+    portraitRect: [98, 30, 158, 192],
+    charScale: 1.14,
+    palette: {
+      ink: '#1E2A45',
+      fill: '#FFF8E8',
+      arrowGrad: ['#FFF7E2', '#9CC9FF'],
+      accent: '#3E7FD1',
+      accent2: '#FFD45A',
+      spark: '#FFD45A',
+      soft: '#E8F3FF',
+    },
+  },
+  {
+    id: 'wang-ye',
+    name: '王也',
+    source: 'generated-images/wangye-main.png',
+    waitSource: 'generated-images/wangye-sleep.png',
+    cutWhite: true,
+    portraitRect: [96, 28, 160, 196],
+    charScale: 1.14,
+    palette: {
+      ink: '#26344C',
+      fill: '#F4F8FF',
+      arrowGrad: ['#FFFFFF', '#BFD3E8'],
+      accent: '#6C8AAE',
+      accent2: '#F2C95A',
+      spark: '#F7D77A',
+      soft: '#EEF4FA',
+    },
+  },
+  {
+    id: 'zhuge-qing',
+    name: '诸葛青',
+    source: 'generated-images/zhuge-main.png',
+    waitSource: 'generated-images/zhuge-sleep.png',
+    cutWhite: true,
+    portraitRect: [96, 30, 160, 192],
+    charScale: 1.14,
+    palette: {
+      ink: '#1C2752',
+      fill: '#FFF9EC',
+      arrowGrad: ['#FFF6E0', '#8FB6F2'],
+      accent: '#3C6FD1',
+      accent2: '#F2C95A',
+      spark: '#FFD45A',
+      soft: '#E9F1FF',
+    },
+  },
+  {
+    id: 'xia-he',
+    name: '夏禾',
+    source: 'generated-images/xiahe-main.png',
+    waitSource: 'generated-images/xiahe-sleep.png',
+    cutWhite: true,
+    portraitRect: [96, 30, 160, 192],
+    charScale: 1.14,
+    palette: {
+      ink: '#5A2A48',
+      fill: '#FFF2F7',
+      arrowGrad: ['#FFF4F7', '#F6A8C8'],
+      accent: '#E05892',
+      accent2: '#4BB8A8',
+      spark: '#FFD06B',
+      soft: '#FFF0F6',
+    },
+  },
+  {
+    id: 'xue-fan',
+    name: '哭坟人',
+    source: 'generated-images/kufen-main.png',
+    waitSource: 'generated-images/kufen-sleep.png',
+    cutWhite: true,
+    portraitRect: [96, 26, 160, 198],
+    charScale: 1.14,
+    palette: {
+      ink: '#26343E',
+      fill: '#E8F2F2',
+      arrowGrad: ['#F4F7F2', '#9CB8B4'],
+      accent: '#5D7E7A',
+      accent2: '#8FD6CB',
+      spark: '#9BE0D4',
+      soft: '#EAF3F1',
+    },
+  },
+  {
+    id: 'zhang-zhiwei',
+    name: '老天师',
+    source: 'generated-images/laotianshi-main.png',
+    waitSource: 'generated-images/laotianshi-sleep.png',
+    cutWhite: true,
+    portraitRect: [96, 28, 160, 194],
+    charScale: 1.14,
+    palette: {
+      ink: '#3A2E1E',
+      fill: '#FFF9E8',
+      arrowGrad: ['#FFF8E2', '#F2C96B'],
+      accent: '#C9973A',
+      accent2: '#FFD76B',
+      spark: '#FFD76B',
+      soft: '#FFF6E0',
+    },
+  },
 ];
 
 function charFromPrepared(prep) {
@@ -581,13 +725,26 @@ function charFromPrepared(prep) {
   };
 }
 
+function packSkin(rustDir, packDir) {
+  fs.mkdirSync(packDir, { recursive: true });
+  for (const name of fs.readdirSync(rustDir)) {
+    const src = path.join(rustDir, name);
+    if (!fs.statSync(src).isFile()) continue;
+    const packed = zlib.deflateSync(fs.readFileSync(src), { level: 9 });
+    fs.writeFileSync(path.join(packDir, `${name}.z`), packed);
+  }
+}
+
 async function main() {
   const outPublic = path.join(root, 'public', 'cursor-skins');
   const outRust = path.join(root, 'src-tauri', 'cursor-skins');
+  const outPacked = path.join(root, 'src-tauri', 'cursor-skins-z');
   fs.rmSync(outPublic, { recursive: true, force: true });
   fs.rmSync(outRust, { recursive: true, force: true });
+  fs.rmSync(outPacked, { recursive: true, force: true });
   fs.mkdirSync(outPublic, { recursive: true });
   fs.mkdirSync(outRust, { recursive: true });
+  fs.mkdirSync(outPacked, { recursive: true });
 
   for (const raw of CHARS) {
     const prep = await prepImages(raw);
@@ -623,6 +780,7 @@ async function main() {
       path.join(pubDir, 'manifest.json'),
       JSON.stringify({ id: char.id, name: char.name, icons: Object.keys(ICONS) }, null, 2),
     );
+    packSkin(rustDir, path.join(outPacked, char.id));
     console.log('  ok', fs.readdirSync(rustDir).length, '个指针文件');
   }
 }
