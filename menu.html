@@ -179,7 +179,7 @@
         </div>
       </div>
 
-      <!-- 4-Tab Segmented Bar: Appearance | Interact | Skins (Keyboard & Mouse) | System -->
+      <!-- 4-Tab Segmented Bar: Appearance | Interact | System | Cursor -->
       <div class="menu-tabs menu-tabs-4" role="tablist" aria-label="Settings">
         <button class="menu-tab-btn active" data-tab="appearance" type="button" role="tab" aria-selected="true">
           <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -205,6 +205,12 @@
             <circle cx="15" cy="17" r="2"></circle>
           </svg>
           <span data-i18n="menu.tab_sys">设置</span>
+        </button>
+        <button class="menu-tab-btn" data-tab="cursor" type="button" role="tab" aria-selected="false">
+          <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 3l14 8-6.4 1.6L10 19z"></path>
+          </svg>
+          <span>光标</span>
         </button>
       </div>
 
@@ -1443,6 +1449,68 @@
               </div>
               <div class="live-guide-hint" data-i18n="menu.live_guide_hint">窗口捕获选 KeyShiba Live → 开绿幕抠图</div>
             </div>
+          </section>
+        </div>
+
+        <!-- Tab 4: Desktop Cursor -->
+        <div class="tab-panel hidden" data-tab-panel="cursor">
+          <div class="panel-intro" aria-hidden="true">
+            <span class="panel-intro-no">04</span>
+            <div class="panel-intro-copy">
+              <strong>桌面光标</strong>
+              <span>把搭子变成鼠标指针 · 箭头、文本、忙碌状态全套换装</span>
+            </div>
+            <span class="panel-intro-paw">🖱️</span>
+          </div>
+
+          <section class="cursor-skin-hero" id="cursor-skin-hero">
+            <div class="cursor-skin-stage">
+              <img id="cursor-skin-hero-art" src="/cursor-skins/gongsun-li/Arrow.png" alt="" draggable="false" />
+            </div>
+            <div class="cursor-skin-info">
+              <span class="cursor-skin-kicker">鼠标指针皮肤</span>
+              <strong id="cursor-skin-hero-name">公孙离</strong>
+              <span id="cursor-skin-hero-desc">离恨烟 Q 版 · 国风指针</span>
+            </div>
+            <button class="cursor-apply-btn" id="btn-cursor-skin-apply" type="button">应用</button>
+          </section>
+
+          <div class="cursor-skin-actions">
+            <span class="cursor-skin-state" id="cursor-skin-state">当前：系统默认指针</span>
+            <button class="cursor-restore-btn" id="btn-cursor-skin-restore" type="button">还原系统指针</button>
+          </div>
+
+          <section class="cursor-block cursor-size-block">
+            <div class="cursor-block-head">
+              <span class="cursor-block-title">指针大小</span>
+              <button class="scale-value-btn" id="cursor-size-value" type="button" title="点击切换到高清 128 px">128 px</button>
+            </div>
+            <div class="scale-slider-wrap">
+              <input type="range" id="cursor-size-slider" class="scale-slider" min="32" max="128" step="8" value="128" />
+              <div class="scale-ticks">
+                <span>32 px</span>
+                <span>96 px</span>
+                <span>高清 128 px</span>
+              </div>
+            </div>
+          </section>
+
+          <p class="cursor-footnote" id="cursor-skin-note">应用后立即替换 Windows 鼠标指针，推荐 96–128 px 高清显示；点「还原系统指针」可恢复原样。</p>
+
+          <section class="cursor-block">
+            <div class="cursor-block-head">
+              <span class="cursor-block-title">选择皮肤</span>
+              <span class="cursor-block-hint">点选预览，再应用</span>
+            </div>
+            <div class="cursor-skin-grid" id="cursor-skin-grid"></div>
+          </section>
+
+          <section class="cursor-block">
+            <div class="cursor-block-head">
+              <span class="cursor-block-title">套装预览</span>
+              <span class="cursor-block-hint">15 枚指针 · 4 枚动态</span>
+            </div>
+            <div class="cursor-icon-grid" id="cursor-skin-icons"></div>
           </section>
         </div>
       </div>

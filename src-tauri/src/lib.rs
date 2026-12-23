@@ -4,6 +4,8 @@ mod bubble_headroom;
 mod cats;
 mod companion_hooks;
 mod config;
+mod cursor_pet;
+mod cursor_skin;
 mod debug_log;
 mod game_detect;
 mod gamepad;
@@ -9907,6 +9909,7 @@ pub fn run() {
     let run_result = tauri::Builder::default()
         .manage(handover_stage::HandoverStage::default())
         .manage(bubble_headroom::BubbleHeadroom::default())
+        .manage(cursor_pet::CursorRuntime::default())
         .manage(AppState {
             settings: settings_arc,
             menu_open,
@@ -10401,6 +10404,15 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             obs::load_local_whale_avatar,
+            cursor_pet::cursor_pet_get_config,
+            cursor_pet::cursor_pet_set_config,
+            cursor_pet::cursor_pet_import_sheet,
+            cursor_pet::cursor_pet_read_asset,
+            cursor_pet::cursor_pet_list_assets,
+            cursor_pet::cursor_pet_overlay_ready,
+            cursor_skin::cursor_skin_status,
+            cursor_skin::cursor_skin_apply,
+            cursor_skin::cursor_skin_restore,
             debug_log::debug_log_active,
             debug_log::get_debug_log_path,
             debug_log::append_debug_log,

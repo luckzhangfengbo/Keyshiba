@@ -225,6 +225,60 @@
           "markdownDescription": "Enables the create_desktop_shortcut command without any pre-configured scope."
         },
         {
+          "description": "Enables the cursor_pet_get_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cursor-pet-get-config",
+          "markdownDescription": "Enables the cursor_pet_get_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cursor_pet_import_sheet command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cursor-pet-import-sheet",
+          "markdownDescription": "Enables the cursor_pet_import_sheet command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cursor_pet_list_assets command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cursor-pet-list-assets",
+          "markdownDescription": "Enables the cursor_pet_list_assets command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cursor_pet_overlay_ready command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cursor-pet-overlay-ready",
+          "markdownDescription": "Enables the cursor_pet_overlay_ready command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cursor_pet_read_asset command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cursor-pet-read-asset",
+          "markdownDescription": "Enables the cursor_pet_read_asset command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cursor_pet_set_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cursor-pet-set-config",
+          "markdownDescription": "Enables the cursor_pet_set_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cursor_skin_apply command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cursor-skin-apply",
+          "markdownDescription": "Enables the cursor_skin_apply command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cursor_skin_restore command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cursor-skin-restore",
+          "markdownDescription": "Enables the cursor_skin_restore command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cursor_skin_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cursor-skin-status",
+          "markdownDescription": "Enables the cursor_skin_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the debug_log_active command without any pre-configured scope.",
           "type": "string",
           "const": "allow-debug-log-active",
@@ -691,6 +745,60 @@
           "type": "string",
           "const": "deny-create-desktop-shortcut",
           "markdownDescription": "Denies the create_desktop_shortcut command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cursor_pet_get_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cursor-pet-get-config",
+          "markdownDescription": "Denies the cursor_pet_get_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cursor_pet_import_sheet command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cursor-pet-import-sheet",
+          "markdownDescription": "Denies the cursor_pet_import_sheet command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cursor_pet_list_assets command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cursor-pet-list-assets",
+          "markdownDescription": "Denies the cursor_pet_list_assets command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cursor_pet_overlay_ready command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cursor-pet-overlay-ready",
+          "markdownDescription": "Denies the cursor_pet_overlay_ready command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cursor_pet_read_asset command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cursor-pet-read-asset",
+          "markdownDescription": "Denies the cursor_pet_read_asset command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cursor_pet_set_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cursor-pet-set-config",
+          "markdownDescription": "Denies the cursor_pet_set_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cursor_skin_apply command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cursor-skin-apply",
+          "markdownDescription": "Denies the cursor_skin_apply command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cursor_skin_restore command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cursor-skin-restore",
+          "markdownDescription": "Denies the cursor_skin_restore command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cursor_skin_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cursor-skin-status",
+          "markdownDescription": "Denies the cursor_skin_status command without any pre-configured scope."
         },
         {
           "description": "Denies the debug_log_active command without any pre-configured scope.",

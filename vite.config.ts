@@ -27,7 +27,7 @@ function copyCommunityAssets(): Plugin {
         }
       }
       // public/manual（工坊图文手册约 8 MB）只被 workshop.html 使用，而工坊已改为网页版，
-      // 桌面版入口只有 main / menu / obs，这里把它从桌面版产物里移除。
+      // 桌面版入口只有 main / menu / obs / cursor-overlay，这里把它从桌面版产物里移除。
       fs.rmSync(path.resolve(__dirname, 'dist/manual'), { recursive: true, force: true });
     },
   };
@@ -57,6 +57,7 @@ export default defineConfig({
         main: path.resolve(__dirname, 'index.html'),
         menu: path.resolve(__dirname, 'menu.html'),
         obs: path.resolve(__dirname, 'obs.html'),
+        'cursor-overlay': path.resolve(__dirname, 'cursor-overlay.html'),
       },
     },
   },

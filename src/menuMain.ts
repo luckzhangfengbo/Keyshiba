@@ -12,6 +12,7 @@ import {
   unregisterCustomDesk,
 } from './customDeskSkins';
 import { nonOriginalPetLookPatch, purgeLegacySkinStorage } from './petOutfits';
+import { initCursorMenu } from './cursorMenu';
 import type { CollarColorId } from './catEngine3d';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -170,7 +171,7 @@ interface DisplaySelectorState {
   displays: DisplayOption[];
 }
 
-type MenuTabId = 'appearance' | 'interact' | 'system';
+type MenuTabId = 'appearance' | 'interact' | 'system' | 'cursor';
 type InteractSectionId = 'style' | 'desk' | 'ambient' | 'keyboard' | 'peripherals' | 'emotions' | 'memories' | 'audio' | 'companion' | 'startup';
 
 const BREED_COLLAPSED_STORAGE_KEY = 'keyshiba_breed_collapsed';
@@ -2003,7 +2004,7 @@ async function bootstrap(): Promise<void> {
     const tabBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
     if (tabBtn) {
       const next = tabBtn.dataset.tab;
-      if (next === 'appearance' || next === 'interact' || next === 'system') {
+      if (next === 'appearance' || next === 'interact' || next === 'system' || next === 'cursor') {
         switchTab(next);
       }
       return;
@@ -2858,6 +2859,7 @@ async function bootstrap(): Promise<void> {
   syncUI();
   renderFooterUpdateState();
   switchTab(activeTab);
+  initCursorMenu();
   resolveInitReady();
 
   if (btnBreedCollapseEl) {

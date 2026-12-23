@@ -5,7 +5,8 @@
   "windows": [
     "main",
     "menu",
-    "live"
+    "live",
+    "cursor-overlay"
   ],
   "permissions": [
     "core:default",
@@ -60,6 +61,15 @@
     "allow-close-live-capture-window",
     "allow-open-tail-picker-from-menu",
     "allow-open-workshop-site",
+    "allow-cursor-pet-get-config",
+    "allow-cursor-pet-set-config",
+    "allow-cursor-pet-import-sheet",
+    "allow-cursor-pet-read-asset",
+    "allow-cursor-pet-list-assets",
+    "allow-cursor-pet-overlay-ready",
+    "allow-cursor-skin-status",
+    "allow-cursor-skin-apply",
+    "allow-cursor-skin-restore",
     "allow-start-treat-feed-from-menu",
     "allow-set-treat-active",
     "allow-set-fishing-active",
