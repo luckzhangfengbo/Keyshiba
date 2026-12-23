@@ -79,8 +79,8 @@ function renderState(): void {
   }
   if (note) {
     note.textContent = status.supported
-      ? '应用后立即替换 Windows 鼠标指针，推荐 96–128 px 高清显示；点「还原系统指针」可恢复原样。'
-      : '系统鼠标指针皮肤目前仅支持 Windows。';
+      ? '应用后立即替换系统鼠标指针，推荐 96–128 px 高清显示；点「还原系统指针」可恢复原样。'
+      : '当前系统暂不支持鼠标指针皮肤。';
   }
 }
 

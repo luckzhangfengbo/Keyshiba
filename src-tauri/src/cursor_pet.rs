@@ -308,9 +308,10 @@ fn sync_overlay_bounds(app: &AppHandle) {
 }
 
 /// 全局物理像素坐标（Windows 下 GetCursorPos，macOS 下 NSEvent 并翻转 Y 轴）。
-fn read_cursor_pos() -> Option<(i32, i32)> {
+fn read_cursor_pos(primary_h: f64) -> Option<(i32, i32)> {
     #[cfg(windows)]
     {
+        let _ = primary_h;
         use windows_sys::Win32::Foundation::POINT;
         use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
         let mut pt = POINT { x: 0, y: 0 };
@@ -326,13 +327,12 @@ fn read_cursor_pos() -> Option<(i32, i32)> {
         if !mouse.x.is_finite() || !mouse.y.is_finite() {
             return None;
         }
-        let primary_h = objc2_app_kit::NSScreen::mainScreen()
-            .map(|s| s.frame().size.height)
-            .unwrap_or(900.0);
+        // primary_h 由主线程通过 drag_snapshot 取得，用于把 AppKit Y-up 翻成物理 Y-down。
         Some((mouse.x.round() as i32, (primary_h - mouse.y).round() as i32))
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
+        let _ = primary_h;
         None
     }
 }
@@ -342,6 +342,10 @@ fn start_mouse_loop(app: AppHandle, runtime: CursorRuntime) {
         return;
     }
     trace("mouse loop started");
+    #[cfg(target_os = "macos")]
+    let mut primary_h = crate::macos_window::drag_snapshot(&app)
+        .map(|s| s.primary_height)
+        .unwrap_or(900.0);
     thread::spawn(move || {
         let mut last_pos: Option<(i32, i32)> = None;
         let mut last_activity = Instant::now();
@@ -352,11 +356,21 @@ fn start_mouse_loop(app: AppHandle, runtime: CursorRuntime) {
             let win_opt = app.get_webview_window(OVERLAY_LABEL);
             if last_heal.elapsed() >= Duration::from_millis(400) {
                 last_heal = Instant::now();
+                #[cfg(target_os = "macos")]
+                {
+                    if let Some(h) = crate::macos_window::drag_snapshot(&app).map(|s| s.primary_height) {
+                        primary_h = h;
+                    }
+                }
                 if let Some(win) = win_opt.as_ref() {
                     enforce_overlay_click_through(win);
                 }
             }
-            if let Some((phys_x, phys_y)) = read_cursor_pos() {
+            #[cfg(target_os = "macos")]
+            let pos = read_cursor_pos(primary_h);
+            #[cfg(not(target_os = "macos"))]
+            let pos = read_cursor_pos(0.0);
+            if let Some((phys_x, phys_y)) = pos {
                 let sf = win_opt
                     .as_ref()
                     .and_then(|w| w.scale_factor().ok())

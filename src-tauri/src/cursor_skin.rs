@@ -88,12 +88,12 @@ mod scale {
         Ok(out)
     }
 
-    fn u16_at(b: &[u8], o: usize) -> Option<u16> {
+    pub(super) fn u16_at(b: &[u8], o: usize) -> Option<u16> {
         let raw = b.get(o..o + 2)?;
         Some(u16::from_le_bytes([raw[0], raw[1]]))
     }
 
-    fn u32_at(b: &[u8], o: usize) -> Option<u32> {
+    pub(super) fn u32_at(b: &[u8], o: usize) -> Option<u32> {
         let raw = b.get(o..o + 4)?;
         Some(u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
     }
@@ -107,7 +107,7 @@ mod scale {
         }
     }
 
-    fn iter_chunks(data: &[u8], start: usize, end: usize, mut f: impl FnMut(&[u8; 4], &[u8])) {
+    pub(super) fn iter_chunks(data: &[u8], start: usize, end: usize, mut f: impl FnMut(&[u8; 4], &[u8])) {
         let mut pos = start;
         while pos + 8 <= end {
             let Some(len) = u32_at(data, pos + 4).map(|v| v as usize) else {
@@ -319,10 +319,12 @@ fn state_path() -> PathBuf {
     app_data_dir().join("state.json")
 }
 
+#[cfg(windows)]
 fn files_dir() -> PathBuf {
     app_data_dir().join("files")
 }
 
+#[cfg(windows)]
 fn skin_files_dir(skin: &str) -> PathBuf {
     files_dir().join(skin)
 }
@@ -342,11 +344,20 @@ struct CursorSizeBackup {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct MacBackupMeta {
+    file: String,
+    scale: f32,
+    entries: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct CursorSkinState {
     active: Option<String>,
     backup: Option<HashMap<String, Option<String>>>,
     size: Option<u16>,
     size_backup: Option<CursorSizeBackup>,
+    #[serde(default)]
+    mac_backup: Option<MacBackupMeta>,
 }
 
 fn load_state() -> CursorSkinState {
@@ -367,9 +378,9 @@ fn save_state(state: &CursorSkinState) -> Result<(), String> {
 pub fn cursor_skin_status() -> CursorSkinStatus {
     let state = load_state();
     CursorSkinStatus {
-        supported: cfg!(windows),
+        supported: cfg!(windows) || cfg!(target_os = "macos"),
         active: state.active,
-        has_backup: state.backup.is_some(),
+        has_backup: state.backup.is_some() || state.mac_backup.is_some(),
         size: state.size.map(normalize_size).unwrap_or(DEFAULT_SIZE),
     }
 }
@@ -701,19 +712,979 @@ mod win {
     }
 }
 
+/// macOS 系统光标适配：复用内置 CUR/ANI 帧，经 CoreGraphics 注册到 WindowServer 全局光标表。
+/// CGS 私有符号通过 dlsym 动态解析，避免直接链接导致系统版本差异时启动失败。
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::*;
+    use std::ffi::{c_char, c_void, CString};
+    use std::ptr;
+    use std::sync::OnceLock;
+
+    /// kCGBitmapByteOrder32Little (0x2000) | kCGImageAlphaPremultipliedFirst (0x2)，内存字节序 BGRA。
+    /// 之前写成 0x8001 会被 CoreGraphics 当成大端 RGBA 解读，红蓝通道互换（奶龙变蓝）；
+    /// 写成 0x2001 则会被当成 ABGR，同样错位。
+    const BGRA_PRE_MUL_LAST: u32 = 0x2002;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct CGSize {
+        width: f64,
+        height: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct CGRect {
+        origin: CGPoint,
+        size: CGSize,
+    }
+
+    type CGSConnectionID = i32;
+    type CGError = i32;
+    type Ref = *mut c_void;
+    type CFArrayRef = *const c_void;
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGColorSpaceCreateDeviceRGB() -> Ref;
+        fn CGColorSpaceRelease(cs: Ref);
+        fn CGBitmapContextCreate(
+            data: *mut c_void,
+            width: usize,
+            height: usize,
+            bits_per_component: usize,
+            bytes_per_row: usize,
+            cs: Ref,
+            bitmap_info: u32,
+        ) -> Ref;
+        fn CGContextDrawImage(ctx: Ref, rect: CGRect, image: Ref);
+        fn CGContextRelease(ctx: Ref);
+        fn CGDataProviderCreateWithData(
+            info: *mut c_void,
+            data: *const c_void,
+            size: usize,
+            release: Option<unsafe extern "C" fn(*mut c_void, *const c_void, usize)>,
+        ) -> Ref;
+        fn CGDataProviderRelease(provider: Ref);
+        fn CGImageCreate(
+            width: usize,
+            height: usize,
+            bits_per_component: usize,
+            bits_per_pixel: usize,
+            bytes_per_row: usize,
+            cs: Ref,
+            bitmap_info: u32,
+            provider: Ref,
+            decode: *const f64,
+            should_interpolate: bool,
+            intent: u32,
+        ) -> Ref;
+        fn CGImageRelease(image: Ref);
+        fn CGImageGetWidth(image: Ref) -> usize;
+        fn CGImageGetHeight(image: Ref) -> usize;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        static kCFTypeArrayCallBacks: c_void;
+        fn CFArrayCreate(
+            allocator: *const c_void,
+            values: *const *const c_void,
+            count: isize,
+            callbacks: *const c_void,
+        ) -> CFArrayRef;
+        fn CFArrayGetCount(array: CFArrayRef) -> isize;
+        fn CFArrayGetValueAtIndex(array: CFArrayRef, index: isize) -> *const c_void;
+        fn CFRelease(obj: *const c_void);
+    }
+
+    #[link(name = "dl")]
+    extern "C" {
+        fn dlopen(path: *const c_char, mode: i32) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    }
+
+    type FnMainConnectionID = unsafe extern "C" fn() -> CGSConnectionID;
+    type FnCopyRegisteredCursorImages = unsafe extern "C" fn(
+        CGSConnectionID,
+        *mut c_char,
+        *mut CGSize,
+        *mut CGPoint,
+        *mut usize,
+        *mut f64,
+        *mut CFArrayRef,
+    ) -> CGError;
+    type FnRegisterCursorWithImages = unsafe extern "C" fn(
+        CGSConnectionID,
+        *mut c_char,
+        bool,
+        bool,
+        CGSize,
+        CGPoint,
+        usize,
+        f64,
+        CFArrayRef,
+        *mut i32,
+    ) -> CGError;
+    type FnRemoveRegisteredCursor =
+        unsafe extern "C" fn(CGSConnectionID, *mut c_char, bool) -> CGError;
+    type FnGetCursorScale = unsafe extern "C" fn(CGSConnectionID, *mut f32) -> CGError;
+    type FnSetCursorScale = unsafe extern "C" fn(CGSConnectionID, f32) -> CGError;
+    type FnSetDockCursorOverride = unsafe extern "C" fn(CGSConnectionID, bool);
+    type FnCursorNameForSystemCursor = unsafe extern "C" fn(i32) -> *const c_char;
+    type FnSetRegisteredCursor =
+        unsafe extern "C" fn(CGSConnectionID, *mut c_char, *mut i32) -> CGError;
+    type FnSetSystemDefinedCursor = unsafe extern "C" fn(CGSConnectionID, i32) -> CGError;
+
+    struct Cgs {
+        main_connection_id: FnMainConnectionID,
+        copy_registered_cursor_images: FnCopyRegisteredCursorImages,
+        register_cursor_with_images: FnRegisterCursorWithImages,
+        remove_registered_cursor: FnRemoveRegisteredCursor,
+        get_cursor_scale: FnGetCursorScale,
+        set_cursor_scale: FnSetCursorScale,
+        set_dock_cursor_override: FnSetDockCursorOverride,
+        cursor_name_for_system_cursor: FnCursorNameForSystemCursor,
+        set_registered_cursor: FnSetRegisteredCursor,
+        set_system_defined_cursor: FnSetSystemDefinedCursor,
+    }
+
+    fn cgs() -> Result<&'static Cgs, String> {
+        static CGS: OnceLock<Result<Cgs, String>> = OnceLock::new();
+        CGS.get_or_init(|| {
+            let path = CString::new(
+                "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
+            )
+            .map_err(|_| "无效的 CoreGraphics 路径".to_string())?;
+            let handle = unsafe { dlopen(path.as_ptr(), 0x2) };
+            if handle.is_null() {
+                return Err("无法加载 CoreGraphics 框架".into());
+            }
+            let lookup = |name: &str| -> Result<*mut c_void, String> {
+                let sym = CString::new(name).map_err(|_| "无效的符号名".to_string())?;
+                let addr = unsafe { dlsym(handle, sym.as_ptr()) };
+                if addr.is_null() {
+                    Err(format!("当前 macOS 缺少系统光标接口 {name}"))
+                } else {
+                    Ok(addr)
+                }
+            };
+            // 这些是 CoreGraphics 转发自 SkyLight 的私有符号，在 macOS 10.8+ 长期保持稳定。
+            unsafe {
+                Ok(Cgs {
+                    main_connection_id: std::mem::transmute(lookup("CGSMainConnectionID")?),
+                    copy_registered_cursor_images: std::mem::transmute(
+                        lookup("CGSCopyRegisteredCursorImages")?,
+                    ),
+                    register_cursor_with_images: std::mem::transmute(
+                        lookup("CGSRegisterCursorWithImages")?,
+                    ),
+                    remove_registered_cursor: std::mem::transmute(
+                        lookup("CGSRemoveRegisteredCursor")?,
+                    ),
+                    get_cursor_scale: std::mem::transmute(lookup("CGSGetCursorScale")?),
+                    set_cursor_scale: std::mem::transmute(lookup("CGSSetCursorScale")?),
+                    set_dock_cursor_override: std::mem::transmute(
+                        lookup("CGSSetDockCursorOverride")?,
+                    ),
+                    cursor_name_for_system_cursor: std::mem::transmute(
+                        lookup("CGSCursorNameForSystemCursor")?,
+                    ),
+                    set_registered_cursor: std::mem::transmute(
+                        lookup("CGSSetRegisteredCursor")?,
+                    ),
+                    set_system_defined_cursor: std::mem::transmute(
+                        lookup("CGSSetSystemDefinedCursor")?,
+                    ),
+                })
+            }
+        })
+        .as_ref()
+        .map_err(|e| e.clone())
+    }
+
+    /// Windows 角色 → macOS 系统光标注册名（含少量高频别名）。
+    const ROLE_MAP: &[(&str, &str)] = &[
+        ("Arrow", "com.apple.coregraphics.Arrow"),
+        ("IBeam", "com.apple.coregraphics.IBeam"),
+        ("Wait", "com.apple.coregraphics.Wait"),
+        ("AppStarting", "com.apple.cursor.4"),
+        ("Help", "com.apple.cursor.40"),
+        ("Crosshair", "com.apple.cursor.7"),
+        ("NWPen", "com.apple.cursor.8"),
+        ("No", "com.apple.cursor.3"),
+        ("SizeNS", "com.apple.cursor.23"),
+        ("SizeWE", "com.apple.cursor.19"),
+        ("SizeNWSE", "com.apple.cursor.34"),
+        ("SizeNESW", "com.apple.cursor.30"),
+        ("SizeAll", "com.apple.cursor.39"),
+        ("UpArrow", "com.apple.cursor.31"),
+        ("Hand", "com.apple.cursor.2"),
+        ("Hand", "com.apple.cursor.13"),
+        ("SizeAll", "com.apple.coregraphics.Move"),
+        ("Arrow", "com.apple.coregraphics.Copy"),
+        ("Arrow", "com.apple.coregraphics.Alias"),
+    ];
+
+    #[derive(Clone)]
+    pub(super) struct ImageData {
+        width: usize,
+        height: usize,
+        /// 顶向下、预乘 alpha 的 BGRA 像素。
+        pixels: Vec<u8>,
+    }
+
+    pub(super) struct CursorFrames {
+        pub(super) width: usize,
+        pub(super) height: usize,
+        pub(super) hotspot: CGPoint,
+        pub(super) frame_count: usize,
+        pub(super) frame_duration: f64,
+        /// 所有帧纵向拼接后的像素缓冲（顶向下 BGRA）。
+        pub(super) pixels: Vec<u8>,
+    }
+
+    #[derive(Clone)]
+    struct BackupEntry {
+        name: String,
+        size: CGSize,
+        hotspot: CGPoint,
+        frame_count: usize,
+        frame_duration: f64,
+        /// 空列表表示该标识原先未注册，还原时直接移除覆盖。
+        reps: Vec<ImageData>,
+    }
+
+    unsafe extern "C" fn release_pixels(info: *mut c_void, _data: *const c_void, _size: usize) {
+        drop(Box::from_raw(info as *mut Vec<u8>));
+    }
+
+    impl ImageData {
+        fn to_cg_image(&self) -> Result<Ref, String> {
+            let boxed = Box::new(self.pixels.clone());
+            let raw = Box::into_raw(boxed);
+            let data = unsafe { (*raw).as_ptr() } as *const c_void;
+            let len = unsafe { (*raw).len() };
+            let provider = unsafe {
+                CGDataProviderCreateWithData(raw as *mut c_void, data, len, Some(release_pixels))
+            };
+            if provider.is_null() {
+                unsafe { drop(Box::from_raw(raw)) };
+                return Err("创建光标数据源失败".into());
+            }
+            let cs = unsafe { CGColorSpaceCreateDeviceRGB() };
+            let image = unsafe {
+                CGImageCreate(
+                    self.width,
+                    self.height,
+                    8,
+                    32,
+                    self.width * 4,
+                    cs,
+                    BGRA_PRE_MUL_LAST,
+                    provider,
+                    ptr::null(),
+                    true,
+                    0,
+                )
+            };
+            unsafe {
+                CGColorSpaceRelease(cs);
+                CGDataProviderRelease(provider);
+            }
+            if image.is_null() {
+                Err("创建 CGImage 失败".into())
+            } else {
+                Ok(image)
+            }
+        }
+
+        fn from_cg_image(image: Ref) -> Option<Self> {
+            let width = unsafe { CGImageGetWidth(image) };
+            let height = unsafe { CGImageGetHeight(image) };
+            if width == 0 || height == 0 || width > 1024 || height > 4096 {
+                return None;
+            }
+            let bytes = width * height * 4;
+            let mut pixels = vec![0u8; bytes];
+            let cs = unsafe { CGColorSpaceCreateDeviceRGB() };
+            let ctx = unsafe {
+                CGBitmapContextCreate(
+                    pixels.as_mut_ptr() as *mut c_void,
+                    width,
+                    height,
+                    8,
+                    width * 4,
+                    cs,
+                    BGRA_PRE_MUL_LAST,
+                )
+            };
+            unsafe { CGColorSpaceRelease(cs) };
+            if ctx.is_null() {
+                return None;
+            }
+            let rect = CGRect {
+                origin: CGPoint { x: 0.0, y: 0.0 },
+                size: CGSize {
+                    width: width as f64,
+                    height: height as f64,
+                },
+            };
+            unsafe {
+                CGContextDrawImage(ctx, rect, image);
+                CGContextRelease(ctx);
+            }
+            Some(Self { width, height, pixels })
+        }
+    }
+
+    impl CursorFrames {
+        pub(super) fn images(&self) -> Vec<ImageData> {
+            let frame_bytes = self.width * self.height * 4;
+            (0..self.frame_count)
+                .map(|i| {
+                    let start = i * frame_bytes;
+                    let end = (start + frame_bytes).min(self.pixels.len());
+                    ImageData {
+                        width: self.width,
+                        height: self.height,
+                        pixels: self.pixels[start..end].to_vec(),
+                    }
+                })
+                .filter(|img| img.pixels.len() == frame_bytes)
+                .collect()
+        }
+    }
+
+    fn dib_to_image(dib: &[u8]) -> Result<ImageData, String> {
+        if dib.len() < 40 || scale::u32_at(dib, 0).ok_or("无效的 DIB 头")? != 40 {
+            return Err("无效的 DIB 头".into());
+        }
+        let width = scale::u32_at(dib, 4).ok_or("无效的 DIB 宽度")? as usize;
+        let height = (scale::u32_at(dib, 8).ok_or("无效的 DIB 高度")? as usize) / 2;
+        if scale::u16_at(dib, 12).ok_or("无效的 DIB 平面数")? != 1
+            || scale::u16_at(dib, 14).ok_or("无效的 DIB 位深")? != 32
+            || scale::u32_at(dib, 16).ok_or("无效的 DIB 压缩格式")? != 0
+        {
+            return Err("光标 DIB 不是 32 位 BGRA".into());
+        }
+        if width == 0 || height == 0 || width > 512 || height > 512 {
+            return Err("光标尺寸异常".into());
+        }
+        let src = dib
+            .get(40..40 + width * height * 4)
+            .ok_or("光标像素数据不完整")?;
+        let mut pixels = vec![0u8; width * height * 4];
+        for y in 0..height {
+            let row = (height - 1 - y) * width * 4;
+            for x in 0..width {
+                let s = row + x * 4;
+                let d = (y * width + x) * 4;
+                let a = src[s + 3] as u32;
+                pixels[d] = (src[s] as u32 * a / 255) as u8;
+                pixels[d + 1] = (src[s + 1] as u32 * a / 255) as u8;
+                pixels[d + 2] = (src[s + 2] as u32 * a / 255) as u8;
+                pixels[d + 3] = a as u8;
+            }
+        }
+        Ok(ImageData { width, height, pixels })
+    }
+
+    pub(super) fn frames_from_cur(cur: &[u8]) -> Result<CursorFrames, String> {
+        if cur.len() < 22 || cur[2] != 2 {
+            return Err("无效的 CUR 指针文件".into());
+        }
+        let hot_x = scale::u16_at(cur, 10).ok_or("无效的 CUR 热点")? as f64;
+        let hot_y = scale::u16_at(cur, 12).ok_or("无效的 CUR 热点")? as f64;
+        let dib_len = scale::u32_at(cur, 14).ok_or("无效的 CUR 图像长度")? as usize;
+        let dib_off = scale::u32_at(cur, 18).ok_or("无效的 CUR 图像偏移")? as usize;
+        let dib = cur
+            .get(dib_off..dib_off + dib_len)
+            .ok_or("CUR 图像偏移越界")?;
+        let img = dib_to_image(dib)?;
+        Ok(CursorFrames {
+            width: img.width,
+            height: img.height,
+            hotspot: CGPoint { x: hot_x, y: hot_y },
+            frame_count: 1,
+            frame_duration: 0.0,
+            pixels: img.pixels,
+        })
+    }
+
+    pub(super) fn frames_from_ani(ani: &[u8]) -> Result<CursorFrames, String> {
+        if ani.len() < 12 || &ani[0..4] != b"RIFF" || &ani[8..12] != b"ACON" {
+            return Err("无效的 ANI 指针文件".into());
+        }
+        let mut jiffies = 0u32;
+        let mut frames = Vec::new();
+        scale::iter_chunks(ani, 12, ani.len(), |id, body| {
+            if id == b"anih" && body.len() >= 32 {
+                jiffies = scale::u32_at(body, 28).unwrap_or(0);
+            } else if id == b"LIST" && body.len() >= 4 && &body[..4] == b"fram" {
+                scale::iter_chunks(body, 4, body.len(), |sub, frame| {
+                    if sub == b"icon" {
+                        if let Ok(parsed) = frames_from_cur(frame) {
+                            frames.push(parsed);
+                        }
+                    }
+                });
+            }
+        });
+        let first = frames.first().ok_or("ANI 没有可用帧")?;
+        let frame_bytes = first.width * first.height * 4;
+        let mut pixels = Vec::with_capacity(frame_bytes * frames.len());
+        for frame in &frames {
+            if frame.width != first.width || frame.height != first.height {
+                continue;
+            }
+            pixels.extend_from_slice(&frame.pixels);
+        }
+        let frame_count = (pixels.len() / frame_bytes.max(1)).min(24);
+        if frame_count == 0 {
+            return Err("ANI 帧尺寸不一致".into());
+        }
+        pixels.truncate(frame_count * frame_bytes);
+        let frame_duration = if jiffies > 0 {
+            (jiffies as f64 / 60.0).clamp(0.02, 0.5)
+        } else {
+            0.08
+        };
+        Ok(CursorFrames {
+            width: first.width,
+            height: first.height,
+            hotspot: first.hotspot,
+            frame_count,
+            frame_duration,
+            pixels,
+        })
+    }
+
+    fn register_cursor(
+        cgs: &Cgs,
+        cid: CGSConnectionID,
+        name: &str,
+        size: CGSize,
+        hotspot: CGPoint,
+        frame_count: usize,
+        frame_duration: f64,
+        images: &[ImageData],
+    ) -> Result<(), String> {
+        if images.is_empty() || frame_count == 0 {
+            return Err("没有可注册的光标图像".into());
+        }
+        let c_name = CString::new(name).map_err(|_| "无效的光标标识".to_string())?;
+        let mut cg_images = Vec::with_capacity(images.len());
+        for img in images {
+            cg_images.push(img.to_cg_image()?);
+        }
+        let values: Vec<*const c_void> = cg_images.iter().map(|p| *p as *const c_void).collect();
+        let array = unsafe {
+            CFArrayCreate(
+                ptr::null(),
+                values.as_ptr(),
+                values.len() as isize,
+                &kCFTypeArrayCallBacks,
+            )
+        };
+        let result = if array.is_null() {
+            Err("创建光标图像数组失败".into())
+        } else {
+            let mut seed = 0i32;
+            let err = unsafe {
+                (cgs.register_cursor_with_images)(
+                    cid,
+                    c_name.as_ptr() as *mut c_char,
+                    true,
+                    true,
+                    size,
+                    hotspot,
+                    frame_count,
+                    frame_duration,
+                    array,
+                    &mut seed,
+                )
+            };
+            if err == 0 {
+                // 注册后显式设为当前光标，确保 WindowServer 立即采用新图像。
+                let _ = unsafe {
+                    (cgs.set_registered_cursor)(cid, c_name.as_ptr() as *mut c_char, &mut seed)
+                };
+                Ok(())
+            } else {
+                Err(format!("注册光标 {name} 失败（错误码 {err}）"))
+            }
+        };
+        if !array.is_null() {
+            unsafe { CFRelease(array) };
+        }
+        for img in cg_images {
+            unsafe { CGImageRelease(img) };
+        }
+        result
+    }
+
+    /// 微调一次光标缩放再恢复，并重新选中系统箭头，迫使 WindowServer 重绘当前指针。
+    fn refresh(cgs: &Cgs, cid: CGSConnectionID) {
+        let mut scale = 1.0f32;
+        let _ = unsafe { (cgs.get_cursor_scale)(cid, &mut scale) };
+        unsafe {
+            let _ = (cgs.set_cursor_scale)(cid, scale + 0.1);
+            let _ = (cgs.set_cursor_scale)(cid, scale);
+            let _ = (cgs.set_system_defined_cursor)(cid, 0);
+        }
+    }
+
+    /// macOS 新版（如 Sequoia/Tahoe）会为 Arrow/IBeam 增加 `com.apple.coregraphics.ArrowS`、
+    /// `IBeamS` 等系统定义别名，浏览器还会请求 `com.apple.cursor.0/.1`；只覆盖旧名字
+    /// 会在离开应用窗口后回落到系统默认光标。
+    fn discovered_synonyms(cgs: &Cgs) -> (Vec<String>, Vec<String>) {
+        let mut arrows: Vec<String> = [
+            "com.apple.coregraphics.Arrow",
+            "com.apple.coregraphics.ArrowS",
+            "com.apple.coregraphics.ArrowCtx",
+            "com.apple.cursor.0",
+        ]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+        let mut ibeams: Vec<String> = [
+            "com.apple.coregraphics.IBeam",
+            "com.apple.coregraphics.IBeamS",
+            "com.apple.coregraphics.IBeamXOR",
+            "com.apple.cursor.1",
+        ]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+        for id in 0..128 {
+            let ptr = unsafe { (cgs.cursor_name_for_system_cursor)(id) };
+            if ptr.is_null() {
+                continue;
+            }
+            let Ok(name) = unsafe { std::ffi::CStr::from_ptr(ptr) }.to_str() else {
+                continue;
+            };
+            let lower = name.to_ascii_lowercase();
+            if lower.contains("arrow") && !arrows.iter().any(|s| s == name) {
+                arrows.push(name.to_string());
+            }
+            if lower.contains("ibeam") && !ibeams.iter().any(|s| s == name) {
+                ibeams.push(name.to_string());
+            }
+        }
+        (arrows, ibeams)
+    }
+
+    fn capture_backup(
+        cgs: &Cgs,
+        cid: CGSConnectionID,
+        targets: &[String],
+    ) -> Vec<BackupEntry> {
+        let mut entries = Vec::new();
+        for ident in targets {
+            if entries.iter().any(|e: &BackupEntry| &e.name == ident) {
+                continue;
+            }
+            let c_name = match CString::new(ident.as_str()) {
+                Ok(s) => s,
+                Err(_) => continue,
+            };
+            let mut size = CGSize::default();
+            let mut hotspot = CGPoint::default();
+            let mut frame_count = 0usize;
+            let mut frame_duration = 0.0f64;
+            let mut arr: CFArrayRef = ptr::null();
+            let err = unsafe {
+                (cgs.copy_registered_cursor_images)(
+                    cid,
+                    c_name.as_ptr() as *mut c_char,
+                    &mut size,
+                    &mut hotspot,
+                    &mut frame_count,
+                    &mut frame_duration,
+                    &mut arr,
+                )
+            };
+            // WindowServer 最多接受 24 帧动画光标（系统原版 Wait 为 30 帧），
+            // 备份与还原时统一裁剪到前 24 帧，避免还原时被拒绝。
+            let original_frames = frame_count.max(1);
+            let keep_frames = original_frames.min(24);
+            let mut reps = Vec::new();
+            if err == 0 && !arr.is_null() {
+                let count = unsafe { CFArrayGetCount(arr) };
+                for i in 0..count {
+                    let img = unsafe { CFArrayGetValueAtIndex(arr, i) as Ref };
+                    if let Some(mut data) = ImageData::from_cg_image(img) {
+                        let frame_height = data.height / original_frames;
+                        if keep_frames < original_frames
+                            && frame_height > 0
+                            && data.height == frame_height * original_frames
+                        {
+                            let keep_bytes = frame_height * keep_frames * data.width * 4;
+                            data.pixels.truncate(keep_bytes);
+                            data.height = frame_height * keep_frames;
+                        }
+                        reps.push(data);
+                    }
+                }
+                unsafe { CFRelease(arr) };
+            }
+            entries.push(BackupEntry {
+                name: ident.clone(),
+                size,
+                hotspot,
+                frame_count: keep_frames,
+                frame_duration: if frame_duration > 0.0 { frame_duration } else { 0.08 },
+                reps,
+            });
+        }
+        entries
+    }
+
+    /// 备份格式版本：v2 起图像像素统一为顶向下 BGRA；v1 是旧构建按大端 RGBA 写入的，
+    /// 读取时需要把红蓝通道换回来。
+    const BACKUP_VERSION: u32 = 2;
+
+    fn write_backup(meta: &MacBackupMeta, entries: &[BackupEntry]) -> Result<(), String> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"KSMB");
+        out.extend_from_slice(&BACKUP_VERSION.to_le_bytes());
+        out.extend_from_slice(&meta.scale.to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        for entry in entries {
+            let name = entry.name.as_bytes();
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(name);
+            out.extend_from_slice(&entry.size.width.to_le_bytes());
+            out.extend_from_slice(&entry.size.height.to_le_bytes());
+            out.extend_from_slice(&entry.hotspot.x.to_le_bytes());
+            out.extend_from_slice(&entry.hotspot.y.to_le_bytes());
+            out.extend_from_slice(&(entry.frame_count as u64).to_le_bytes());
+            out.extend_from_slice(&entry.frame_duration.to_le_bytes());
+            out.extend_from_slice(&(entry.reps.len() as u32).to_le_bytes());
+            for rep in &entry.reps {
+                out.extend_from_slice(&(rep.width as u32).to_le_bytes());
+                out.extend_from_slice(&(rep.height as u32).to_le_bytes());
+                out.extend_from_slice(&(rep.pixels.len() as u32).to_le_bytes());
+                out.extend_from_slice(&rep.pixels);
+            }
+        }
+        let path = app_data_dir().join(&meta.file);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        fs::write(path, out).map_err(|e| e.to_string())
+    }
+
+    fn read_backup(meta: &MacBackupMeta) -> Result<Vec<BackupEntry>, String> {
+        let raw = fs::read(app_data_dir().join(&meta.file)).map_err(|e| e.to_string())?;
+        let mut r = Reader { data: &raw, pos: 0 };
+        if r.take(4)? != b"KSMB" {
+            return Err("系统指针备份格式无效".into());
+        }
+        let version = r.u32()?;
+        if version != 1 && version != BACKUP_VERSION {
+            return Err("系统指针备份格式无效".into());
+        }
+        let _scale = r.f32()?;
+        let count = r.u32()? as usize;
+        let mut entries = Vec::with_capacity(count.min(256));
+        for _ in 0..count {
+            let name_len = r.u16()? as usize;
+            let name = String::from_utf8(r.take(name_len)?.to_vec())
+                .map_err(|_| "系统指针备份名称无效".to_string())?;
+            let size = CGSize {
+                width: r.f64()?,
+                height: r.f64()?,
+            };
+            let hotspot = CGPoint {
+                x: r.f64()?,
+                y: r.f64()?,
+            };
+            let frame_count = r.u64()? as usize;
+            let frame_duration = r.f64()?;
+            let reps_count = r.u32()? as usize;
+            let mut reps = Vec::with_capacity(reps_count.min(64));
+            for _ in 0..reps_count {
+                let width = r.u32()? as usize;
+                let height = r.u32()? as usize;
+                let len = r.u32()? as usize;
+                if width > 1024 || height > 4096 || len > width * height * 4 {
+                    return Err("系统指针备份图像异常".into());
+                }
+                let mut pixels = r.take(len)?.to_vec();
+                if version == 1 {
+                    for px in pixels.chunks_exact_mut(4) {
+                        px.swap(0, 2);
+                    }
+                }
+                reps.push(ImageData {
+                    width,
+                    height,
+                    pixels,
+                });
+            }
+            entries.push(BackupEntry {
+                name,
+                size,
+                hotspot,
+                frame_count,
+                frame_duration,
+                reps,
+            });
+        }
+        Ok(entries)
+    }
+
+    struct Reader<'a> {
+        data: &'a [u8],
+        pos: usize,
+    }
+
+    impl<'a> Reader<'a> {
+        fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
+            let end = self.pos.checked_add(n).ok_or("备份数据越界")?;
+            let slice = self.data.get(self.pos..end).ok_or("系统指针备份不完整")?;
+            self.pos = end;
+            Ok(slice)
+        }
+        fn u16(&mut self) -> Result<u16, String> {
+            Ok(u16::from_le_bytes(self.take(2)?.try_into().unwrap()))
+        }
+        fn u32(&mut self) -> Result<u32, String> {
+            Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        }
+        fn u64(&mut self) -> Result<u64, String> {
+            Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        }
+        fn f32(&mut self) -> Result<f32, String> {
+            Ok(f32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        }
+        fn f64(&mut self) -> Result<f64, String> {
+            Ok(f64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        }
+    }
+
+    pub fn apply(skin: &str, size: u16) -> Result<(), String> {
+        let assets = assets_for(skin).ok_or_else(|| "未知的光标皮肤".to_string())?;
+        let size = normalize_size(size);
+        let cgs = cgs()?;
+        let cid = unsafe { (cgs.main_connection_id)() };
+        if cid == 0 {
+            return Err("无法连接系统光标服务".into());
+        }
+
+        let (arrows, ibeams) = discovered_synonyms(cgs);
+        let mut targets: Vec<String> = ROLE_MAP.iter().map(|(_, ident)| (*ident).to_string()).collect();
+        targets.extend(arrows.iter().cloned());
+        targets.extend(ibeams.iter().cloned());
+
+        let mut state = load_state();
+        let mut orig_scale = 1.0f32;
+        let _ = unsafe { (cgs.get_cursor_scale)(cid, &mut orig_scale) };
+        match state.mac_backup.clone() {
+            Some(meta) => {
+                // 旧备份可能没有覆盖新增别名（如 Tahoe 的 ArrowS / IBeamS），
+                // 补齐缺失项，避免还原后这些名字仍残留自定义光标。
+                if let Ok(mut entries) = read_backup(&meta) {
+                    let missing: Vec<String> = targets
+                        .iter()
+                        .filter(|t| !entries.iter().any(|e| &e.name == *t))
+                        .cloned()
+                        .collect();
+                    if !missing.is_empty() {
+                        let mut captured = capture_backup(cgs, cid, &missing);
+                        // 若旧备份缺少 ArrowS/IBeamS 等别名，而此时注册表里这些名字已被
+                        // 旧版应用覆盖成自定义图，不能直接当成系统原图备份，改从对应的
+                        // 基础条目（Arrow/IBeam）复制原图。
+                        for entry in &mut captured {
+                            let base_name = match entry.name.as_str() {
+                                "com.apple.coregraphics.ArrowS" | "com.apple.cursor.0" => {
+                                    Some("com.apple.coregraphics.Arrow")
+                                }
+                                "com.apple.coregraphics.IBeamS" | "com.apple.cursor.1" => {
+                                    Some("com.apple.coregraphics.IBeam")
+                                }
+                                _ => None,
+                            };
+                            if let Some(base_name) = base_name {
+                                if let Some(base) =
+                                    entries.iter().find(|e| e.name == base_name && !e.reps.is_empty())
+                                {
+                                    *entry = BackupEntry {
+                                        name: entry.name.clone(),
+                                        ..base.clone()
+                                    };
+                                }
+                            }
+                        }
+                        entries.extend(captured);
+                        let new_meta = MacBackupMeta {
+                            entries: entries.len(),
+                            ..meta
+                        };
+                        write_backup(&new_meta, &entries)?;
+                        state.mac_backup = Some(new_meta);
+                    }
+                }
+            }
+            None => {
+                let entries = capture_backup(cgs, cid, &targets);
+                let meta = MacBackupMeta {
+                    file: "mac-backup.bin".into(),
+                    scale: orig_scale,
+                    entries: entries.len(),
+                };
+                write_backup(&meta, &entries)?;
+                state.mac_backup = Some(meta);
+            }
+        }
+
+        let mut frames_by_role: HashMap<&str, CursorFrames> = HashMap::new();
+        for (role, file_name, bytes) in assets {
+            let raw = scale::unpack(bytes)?;
+            let scaled = if file_name.ends_with(".ani") {
+                scale::ani(&raw, size)?
+            } else {
+                scale::cur(&raw, size)?
+            };
+            let frames = if file_name.ends_with(".ani") {
+                frames_from_ani(&scaled)?
+            } else {
+                frames_from_cur(&scaled)?
+            };
+            frames_by_role.insert(*role, frames);
+        }
+
+        let mut plan: Vec<(String, &CursorFrames)> = Vec::new();
+        for (role, ident) in ROLE_MAP {
+            if let Some(frames) = frames_by_role.get(*role) {
+                plan.push(((*ident).to_string(), frames));
+            }
+        }
+        for alias in &arrows {
+            if !plan.iter().any(|(name, _)| name == alias) {
+                if let Some(frames) = frames_by_role.get("Arrow") {
+                    plan.push((alias.clone(), frames));
+                }
+            }
+        }
+        for alias in &ibeams {
+            if !plan.iter().any(|(name, _)| name == alias) {
+                if let Some(frames) = frames_by_role.get("IBeam") {
+                    plan.push((alias.clone(), frames));
+                }
+            }
+        }
+
+        let mut ok = 0usize;
+        let mut last_err = None;
+        for (ident, frames) in &plan {
+            let images = frames.images();
+            let size_arg = CGSize {
+                width: frames.width as f64,
+                height: frames.height as f64,
+            };
+            match register_cursor(
+                cgs,
+                cid,
+                ident,
+                size_arg,
+                frames.hotspot,
+                frames.frame_count,
+                frames.frame_duration,
+                &images,
+            ) {
+                Ok(()) => ok += 1,
+                Err(e) => last_err = Some(e),
+            }
+        }
+        if ok == 0 {
+            return Err(last_err.unwrap_or_else(|| "系统光标注册失败".into()));
+        }
+        // 开启本连接的光标覆盖，否则鼠标离开应用窗口（进入 Dock/其他窗口）时
+        // WindowServer 会让 Dock 把指针强制改回系统默认。
+        unsafe { (cgs.set_dock_cursor_override)(cid, true) };
+        refresh(cgs, cid);
+        state.active = Some(skin.to_string());
+        state.size = Some(size);
+        save_state(&state)?;
+        Ok(())
+    }
+
+    pub fn restore() -> Result<(), String> {
+        let mut state = load_state();
+        let Some(meta) = state.mac_backup.clone() else {
+            return Ok(());
+        };
+        let entries = read_backup(&meta)?;
+        let cgs = cgs()?;
+        let cid = unsafe { (cgs.main_connection_id)() };
+        let mut errors = Vec::new();
+        for entry in &entries {
+            if entry.reps.is_empty() {
+                // 原先未注册的名称只需尽力移除覆盖；系统定义光标可能拒绝 remove，不视为失败。
+                if let Ok(c_name) = CString::new(entry.name.as_str()) {
+                    let _ = unsafe {
+                        (cgs.remove_registered_cursor)(cid, c_name.as_ptr() as *mut c_char, false)
+                    };
+                }
+                continue;
+            }
+            if let Err(e) = register_cursor(
+                cgs,
+                cid,
+                &entry.name,
+                entry.size,
+                entry.hotspot,
+                entry.frame_count,
+                entry.frame_duration,
+                &entry.reps,
+            ) {
+                errors.push(e);
+            }
+        }
+        let _ = unsafe { (cgs.set_cursor_scale)(cid, meta.scale) };
+        unsafe { (cgs.set_dock_cursor_override)(cid, false) };
+        refresh(cgs, cid);
+        if !errors.is_empty() {
+            return Err(format!("部分系统指针还原失败：{}", errors.join("；")));
+        }
+        state.mac_backup = None;
+        state.active = None;
+        state.size = None;
+        save_state(&state)?;
+        let _ = fs::remove_file(app_data_dir().join(&meta.file));
+        Ok(())
+    }
+}
+
 #[tauri::command]
 pub fn cursor_skin_apply(skin: String, size: Option<u16>) -> Result<(), String> {
+    let size = size.map(normalize_size).unwrap_or_else(|| {
+        load_state().size.map(normalize_size).unwrap_or(DEFAULT_SIZE)
+    });
     #[cfg(windows)]
     {
-        let size = size.map(normalize_size).unwrap_or_else(|| {
-            load_state().size.map(normalize_size).unwrap_or(DEFAULT_SIZE)
-        });
         win::apply(&skin, size)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        mac::apply(&skin, size)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = (skin, size);
-        Err("系统鼠标指针皮肤目前仅支持 Windows。".into())
+        Err("当前系统暂不支持鼠标指针皮肤。".into())
     }
 }
 
@@ -723,9 +1694,13 @@ pub fn cursor_skin_restore() -> Result<(), String> {
     {
         win::restore()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        Err("系统鼠标指针皮肤目前仅支持 Windows。".into())
+        mac::restore()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Err("当前系统暂不支持鼠标指针皮肤。".into())
     }
 }
 
@@ -808,4 +1783,33 @@ mod tests {
             }
         }
     }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_frames_decode_all_skins() {
+        use super::mac::{frames_from_ani, frames_from_cur};
+        for skin in [
+            "gongsun-li", "nailong", "nailong-2d", "dongfang-yao", "sang-qi", "wang-zhaojun", "da-qiao", "doria",
+            "feng-baobao-pixel", "feng-baobao", "zhang-chulan", "wang-ye", "zhuge-qing",
+            "xia-he", "xue-fan", "zhang-zhiwei",
+        ] {
+            for (role, file_name, raw) in assets_for(skin).unwrap() {
+                let unpacked = scale::unpack(raw).unwrap();
+                let frames = if file_name.ends_with(".ani") {
+                    let scaled = scale::ani(&unpacked, 96).unwrap();
+                    frames_from_ani(&scaled).unwrap()
+                } else {
+                    let scaled = scale::cur(&unpacked, 96).unwrap();
+                    frames_from_cur(&scaled).unwrap()
+                };
+                assert_eq!(frames.width, 96, "{skin} {role} width");
+                assert_eq!(frames.height, 96, "{skin} {role} height");
+                assert!(frames.frame_count >= 1 && frames.frame_count <= 24);
+                assert_eq!(frames.pixels.len(), 96 * 96 * 4 * frames.frame_count);
+                assert_eq!(frames.images().len(), frames.frame_count);
+            }
+        }
+    }
 }
+
+
