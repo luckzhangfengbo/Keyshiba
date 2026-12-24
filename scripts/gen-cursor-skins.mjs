@@ -14,7 +14,14 @@ const root = path.resolve(__dirname, '..');
 const require = createRequire(import.meta.url);
 const { sharp } = require('../.codebuddy/skills/yt-cursor-skin/scripts/runtime.cjs');
 
-const SIZES = [32, 48, 64, 96, 128];
+// Rust 端运行时只取最大尺寸档再重采样到用户选择的 32–128 px，因此静态 CUR 只保留 128 一档
+const SIZES = [128];
+const ANIM_FRAMES = 8;
+// 界面指针详情只展示这 12 个状态，其余 3 个状态仍会生成进系统指针套装，但不额外做预览图
+const PREVIEW_ICONS = new Set([
+  'Arrow', 'Help', 'AppStarting', 'Wait', 'Crosshair', 'IBeam',
+  'NWPen', 'Hand', 'No', 'SizeNS', 'SizeWE', 'SizeAll',
+]);
 const C = 256; // 设计画布坐标
 const RENDER_SCALE = 2; // 2 倍超采样光栅化，保证 128 px 档边缘锐利
 
@@ -730,7 +737,7 @@ function packSkin(rustDir, packDir) {
   for (const name of fs.readdirSync(rustDir)) {
     const src = path.join(rustDir, name);
     if (!fs.statSync(src).isFile()) continue;
-    const packed = zlib.deflateSync(fs.readFileSync(src), { level: 9 });
+    const packed = zlib.deflateSync(fs.readFileSync(src), { level: 9, memLevel: 9 });
     fs.writeFileSync(path.join(packDir, `${name}.z`), packed);
   }
 }
@@ -758,28 +765,29 @@ async function main() {
     const animated = new Set(['Help', 'AppStarting', 'Wait', 'Crosshair']);
     for (const icon of Object.keys(ICONS)) {
       const staticSvg = svgWrap(buildSVG(char, icon, null));
-      const staticPng = await sharp(staticSvg).png().toBuffer();
-      fs.writeFileSync(path.join(pubDir, `${icon}.png`), staticPng);
+      if (PREVIEW_ICONS.has(icon)) {
+        const preview = await sharp(Buffer.from(staticSvg))
+          .resize(128, 128, { fit: 'contain', background: '#00000000' })
+          .webp({ quality: 86, effort: 6 })
+          .toBuffer();
+        fs.writeFileSync(path.join(pubDir, `${icon}.webp`), preview);
+      }
 
       if (animated.has(icon)) {
-        const frameCount = 12;
         const frames = [];
-        for (let f = 0; f < frameCount; f++) {
-          const fsvg = svgWrap(buildSVG(char, icon, f / frameCount));
+        for (let f = 0; f < ANIM_FRAMES; f++) {
+          const fsvg = svgWrap(buildSVG(char, icon, f / ANIM_FRAMES));
           const fpng = await sharp(fsvg).png().toBuffer();
           const cur = await curFile(fpng, ICONS[icon].hot, [128]);
           frames.push(cur);
         }
         fs.writeFileSync(path.join(rustDir, `${icon}.ani`), ani(frames, 8));
       } else {
+        const staticPng = await sharp(staticSvg).png().toBuffer();
         const cur = await curFile(staticPng, ICONS[icon].hot);
         fs.writeFileSync(path.join(rustDir, `${icon}.cur`), cur);
       }
     }
-    fs.writeFileSync(
-      path.join(pubDir, 'manifest.json'),
-      JSON.stringify({ id: char.id, name: char.name, icons: Object.keys(ICONS) }, null, 2),
-    );
     packSkin(rustDir, path.join(outPacked, char.id));
     console.log('  ok', fs.readdirSync(rustDir).length, '个指针文件');
   }

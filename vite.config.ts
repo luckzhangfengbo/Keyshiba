@@ -29,6 +29,27 @@ function copyCommunityAssets(): Plugin {
       // public/manual（工坊图文手册约 8 MB）只被 workshop.html 使用，而工坊已改为网页版，
       // 桌面版入口只有 main / menu / obs / cursor-overlay，这里把它从桌面版产物里移除。
       fs.rmSync(path.resolve(__dirname, 'dist/manual'), { recursive: true, force: true });
+
+      // 光标宠物只用 WebP 素材：公孙离的 idle/sleep，奶龙 3D 的 idle/walk/sleep 帧。
+      // 原始 PNG 与其未用帧保留在 public/ 里，但不带进安装包。
+      const cursorPetKeep = new Map<string, Set<string>>([
+        ['dist/cursor-pets/gongsun-li', new Set(['idle.webp', 'sleep.webp'])],
+        [
+          'dist/cursor-pets/nailong-3d/frames',
+          new Set([
+            ...Array.from({ length: 6 }, (_, i) => `idle-${String(i).padStart(2, '0')}.webp`),
+            ...Array.from({ length: 8 }, (_, i) => `walk-${String(i).padStart(2, '0')}.webp`),
+            ...Array.from({ length: 6 }, (_, i) => `sleep-${String(i).padStart(2, '0')}.webp`),
+          ]),
+        ],
+      ]);
+      for (const [rel, keep] of cursorPetKeep) {
+        const dir = path.resolve(__dirname, rel);
+        if (!fs.existsSync(dir)) continue;
+        for (const name of fs.readdirSync(dir)) {
+          if (!keep.has(name)) fs.rmSync(path.join(dir, name), { force: true });
+        }
+      }
     },
   };
 }

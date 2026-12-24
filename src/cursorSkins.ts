@@ -63,7 +63,7 @@ export const CURSOR_SKINS: CursorSkin[] = [
 ];
 
 export function skinIconSrc(skinId: string, file: string): string {
-  return `/cursor-skins/${skinId}/${file}.png`;
+  return `/cursor-skins/${skinId}/${file}.webp`;
 }
 
 export function findSkin(id: string): CursorSkin | undefined {

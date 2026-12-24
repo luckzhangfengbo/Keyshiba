@@ -67,7 +67,7 @@ export const DEFAULT_CURSOR_CONFIG: CursorPetConfig = {
 };
 
 const seq = (prefix: string, count: number): string[] =>
-  Array.from({ length: count }, (_, i) => `${prefix}-${String(i).padStart(2, '0')}.png`);
+  Array.from({ length: count }, (_, i) => `${prefix}-${String(i).padStart(2, '0')}.webp`);
 
 export const CURSOR_CHARACTERS: CursorCharacter[] = [
   {
@@ -79,7 +79,7 @@ export const CURSOR_CHARACTERS: CursorCharacter[] = [
     hair: '#E8AE37',
     kind: 'frames',
     basePath: '/cursor-pets/nailong-3d/frames',
-    preview: 'idle-00.png',
+    preview: 'idle-00.webp',
     baseSize: 120,
     fps: 8,
     frames: {
@@ -97,12 +97,12 @@ export const CURSOR_CHARACTERS: CursorCharacter[] = [
     hair: '#26242B',
     kind: 'states',
     basePath: '/cursor-pets/gongsun-li',
-    preview: 'idle.png',
+    preview: 'idle.webp',
     baseSize: 128,
     states: {
-      idle: 'idle.png',
-      walk: 'idle.png',
-      sleep: 'sleep.png',
+      idle: 'idle.webp',
+      walk: 'idle.webp',
+      sleep: 'sleep.webp',
     },
   },
   {
