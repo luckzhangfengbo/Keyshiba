@@ -44,6 +44,10 @@ define_skin_assets!(SKIN_SANG_QI, "sang-qi");
 define_skin_assets!(SKIN_WANG_ZHAOJUN, "wang-zhaojun");
 define_skin_assets!(SKIN_DA_QIAO, "da-qiao");
 define_skin_assets!(SKIN_DORIA, "doria");
+// 同角色第二版：yt-cursor-skin 手绘 15 态，素材由 scripts/import-cursor-skin.mjs 接入
+define_skin_assets!(SKIN_WANG_ZHAOJUN_2, "wang-zhaojun-2");
+define_skin_assets!(SKIN_DA_QIAO_2, "da-qiao-2");
+define_skin_assets!(SKIN_DORIA_2, "doria-2");
 define_skin_assets!(SKIN_FENG_BAOBAO_PIXEL, "feng-baobao-pixel");
 define_skin_assets!(SKIN_FENG_BAOBAO, "feng-baobao");
 define_skin_assets!(SKIN_ZHANG_CHULAN, "zhang-chulan");
@@ -63,6 +67,9 @@ fn assets_for(skin: &str) -> Option<&'static [(&'static str, &'static str, &'sta
         "wang-zhaojun" => Some(SKIN_WANG_ZHAOJUN),
         "da-qiao" => Some(SKIN_DA_QIAO),
         "doria" => Some(SKIN_DORIA),
+        "wang-zhaojun-2" => Some(SKIN_WANG_ZHAOJUN_2),
+        "da-qiao-2" => Some(SKIN_DA_QIAO_2),
+        "doria-2" => Some(SKIN_DORIA_2),
         "feng-baobao-pixel" => Some(SKIN_FENG_BAOBAO_PIXEL),
         "feng-baobao" => Some(SKIN_FENG_BAOBAO),
         "zhang-chulan" => Some(SKIN_ZHANG_CHULAN),
@@ -1717,6 +1724,7 @@ mod tests {
     fn scaled_cur_matches_requested_size() {
         for skin in [
             "gongsun-li", "nailong", "nailong-2d", "dongfang-yao", "sang-qi", "wang-zhaojun", "da-qiao", "doria",
+            "wang-zhaojun-2", "da-qiao-2", "doria-2",
             "feng-baobao-pixel", "feng-baobao", "zhang-chulan", "wang-ye", "zhuge-qing",
             "xia-he", "xue-fan", "zhang-zhiwei",
         ] {
@@ -1745,6 +1753,7 @@ mod tests {
     fn scaled_ani_keeps_frames_and_reports_size() {
         for skin in [
             "gongsun-li", "nailong", "nailong-2d", "dongfang-yao", "sang-qi", "wang-zhaojun", "da-qiao", "doria",
+            "wang-zhaojun-2", "da-qiao-2", "doria-2",
             "feng-baobao-pixel", "feng-baobao", "zhang-chulan", "wang-ye", "zhuge-qing",
             "xia-he", "xue-fan", "zhang-zhiwei",
         ] {
@@ -1790,6 +1799,7 @@ mod tests {
         use super::mac::{frames_from_ani, frames_from_cur};
         for skin in [
             "gongsun-li", "nailong", "nailong-2d", "dongfang-yao", "sang-qi", "wang-zhaojun", "da-qiao", "doria",
+            "wang-zhaojun-2", "da-qiao-2", "doria-2",
             "feng-baobao-pixel", "feng-baobao", "zhang-chulan", "wang-ye", "zhuge-qing",
             "xia-he", "xue-fan", "zhang-zhiwei",
         ] {

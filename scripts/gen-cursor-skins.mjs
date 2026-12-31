@@ -746,9 +746,10 @@ async function main() {
   const outPublic = path.join(root, 'public', 'cursor-skins');
   const outRust = path.join(root, 'src-tauri', 'cursor-skins');
   const outPacked = path.join(root, 'src-tauri', 'cursor-skins-z');
-  fs.rmSync(outPublic, { recursive: true, force: true });
-  fs.rmSync(outRust, { recursive: true, force: true });
-  fs.rmSync(outPacked, { recursive: true, force: true });
+  // 只清理本脚本负责的皮肤目录；*-2 是 import-cursor-skin.mjs 接入的手绘版，同角色的第二套，不要碰
+  for (const { id } of CHARS) {
+    for (const base of [outPublic, outRust, outPacked]) fs.rmSync(path.join(base, id), { recursive: true, force: true });
+  }
   fs.mkdirSync(outPublic, { recursive: true });
   fs.mkdirSync(outRust, { recursive: true });
   fs.mkdirSync(outPacked, { recursive: true });

@@ -39,6 +39,9 @@ src-tauri/permissions/
 release-v*/
 # 宣传素材临时标定截图
 promo/_*
+# yt-cursor-skin 手绘光标的制作工程（2048px 原图、QA 中间产物、参考图、Skill 交付包），
+# 成品已通过 scripts/import-cursor-skin.mjs 接入 src-tauri/cursor-skins*，源文件不进仓库
+generated-images/cursor-jobs/
 # 本地临时参考仓库
 .tmp-*/
 
